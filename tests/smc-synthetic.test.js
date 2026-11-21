@@ -746,7 +746,7 @@ test("Failed bearish Order Block flips into a valid bullish Breaker Block on ret
  c[26]={open:101.2,high:102,low:100.8,close:101.5,time:26};
  c[27]={open:100.5,high:102,low:100.5,close:101.5,time:27};
  c[28]={open:101.5,high:102.2,low:101,close:101.8,time:28};
- c[29]={open:101.8,high:102.3,low:101.2,close:102,time:29};
+ c[29]={open:101.8,high:102.3,low:100.8,close:102,time:29};
  const r=engine.detect(c);
  const ob=r.zones.find(x=>x.type==="Order Block"&&x.side==="SELL"&&x.origin===24);
  const breaker=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="BUY"&&x.origin===26);

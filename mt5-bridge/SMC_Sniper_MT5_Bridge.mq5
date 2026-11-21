@@ -9,9 +9,9 @@ input int InpCandlesToSend = 80;
 input string InpBridgeToken = ""; // Enter locally in MT5; never commit a real token.
 input int    InpHeartbeatSeconds = 30;
 input int    InpRequestTimeoutMs = 8000;
-input int    InpSymbolsPerCycle = 10;
+input int    InpRequestsPerCycle = 10;
 
-int g_symbolCursor = 0;
+int g_pairCursor = 0;
 
 string JsonEscape(const string value)
 {
@@ -161,31 +161,44 @@ void PublishConfiguredMarketData()
    string response;if(!FetchConfigurationRaw(response))return;
    string symbolsRaw=GetJsonArray(response,"symbols"),framesRaw=GetJsonArray(response,"timeframes");
    string symbols[],frames[];ParseStringArray(symbolsRaw,symbols);ParseStringArray(framesRaw,frames);
-   if(ArraySize(symbols)==0||ArraySize(frames)==0)return;
-   int total=ArraySize(symbols);
-   if(total<=0)return;
-   int batch=MathMax(1,MathMin(10,InpSymbolsPerCycle));
-   int start=g_symbolCursor%total;
-   int count=MathMin(batch,total);
-   for(int offset=0;offset<count;offset++)
+   int symbolCount=ArraySize(symbols),frameCount=ArraySize(frames);
+   if(symbolCount==0||frameCount==0)return;
+
+   // Bound each timer cycle by HTTP request count, not symbol count.
+   // This prevents a large symbol x timeframe config from delaying heartbeats.
+   int totalPairs=symbolCount*frameCount;
+   int batch=MathMax(1,MathMin(InpRequestsPerCycle,totalPairs));
+   int start=g_pairCursor%totalPairs;
+   int attempted=0,accepted=0;
+   for(int offset=0;offset<batch;offset++)
    {
-      int i=(start+offset)%total;
-      if(!SymbolSelect(symbols[i],true)){Print("MT5 symbol not available: ",symbols[i]);continue;}
-      for(int j=0;j<ArraySize(frames)&&j<7;j++)
+      int pair=(start+offset)%totalPairs;
+      int symbolIndex=pair/frameCount;
+      int frameIndex=pair%frameCount;
+      string symbol=symbols[symbolIndex],frame=frames[frameIndex];
+      ENUM_TIMEFRAMES tf=FrameFromText(frame);
+      attempted++;
+      if(tf==PERIOD_CURRENT)
       {
-         ENUM_TIMEFRAMES tf=FrameFromText(frames[j]);if(tf==PERIOD_CURRENT)continue;
-         SendMarketData(symbols[i],frames[j],tf);
+         Print("MT5 unsupported configured timeframe: ",frame);
+         continue;
       }
+      if(!SymbolSelect(symbol,true))
+      {
+         Print("MT5 symbol not available: ",symbol);
+         continue;
+      }
+      if(SendMarketData(symbol,frame,tf))accepted++;
    }
-   g_symbolCursor=(start+count)%total;
-   Print("MT5 read-only market rotation: symbols ",start+1,"–",start+count," of ",total,
-         " (next cursor ",g_symbolCursor+1,").");
+   g_pairCursor=(start+attempted)%totalPairs;
+   Print("MT5 read-only feed rotation: attempted ",attempted," pair(s), accepted ",accepted,
+         " of ",totalPairs," configured symbol/timeframe pairs; next pair ",g_pairCursor+1,".");
 }
 int OnInit()
 {
-   if(InpHeartbeatSeconds < 10 || InpSymbolsPerCycle < 1 || InpSymbolsPerCycle > 10)
+   if(InpHeartbeatSeconds < 10 || InpRequestsPerCycle < 1 || InpRequestsPerCycle > 20)
    {
-      Print("Heartbeat interval must be at least 10 seconds and symbols per cycle must be 1–10.");
+      Print("Heartbeat interval must be at least 10 seconds and market-data requests per cycle must be 1–20.");
       return INIT_PARAMETERS_INCORRECT;
    }
 

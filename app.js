@@ -3555,7 +3555,20 @@ function initApp() {
   $("scannerBroker")?.addEventListener("change", () => updateBrokerPanels("scannerBroker"));
   $("connectMT5")?.addEventListener("click", prepareMT5Connection);
   $("refreshMT5Bridge")?.addEventListener("click", refreshMT5BridgeStatus);
-  $("bridgeMode")?.addEventListener("change", renderBridgeTimeframes);
+  $("bridgeMode")?.addEventListener("change", () => {
+    if (valueOf("bridgeMode") === "scalping" && ["apa", "both"].includes(valueOf("bridgeStrategy"))) {
+      $("bridgeStrategy").value = "smc";
+      setText("bridgeConfigStatus", "Scalping supports SMC only. APA/BOTH require Intraday; strategy adjusted to SMC.");
+    }
+    renderBridgeTimeframes();
+  });
+  $("bridgeStrategy")?.addEventListener("change", () => {
+    if (["apa", "both"].includes(valueOf("bridgeStrategy")) && valueOf("bridgeMode") === "scalping") {
+      $("bridgeMode").value = "intraday";
+      setText("bridgeConfigStatus", "APA is Intraday-only. Trading style adjusted to Intraday.");
+    }
+    renderBridgeTimeframes();
+  });
   $("syncBridgeConfig")?.addEventListener("click", syncMT5BridgeConfig);
   $("refreshBridgeConfig")?.addEventListener("click", refreshMT5BridgeConfig);
   $("mt5Broker")?.addEventListener("change", () => {

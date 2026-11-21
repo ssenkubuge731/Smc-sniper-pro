@@ -1619,9 +1619,9 @@ test("MT5 Worker rejects incomplete SMC Intraday and Scalping timeframe configur
 });
 
 
-test("MT5 EA bounds each timer cycle by symbol-timeframe request pairs",()=>{
+test("MT5 EA bounds feed uploads and protects heartbeat cadence",()=>{
  const ea=fs.readFileSync(path.join(__dirname,"../mt5-bridge/SMC_Sniper_MT5_Bridge.mq5"),"utf8");
- assert.match(ea,/input int\s+InpRequestsPerCycle = 10/);
+ assert.match(ea,/input int\s+InpRequestsPerCycle = 3/);
  assert.match(ea,/int totalPairs=symbolCount\*frameCount/);
  assert.match(ea,/int batch=MathMax\(1,MathMin\(InpRequestsPerCycle,totalPairs\)\)/);
  assert.match(ea,/int pair=\(start\+offset\)%totalPairs/);
@@ -1629,7 +1629,14 @@ test("MT5 EA bounds each timer cycle by symbol-timeframe request pairs",()=>{
  assert.match(ea,/int frameIndex=pair%frameCount/);
  assert.match(ea,/g_pairCursor=\(start\+attempted\)%totalPairs/);
  assert.doesNotMatch(ea,/InpSymbolsPerCycle|g_symbolCursor/);
- assert.match(ea,/InpRequestsPerCycle < 1 \|\| InpRequestsPerCycle > 20/);
+ assert.match(ea,/InpRequestsPerCycle < 1 \|\| InpRequestsPerCycle > 10/);
+ assert.match(ea,/input int\s+InpMarketDataTimeoutMs = 3000/);
+ assert.match(ea,/InpMarketDataTimeoutMs < 1000 \|\| InpMarketDataTimeoutMs > 10000/);
+ assert.match(ea,/WebRequest\("POST",InpMarketDataURL,headers,InpMarketDataTimeoutMs/);
+ const timer=ea.slice(ea.indexOf("void OnTimer()"),ea.indexOf("void OnDeinit"));
+ assert.match(timer,/SendHeartbeat\(\);/);
+ assert.match(timer,/PublishConfiguredMarketData\(\);/);
+ assert.doesNotMatch(timer,/FetchConfiguration\(\);/,"timer should not fetch configuration twice");
 });
 
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

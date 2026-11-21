@@ -671,6 +671,57 @@ test("POI invalidation marks a broken demand/order-block zone invalid",()=>{
  assert.equal(broken.valid,false,"close below demand zone must invalidate it");
 });
 
+test("Bullish Order Block remains invalid after hidden invalidation and bullish reclaim",()=>{
+ const c=bars(105);
+ c[24]={open:100.5,high:101,low:99,close:99.5,time:24};
+ c[25]={open:100,high:105,low:99.8,close:104.5,time:25};
+ c[26]={open:99,high:99.5,low:97.5,close:98,time:26};
+ c[27]={open:100,high:103,low:99.5,close:102.5,time:27};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Order Block"&&x.side==="BUY"&&x.origin===24);
+ assert.ok(z,"bullish OB fixture must be detected");
+ assert.equal(z.valid,false,"close below bullish OB distal boundary invalidates it");
+ assert.equal(z.status,"invalidated","later bullish reclaim must not revive the OB");
+});
+test("Bearish Order Block remains invalid after hidden invalidation and bearish reclaim",()=>{
+ const c=bars(95);
+ c[24]={open:99.5,high:101,low:99,close:100.5,time:24};
+ c[25]={open:100,high:100.2,low:95,close:95.5,time:25};
+ c[26]={open:101,high:103,low:100.5,close:102, time:26};
+ c[27]={open:100,high:100.5,low:97,close:98,time:27};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Order Block"&&x.side==="SELL"&&x.origin===24);
+ assert.ok(z,"bearish OB fixture must be detected");
+ assert.equal(z.valid,false,"close above bearish OB distal boundary invalidates it");
+ assert.equal(z.status,"invalidated","later bearish reclaim must not revive the OB");
+});
+test("Bearish Breaker Block remains invalid after hidden invalidation and bearish reclaim",()=>{
+ const c=bars(105);
+ c[24]={open:100.5,high:101,low:99,close:99.5,time:24};
+ c[25]={open:100,high:105,low:99.8,close:104.5,time:25};
+ c[26]={open:99,high:99.5,low:97.5,close:98,time:26};
+ c[27]={open:100,high:103,low:99.5,close:102.5,time:27};
+ c[28]={open:101,high:101.5,low:97,close:98,time:28};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="SELL"&&x.origin===26);
+ assert.ok(z,"bearish breaker fixture must be detected after bullish OB fails");
+ assert.equal(z.valid,false,"close above bearish breaker distal boundary invalidates it");
+ assert.equal(z.status,"invalidated","later bearish reclaim must not revive the breaker");
+});
+test("Bullish Breaker Block remains invalid after hidden invalidation and bullish reclaim",()=>{
+ const c=bars(95);
+ c[24]={open:99.5,high:101,low:99,close:100.5,time:24};
+ c[25]={open:100,high:100.2,low:95,close:95.5,time:25};
+ c[26]={open:101,high:103,low:100.5,close:102,time:26};
+ c[27]={open:100,high:100.5,low:97,close:98,time:27};
+ c[28]={open:99,high:103,low:98.5,close:102,time:28};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="BUY"&&x.origin===26);
+ assert.ok(z,"bullish breaker fixture must be detected after bearish OB fails");
+ assert.equal(z.valid,false,"close below bullish breaker distal boundary invalidates it");
+ assert.equal(z.status,"invalidated","later bullish reclaim must not revive the breaker");
+});
+
 test("extreme candle wicks cannot move structural SL inside invalidation boundary",()=>{
  const buy=buyCandles();buy[29]={open:104,high:108,low:95,close:105,time:29};
  const pb=engine.makeEntryPlan(rec("BUY",[101,102]),buy,0);

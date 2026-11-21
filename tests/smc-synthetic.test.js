@@ -1625,7 +1625,7 @@ test("MT5 EA bounds each timer cycle by symbol-timeframe request pairs",()=>{
  assert.match(ea,/int totalPairs=symbolCount\\*frameCount/);
  assert.match(ea,/int batch=MathMax\\(1,MathMin\\(InpRequestsPerCycle,totalPairs\\)\\)/);
  assert.match(ea,/int pair=\\(start\\+offset\\)%totalPairs/);
- assert.match(ea,/int symbolIndex=pair\\/frameCount/);
+ assert.match(ea,/int symbolIndex=pair\/frameCount/);
  assert.match(ea,/int frameIndex=pair%frameCount/);
  assert.match(ea,/g_pairCursor=\\(start\\+attempted\\)%totalPairs/);
  assert.doesNotMatch(ea,/InpSymbolsPerCycle|g_symbolCursor/);

@@ -118,16 +118,16 @@ export default {
     const control=await env.MT5_HEARTBEATS.get("bot-control","json");
     return json({status:config?"CONFIGURED":"NO_CONFIGURATION",configuration:config?{...config,running:control?.running===true}:null});
   }
+  if(url.pathname==="/mt5/control"&&request.method==="GET"){
+    const control=await env.MT5_HEARTBEATS.get("bot-control","json");
+    return json({status:"OK",running:control?.running===true,updatedAt:control?.updatedAt||null});
+  }
   const declaredLength=Number(request.headers.get("Content-Length")||0);
   if(declaredLength>MAX_BODY_BYTES)return json({error:"Payload too large"},413);
   let raw;try{raw=await request.text();}catch{return json({error:"Could not read request body"},400);}
   if(new TextEncoder().encode(raw).length>MAX_BODY_BYTES)return json({error:"Payload too large"},413);
   let body;try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
   if(url.pathname==="/mt5/control"){
-    if(request.method==="GET"){
-      const control=await env.MT5_HEARTBEATS.get("bot-control","json");
-      return json({status:"OK",running:control?.running===true,updatedAt:control?.updatedAt||null});
-    }
     if(typeof body?.running!=="boolean")return json({error:"A boolean running value is required."},400);
     if(body.running){
       const config=await env.MT5_HEARTBEATS.get("configuration","json");

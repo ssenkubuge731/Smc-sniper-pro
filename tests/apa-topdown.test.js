@@ -89,3 +89,20 @@ assert.equal(paired("BUY", {epoch:1000,high:94,low:105},
   { epoch:1900, open:105, high:107, low:104, close:106 }, structureUp, true), false,
   "malformed M15 setup range fails closed");
 console.log("APA top-down regression: 19 assertions passed");
+
+
+// Independent timeframe candidate selection: combination is optional.
+const selector = extract(
+  "function scoreAPAEntryCandidate(",
+  "\\nfunction analyseAPATopDown(",
+  "scoreAPAEntryCandidate;selectAPAEntryCandidate",
+);
+const scoreAPAEntryCandidate = selector.split(";")[0];
+const selectAPAEntryCandidate = selector.split(";")[1];
+const candidate = (timeframe, score) => ({timeframe,valid:true,score});
+assert.equal(selectAPAEntryCandidate([candidate("5m",80)]).candidate.timeframe,"5m","M5 alone can be selected");
+assert.equal(selectAPAEntryCandidate([candidate("15m",85)]).candidate.timeframe,"15m","M15 alone can be selected");
+assert.equal(selectAPAEntryCandidate([candidate("5m",70),candidate("15m",90)]).candidate.timeframe,"15m","choose higher-ranked candidate");
+assert.equal(selectAPAEntryCandidate([candidate("5m",95),candidate("15m",80)]).candidate.timeframe,"5m","choose M5 when stronger");
+assert.equal(selectAPAEntryCandidate([{timeframe:"5m",valid:false,score:100}]).candidate,null,"invalid candidate cannot win");
+console.log("APA independent M5/M15 selection: 5 assertions passed");

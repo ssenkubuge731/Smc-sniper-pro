@@ -175,7 +175,7 @@ test("MT5 scanner reports per-symbol/timeframe feed health and always releases s
  assert.match(app,/function renderMT5FeedHealth\(symbols,frames,batch\)/);
  assert.match(app,/mt5FeedHealthStatus/);
  assert.match(app,/Latest candle is stale or not closed/);
- assert.match(app,/Fewer than 30 valid candles/);
+ assert.match(app,/Fewer than 30 completed valid candles/);
  assert.match(app,/finally\s*\{\s*tradingState\.mt5ScanInProgress=false;/);
  assert.match(app,/age>90/);
 });

@@ -2255,7 +2255,7 @@ function renderTimeframeAnalysis(symbol, timeframe) {
   analyses.forEach(result => {
     if (!result) return;
     if (result.ready) {
-      evaluateSignalHistory(symbol, timeframe, candles);
+      evaluateSignalHistory(symbol, result.strategy === "apa" ? (result.selectedEntryTimeframe || "5m") : timeframe, result.strategy === "apa" ? (tradingState.candles[candleKey(symbol,result.selectedEntryTimeframe || "5m")] || []) : candles);
       recordCandidateSignal(symbol, result.strategy === "apa" ? (result.selectedEntryTimeframe || "5m") : timeframe, result, result.strategy === "apa" ? (tradingState.candles[candleKey(symbol,result.selectedEntryTimeframe || "5m")] || []) : candles);
     }
     const strategyName = result.strategy || tradingState.strategy;

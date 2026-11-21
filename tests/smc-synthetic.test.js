@@ -1517,4 +1517,40 @@ test("Weak bullish Breaker reaction cannot authorize an entry without displaceme
  assert.equal(r.entryModels.length,0,"no complete bullish model exists without structure and displacement");
 });
 
+
+test("SMC BUY plan places structural SL below POI and TP at opposing swing with at least 2R",()=>{
+ const candles=bars(102,80);
+ for(let i=0;i<candles.length;i++)candles[i]={open:101,high:103,low:100,close:102,time:i};
+ candles[70]={open:108,high:110,low:107,close:108,time:70};
+ candles[69].high=108;candles[71].high=108;candles[72].high=107;
+ candles[79]={open:102,high:103,low:98.5,close:102,time:79};
+ const record={confirmed:true,side:"BUY",zones:[{type:"Breaker Block",side:"BUY",low:99,high:100,valid:true,status:"touching",score:90,distance:0,age:1}]};
+ const plan=engine.makeEntryPlan(record,candles,2);
+ assert.ok(plan&&!plan.blocked,"qualified BUY should produce a plan");
+ assert.ok(plan.sl<99&&plan.entry===99.5,"BUY SL must sit below the selected POI");
+ assert.ok(plan.tp>plan.entry&&plan.rr>=2,"BUY TP must be opposing structure and at least 2R");
+});
+test("SMC SELL plan places structural SL above POI and TP at opposing swing with at least 2R",()=>{
+ const candles=bars(98,80);
+ for(let i=0;i<candles.length;i++)candles[i]={open:99,high:100,low:97,close:98,time:i};
+ candles[70]={open:92,high:93,low:90,close:92,time:70};
+ candles[69].low=93;candles[71].low=93;candles[72].low=94;
+ candles[79]={open:98,high:105,low:97,close:98,time:79};
+ const record={confirmed:true,side:"SELL",zones:[{type:"Order Block",side:"SELL",low:104,high:105,valid:true,status:"touching",score:90,distance:0,age:1}]};
+ const plan=engine.makeEntryPlan(record,candles,2);
+ assert.ok(plan&&!plan.blocked,"qualified SELL should produce a plan");
+ assert.ok(plan.sl>105&&plan.entry===104.5,"SELL SL must sit above the selected POI");
+ assert.ok(plan.tp<plan.entry&&plan.rr>=2,"SELL TP must be opposing structure and at least 2R");
+});
+test("SMC plan blocks invalidated POIs and structural targets below 2R",()=>{
+ const candles=bars(102,80);
+ for(let i=0;i<candles.length;i++)candles[i]={open:101,high:103,low:100,close:102,time:i};
+ candles[70]={open:101,high:102,low:100,close:101,time:70};
+ candles[79]={open:102,high:103,low:98.5,close:102,time:79};
+ const invalid=engine.makeEntryPlan({confirmed:true,side:"BUY",zones:[{type:"Demand",side:"BUY",low:99,high:100,valid:false,status:"invalidated",score:90,distance:0}]},candles,2);
+ assert.ok(invalid&&invalid.blocked,"invalidated POI must not authorize a plan");
+ const lowRR=engine.makeEntryPlan({confirmed:true,side:"BUY",zones:[{type:"Demand",side:"BUY",low:99,high:100,valid:true,status:"touching",score:90,distance:0,age:1}]},candles,2);
+ assert.ok(lowRR&&lowRR.blocked,"no valid >=2R structural target must fail closed");
+});
+
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

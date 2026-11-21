@@ -132,7 +132,7 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
  assert.match(app,/tradingState\.mt5ScanCursor=batch\.nextCursor/);
  assert.doesNotMatch(app,/for\(const symbol of symbols\.slice\(0,10\)\)/);
  assert.match(ea,/int g_pairCursor = 0/);
- assert.match(ea,/g_symbolCursor=\(start\+count\)%total/);
+ assert.match(ea,/g_pairCursor=\(start\+attempted\)%totalPairs/);
  assert.match(ea,/InpRequestsPerCycle/);
  assert.match(worker,/MARKET_DATA_TTL_SECONDS = 180/);
  assert.match(worker,/ageSeconds<=90\?"FRESH":"STALE"/);
@@ -1593,7 +1593,7 @@ test("MT5 scanner excludes the currently forming candle before SMC analysis",asy
 
 test("MT5 Worker accepts only demo-locked configurations with exact strategy timeframe sets",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../mt5-bridge/worker.js"),"utf8");
- const prefix=source.slice(0,source.indexOf("function json("));
+ const prefix=source.slice(0,source.indexOf("export default"));
  const sandbox={Array,Set,Number,String,RegExp,Date,TextEncoder,Uint8Array,Math};
  vm.runInNewContext(prefix+";validateConfig",sandbox);
  const validate=sandbox.validateConfig;

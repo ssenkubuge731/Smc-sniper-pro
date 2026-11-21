@@ -978,23 +978,21 @@ test("SMC Scalping routing is SMC-only, user-selected, and single-pair locked",(
 });
 
 
-test("APA top-down requires D1/H4/H1 context with M15 setup and M5 entry",()=>{
+test("APA top-down scans both M5/M15 entries under D1/H4/H1 context",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=source.indexOf("function analyseAPATopDown(");
  const end=source.indexOf("NEWS TRADING",start);
- assert.ok(start>=0&&end>start,"APA top-down function must exist");
+ assert.ok(start>=0&&end>start,"APA top-down selector exists");
  const fn=source.slice(start,end);
- for(const tf of ["1d","4h","1h"])
-   assert.ok(fn.includes('candleKey(symbol, "'+tf+'")'),"APA missing "+tf+" feed");
- assert.equal(fn.includes('candleKey(symbol, "30m")'),false,"APA must not require M30");
- assert.equal(fn.includes('candleKey(symbol, "1m")'),false,"APA must not require M1");
- assert.ok(fn.includes("const setupTimeframe = APA_SETUP_FRAME.intraday"),"M15 remains setup timeframe");
- assert.ok(source.includes('const APA_SETUP_FRAME = { intraday: "15m" }'),"M15 must be configured as APA setup frame");
- assert.ok(fn.includes("const entryTimeframe = APA_ENTRY_FRAME.intraday"),"M5 is preferred entry timeframe");
- assert.ok(source.includes('const APA_ENTRY_FRAME = { intraday: "5m" }'),"M5 must be configured as APA entry frame");
- assert.ok(fn.includes("M5 entry trigger"),"M5 entry confirmation must gate APA");
+ for(const [tf,key] of [["1d","daily"],["4h","h4"],["1h","h1"],["15m","m15"],["5m","m5"]])
+   assert.ok(fn.includes('const '+key+'=tradingState.candles[candleKey(symbol,"'+tf+'")]'),"APA missing "+tf+" feed");
+ assert.equal(fn.includes('candleKey(symbol, "30m")'),false,"APA does not require M30");
+ assert.equal(fn.includes('candleKey(symbol, "1m")'),false,"APA does not require M1");
+ assert.match(fn,/for\(const timeframe of \["15m","5m"\]\)/,"both entry frames independently analyzed");
+ assert.match(fn,/selectAPAEntryCandidate/,"selection chooses the stronger valid candidate");
+ assert.match(fn,/selectedEntryTimeframe/,"selected timeframe is exposed for tracking");
+ assert.match(fn,/calculateAPAEntryLevels/,"structural stop and target calculations are used");
 });
-
 test("MT5 APA bridge requires D1/H4/H1 context plus M15/M5 setup-entry feeds",()=>{
  const worker=fs.readFileSync(path.join(__dirname,"../mt5-bridge/worker.js"),"utf8");
  assert.match(worker,/const APA_FRAMES = \["1d", "4h", "1h", "15m", "5m"\]/);

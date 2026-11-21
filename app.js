@@ -379,7 +379,7 @@ async function sendMT5BotCommand(running){
   }catch(error){setText("unifiedBotStatus","Command failed: "+(error?.message||"network error"));}
 }
 
-function refreshMT5BridgeConfig(){
+async function refreshMT5BridgeConfig(){
   const token=valueOf("bridgeToken").trim();
   if(token.length<24){setText("bridgeConfigStatus","Enter the private token locally to check protected configuration.");return;}
   setText("bridgeConfigStatus","Checking cloud configuration…");

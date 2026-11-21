@@ -1606,7 +1606,7 @@ test("MT5 Worker accepts only demo-locked configurations with exact strategy tim
 });
 test("MT5 Worker rejects incomplete SMC Intraday and Scalping timeframe configurations",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../mt5-bridge/worker.js"),"utf8");
- const prefix=source.slice(0,source.indexOf("function json("));
+ const prefix=source.slice(0,source.indexOf("export default"));
  const sandbox={Array,Set,Number,String,RegExp,Date,TextEncoder,Uint8Array,Math};
  vm.runInNewContext(prefix+";validateConfig",sandbox);
  const validate=sandbox.validateConfig;
@@ -1621,15 +1621,15 @@ test("MT5 Worker rejects incomplete SMC Intraday and Scalping timeframe configur
 
 test("MT5 EA bounds each timer cycle by symbol-timeframe request pairs",()=>{
  const ea=fs.readFileSync(path.join(__dirname,"../mt5-bridge/SMC_Sniper_MT5_Bridge.mq5"),"utf8");
- assert.match(ea,/input int\\s+InpRequestsPerCycle = 10/);
- assert.match(ea,/int totalPairs=symbolCount\\*frameCount/);
- assert.match(ea,/int batch=MathMax\\(1,MathMin\\(InpRequestsPerCycle,totalPairs\\)\\)/);
- assert.match(ea,/int pair=\\(start\\+offset\\)%totalPairs/);
+ assert.match(ea,/input int\s+InpRequestsPerCycle = 10/);
+ assert.match(ea,/int totalPairs=symbolCount\*frameCount/);
+ assert.match(ea,/int batch=MathMax\(1,MathMin\(InpRequestsPerCycle,totalPairs\)\)/);
+ assert.match(ea,/int pair=\(start\+offset\)%totalPairs/);
  assert.match(ea,/int symbolIndex=pair\/frameCount/);
  assert.match(ea,/int frameIndex=pair%frameCount/);
- assert.match(ea,/g_pairCursor=\\(start\\+attempted\\)%totalPairs/);
+ assert.match(ea,/g_pairCursor=\(start\+attempted\)%totalPairs/);
  assert.doesNotMatch(ea,/InpSymbolsPerCycle|g_symbolCursor/);
- assert.match(ea,/InpRequestsPerCycle < 1 \\|\\| InpRequestsPerCycle > 20/);
+ assert.match(ea,/InpRequestsPerCycle < 1 \|\| InpRequestsPerCycle > 20/);
 });
 
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

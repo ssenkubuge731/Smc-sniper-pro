@@ -366,7 +366,7 @@ async function syncMT5BridgeConfig(){
     setText("bridgeConfigStatus","Synchronized at "+(data.configuration?.updatedAt||"time unavailable")+". Demo-only; live locked. No trade commands were sent.");
   }catch(error){setText("bridgeConfigStatus","Sync failed: "+(error?.message||"network error")+" — check Worker deployment/CORS.");}
 }
-async async function sendMT5BotCommand(running){
+async function sendMT5BotCommand(running){
   const token=valueOf("bridgeToken").trim();
   if(token.length<24){setText("unifiedBotStatus","Enter the private bridge token in Brokers → MT5 Bridge first.");return;}
   if(!tradingState.demo||!tradingState.liveLocked){setText("unifiedBotStatus","Safety lock check failed. Command blocked.");return;}

@@ -1741,58 +1741,81 @@ function isAPAEntryTrigger(direction,lastCandle,structure,displacement) {
   return Boolean((bullish||bearish)&&structureBreak);
 }
 
-/* APA TOP-DOWN ENGINE: D1 -> H4 -> H1 context; M15 setup -> M5 entry confirmation. */
-function analyseAPATopDown(symbol) {
-  if (tradingState.mode !== "intraday") {
-    return { ready: false, strategy: "apa", signal: "APA is Intraday-only — select Intraday to analyse APA", entry: null, sl: null, tp: null, reasoning: "APA does not generate Scalping or Swing signals." };
+/* APA ENTRY SELECTOR: D1/H4/H1 context; M5 and M15 qualify independently. */
+function calculateAPAEntryLevels(candles,direction,sequence,poi,minRR=2) {
+  const bars=Array.isArray(candles)?candles.slice(0,-1).slice(-80):[];
+  if(bars.length<20||!sequence||!Number.isFinite(Number(sequence.sweepExtreme))||!poi)
+    return {entry:null,sl:null,tp:null,rr:null,reason:"Missing closed-candle structure, sweep, or POI."};
+  const last=bars[bars.length-1],entry=Number(last.close);
+  const ranges=bars.slice(-14,-1).map(c=>Math.max(0,Number(c.high)-Number(c.low))).filter(Number.isFinite);
+  const buffer=(ranges.length?ranges.reduce((a,b)=>a+b,0)/ranges.length:0)*0.1;
+  const sl=direction==="BUY"?Math.min(Number(sequence.sweepExtreme),Number(poi.low))-buffer:
+    Math.max(Number(sequence.sweepExtreme),Number(poi.high))+buffer;
+  const risk=direction==="BUY"?entry-sl:sl-entry;
+  if(![entry,sl,risk].every(Number.isFinite)||entry<=0||risk<=0)
+    return {entry,sl:null,tp:null,rr:null,reason:"Invalid structural stop distance."};
+  const targets=[];
+  for(let i=2;i<bars.length-2;i++){
+    const b=bars[i],swingHigh=b.high>bars[i-1].high&&b.high>bars[i-2].high&&b.high>=bars[i+1].high&&b.high>=bars[i+2].high;
+    const swingLow=b.low<bars[i-1].low&&b.low<bars[i-2].low&&b.low<=bars[i+1].low&&b.low<=bars[i+2].low;
+    const target=direction==="BUY"&&swingHigh?Number(b.high):direction==="SELL"&&swingLow?Number(b.low):null;
+    if(target!==null&&(direction==="BUY"?target>entry:target<entry)&&Math.abs(target-entry)/risk>=minRR)targets.push(target);
   }
-  const setupTimeframe = APA_SETUP_FRAME.intraday;
-  const entryTimeframe = APA_ENTRY_FRAME.intraday;
-  const daily = tradingState.candles[candleKey(symbol, "1d")] || [];
-  const h4 = tradingState.candles[candleKey(symbol, "4h")] || [];
-  const h1 = tradingState.candles[candleKey(symbol, "1h")] || [];
-  const setup = tradingState.candles[candleKey(symbol, setupTimeframe)] || [];
-  const m5 = tradingState.candles[candleKey(symbol, entryTimeframe)] || [];
-  const closed = candles => Array.isArray(candles) ? candles.slice(0, -1) : [];
-  const d1Trend = getTrend(closed(daily)), h4Trend = getTrend(closed(h4)), h1Trend = getTrend(closed(h1));
-  const m15Trend = getTrend(closed(setup)), m5Trend = getTrend(closed(m5));
-  const enough = closed(daily).length >= 12 && closed(h4).length >= 12 &&
-    closed(h1).length >= 12 && closed(setup).length >= 20 && closed(m5).length >= 20;
-  const context = [d1Trend,h4Trend,h1Trend];
-  const bullishContext = isAPATrendStackAligned("BUY",context);
-  const bearishContext = isAPATrendStackAligned("SELL",context);
-  // M15 is the APA setup timeframe. M5 is the preferred entry-confirmation timeframe.
-  const base = analyseAPA(setup, daily, m5);
-  const direction = /\bBUY\b/i.test(base.signal || "") ? "BUY" : /\bSELL\b/i.test(base.signal || "") ? "SELL" : "";
-  const m5Closed = closed(m5), m5Structure = getStructure(m5Closed), m5Sweep = getLiquidity(m5Closed), m5Displacement = getDisplacement(m5Closed);
-  const lastM5 = m5Closed[m5Closed.length - 1];
-  const m5BuyTrigger = isAPAEntryTrigger("BUY",lastM5,m5Structure,m5Displacement);
-  const m5SellTrigger = isAPAEntryTrigger("SELL",lastM5,m5Structure,m5Displacement);
-  const contextAligned = direction === "BUY" ? bullishContext : direction === "SELL" ? bearishContext : false;
-  const m15SetupCandle = closed(setup).slice(-1)[0];
-  const pairedTrigger = isAPAM5PairedTrigger(direction, m15SetupCandle, lastM5, m5Structure, m5Displacement, { level: base.sl, currentPrice: lastM5 ? lastM5.close : null });
-  const trigger = Boolean((direction === "BUY" ? m5BuyTrigger : direction === "SELL" ? m5SellTrigger : false) && pairedTrigger);
-  const entry = lastM5 ? Number(lastM5.close) : null, sl = direction ? base.sl : null;
-  const risk = direction && Number.isFinite(entry) && Number.isFinite(Number(sl)) ? Math.abs(entry - Number(sl)) : null;
-  const tp = risk > 0 ? (direction === "BUY" ? entry + risk * 2 : entry - risk * 2) : null;
-  const valid = Boolean(enough && base.ready && direction && contextAligned && trigger && Number.isFinite(entry) && risk > 0);
-  const contextText = "D1 " + d1Trend + " / H4 " + h4Trend + " / H1 " + h1Trend + " / M15 " + m15Trend + " / M5 " + m5Trend;
-  const waitReason = !enough ? "Waiting for sufficient CLOSED candles on D1/H4/H1/M15/M5" : !direction ? "M15 has no completed APA setup sequence" : !contextAligned ? "D1/H4/H1 directional context is not aligned" : !trigger ? "Waiting for a fresh M5 BOS/MSS/CHoCH and displacement that breaks the confirmed M15 setup candle" : "APA sequence confirmed";
-  return { ...base, ready: true, strategy: "apa", setupTimeframe, entryTimeframe, trend: contextText,
-    signal: valid ? "Potential APA " + direction + " — M15 setup and M5 trigger confirmed" : "APA WAIT — " + waitReason,
-    entry: valid ? entry : null, sl: valid ? sl : null, tp: valid ? tp : null, invalidation: valid ? sl : null, riskReward: valid && risk > 0 ? 2 : null,
-    checks: [["D1 trend/context", d1Trend === (direction === "BUY" ? "Bullish" : "Bearish")],
-      ["H4 trend alignment", h4Trend === (direction === "BUY" ? "Bullish" : "Bearish")],
-      ["H1 trend alignment", h1Trend === (direction === "BUY" ? "Bullish" : "Bearish")],
-      ["M15 APA setup: POI sweep → later BOS/MSS → displacement", Boolean(direction && /confirmed/i.test(base.signal || ""))],
-      ["M5 directional displacement", Boolean(direction && m5Displacement && (direction === "BUY" ? lastM5?.close > lastM5?.open : lastM5?.close < lastM5?.open))],
-      ["M5 BOS/MSS/CHoCH structure break", Boolean(direction && (direction === "BUY" ? (m5Structure.bosUp || m5Structure.mssUp || m5Structure.chochUp) : (m5Structure.bosDown || m5Structure.mssDown || m5Structure.chochDown)))],
-      ["M5 trigger breaks the confirmed M15 setup candle within 15 minutes", pairedTrigger],
-      ["M5 entry trigger", valid]],
-    reasoning: "Top-down: D1/H4/H1 directional context → M15 APA POI/sweep/BOS setup → M5 directional structure break plus displacement. " + contextText + ". " + waitReason + ". " + (base.reasoning || ""),
-    m5Structure, m5Sweep, m5Displacement, pairedTrigger };
+  if(direction==="BUY"&&Number.isFinite(Number(poi.opposingTarget))&&Number(poi.opposingTarget)>entry&&Math.abs(Number(poi.opposingTarget)-entry)/risk>=minRR)targets.push(Number(poi.opposingTarget));
+  if(direction==="SELL"&&Number.isFinite(Number(poi.opposingTarget))&&Number(poi.opposingTarget)<entry&&Math.abs(entry-Number(poi.opposingTarget))/risk>=minRR)targets.push(Number(poi.opposingTarget));
+  const tp=targets.length?(direction==="BUY"?Math.min(...targets):Math.max(...targets)):null;
+  if(tp===null)return {entry,sl,tp:null,rr:null,reason:"No structural liquidity/swing target offers at least "+minRR+"R; WAIT."};
+  return {entry,sl,tp,rr:Math.abs(tp-entry)/risk,reason:"SL beyond swept extreme and POI with volatility buffer; TP at nearest confirmed opposing structure meeting minimum "+minRR+"R."};
 }
-
+function scoreAPAEntryCandidate(candidate) {
+  if(!candidate||candidate.valid!==true)return -Infinity;
+  const checks=Array.isArray(candidate.checks)?candidate.checks.filter(x=>x&&x[1]===true).length:0;
+  const displacement=candidate.displacement?12:0,rr=Number(candidate.levels?.rr)||0;
+  const timeframeBonus=candidate.timeframe==="5m"?2:0;
+  return checks*5+displacement+Math.min(12,Math.max(0,rr-2)*3)+timeframeBonus;
+}
+function selectAPAEntryCandidate(candidates) {
+  const valid=(Array.isArray(candidates)?candidates:[]).filter(c=>c&&c.valid&&Number.isFinite(c.score));
+  if(!valid.length)return {candidate:null,reason:"Neither M5 nor M15 has a valid independent APA entry."};
+  const sorted=[...valid].sort((a,b)=>b.score-a.score||a.timeframe.localeCompare(b.timeframe));
+  return {candidate:sorted[0],reason:valid.length===2?"Both timeframes qualified; selected the higher-quality candidate.":"Selected the sole independently valid timeframe candidate."};
+}
+function analyseAPATopDown(symbol) {
+  if(tradingState.mode!=="intraday")return {ready:false,strategy:"apa",signal:"APA is Intraday-only — select Intraday to analyse APA",entry:null,sl:null,tp:null,reasoning:"APA does not generate Scalping or Swing signals."};
+  const daily=tradingState.candles[candleKey(symbol,"1d")]||[],h4=tradingState.candles[candleKey(symbol,"4h")]||[],h1=tradingState.candles[candleKey(symbol,"1h")]||[];
+  const m15=tradingState.candles[candleKey(symbol,"15m")]||[],m5=tradingState.candles[candleKey(symbol,"5m")]||[];
+  const closed=candles=>Array.isArray(candles)?candles.slice(0,-1):[];
+  const d1Trend=getTrend(closed(daily)),h4Trend=getTrend(closed(h4)),h1Trend=getTrend(closed(h1));
+  const m15Trend=getTrend(closed(m15)),m5Trend=getTrend(closed(m5));
+  const enough=closed(daily).length>=12&&closed(h4).length>=12&&closed(h1).length>=12&&closed(m15).length>=20&&closed(m5).length>=20;
+  const context=[d1Trend,h4Trend,h1Trend],contextText="D1 "+d1Trend+" / H4 "+h4Trend+" / H1 "+h1Trend+" / M15 "+m15Trend+" / M5 "+m5Trend;
+  const candidates=[];
+  for(const timeframe of ["15m","5m"]){
+    const candles=timeframe==="15m"?m15:m5,other=timeframe==="15m"?m5:m15;
+    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
+    const direction=/\\bBUY\\b/i.test(base.signal||"")?"BUY":/\\bSELL\\b/i.test(base.signal||"")?"SELL":"";
+    const contextAligned=direction&&isAPATrendStackAligned(direction,context);
+    const sequence=base.apaSequence;
+    const poi=base.orderBlock||(direction==="BUY"?base.demand:base.supply);
+    const closedBars=closed(candles),last=closedBars[closedBars.length-1],structure=getStructure(closedBars),displacement=getDisplacement(closedBars);
+    const trigger=Boolean(direction&&isAPAEntryTrigger(direction,last,structure,displacement));
+    const levels=direction&&sequence&&poi?calculateAPAEntryLevels(candles,direction,sequence,{...poi,opposingTarget:direction==="BUY"?(base.supply?.low):(base.demand?.high)},2):{entry:null,sl:null,tp:null,rr:null,reason:"No valid sweep/POI for structural levels."};
+    const valid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2);
+    const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)]];
+    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks};
+    candidate.score=scoreAPAEntryCandidate(candidate);
+    candidates.push(candidate);
+  }
+  const selected=selectAPAEntryCandidate(candidates),chosen=selected.candidate;
+  const valid=Boolean(enough&&chosen);
+  const reason=!enough?"Waiting for enough CLOSED candles on D1/H4/H1/M15/M5":selected.reason;
+  const displaySignal=valid?"Potential APA "+chosen.direction+" — "+chosen.timeframe.toUpperCase()+" independently qualified":"APA WAIT — "+reason;
+  return {ready:true,strategy:"apa",setupTimeframe:"15m",entryTimeframe:chosen?.timeframe||"auto",selectedEntryTimeframe:chosen?.timeframe||null,
+    trend:contextText,signal:displaySignal,entry:valid?chosen.levels.entry:null,sl:valid?chosen.levels.sl:null,tp:valid?chosen.levels.tp:null,
+    invalidation:valid?chosen.levels.sl:null,riskReward:valid?chosen.levels.rr:null,checks:valid?chosen.checks:[["D1/H4/H1 context aligned",false],["M5 independent APA candidate",candidates[1]?.valid||false],["M15 independent APA candidate",candidates[0]?.valid||false]],
+    reasoning:"APA scans M5 and M15 independently, compares valid candidates, and selects the stronger. Combination confirmation is optional. "+contextText+". "+reason+(chosen?" Selected "+chosen.timeframe.toUpperCase()+" score "+chosen.score+". "+chosen.levels.reason:""),
+    m5Candidate:candidates[1],m15Candidate:candidates[0],entryCandidates:candidates,selectionReason:selected.reason};
+}
 /* =========================================================
    NEWS TRADING — SEPARATE FOREX NEWS STRATEGY
 ========================================================= */

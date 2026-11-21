@@ -9,7 +9,8 @@ input int InpCandlesToSend = 80;
 input string InpBridgeToken = ""; // Enter locally in MT5; never commit a real token.
 input int    InpHeartbeatSeconds = 30;
 input int    InpRequestTimeoutMs = 8000;
-input int    InpRequestsPerCycle = 10;
+input int    InpRequestsPerCycle = 3;
+input int    InpMarketDataTimeoutMs = 3000;
 
 int g_pairCursor = 0;
 
@@ -151,7 +152,7 @@ bool SendMarketData(const string symbol,const string timeframe,const ENUM_TIMEFR
    payload+="]}";
    char data[],result[];int n=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);if(n>0)ArrayResize(data,n-1);
    string resultHeaders,headers="Content-Type: application/json\r\nAuthorization: Bearer "+InpBridgeToken+"\r\n";
-   ResetLastError();int status=WebRequest("POST",InpMarketDataURL,headers,InpRequestTimeoutMs,data,result,resultHeaders);
+   ResetLastError();int status=WebRequest("POST",InpMarketDataURL,headers,InpMarketDataTimeoutMs,data,result,resultHeaders);
    if(status==-1){Print("MT5 candle publish failed ",symbol," ",timeframe," err=",GetLastError());return false;}
    if(status<200||status>=300){Print("MT5 candle publish HTTP ",status," ",CharArrayToString(result,0,-1,CP_UTF8));return false;}
    return true;
@@ -196,9 +197,9 @@ void PublishConfiguredMarketData()
 }
 int OnInit()
 {
-   if(InpHeartbeatSeconds < 10 || InpRequestsPerCycle < 1 || InpRequestsPerCycle > 20)
+   if(InpHeartbeatSeconds < 10 || InpRequestsPerCycle < 1 || InpRequestsPerCycle > 10 || InpMarketDataTimeoutMs < 1000 || InpMarketDataTimeoutMs > 10000)
    {
-      Print("Heartbeat interval must be at least 10 seconds and market-data requests per cycle must be 1–20.");
+      Print("Heartbeat interval must be at least 10 seconds, market-data requests per cycle 1–10, and market-data timeout 1000–10000 ms.");
       return INIT_PARAMETERS_INCORRECT;
    }
 
@@ -213,7 +214,6 @@ int OnInit()
 void OnTimer()
 {
    SendHeartbeat();
-   FetchConfiguration();
    PublishConfiguredMarketData();
 }
 

@@ -340,7 +340,7 @@ test("APA higher-timeframe bias requires D1 H4 H1 alignment while M15/M5 remain 
 test("APA M5 trigger requires directional candle, displacement and BOS/MSS/CHoCH",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=source.indexOf("function isAPAEntryTrigger(");
- const end=source.indexOf("\n/* APA TOP-DOWN ENGINE",start);
+ const end=source.indexOf("\n/* APA ENTRY SELECTOR",start);
  assert.ok(start>=0&&end>start);
  const sandbox={Boolean,Number};vm.runInNewContext(source.slice(start,end)+";isAPAEntryTrigger",sandbox);
  const trigger=sandbox.isAPAEntryTrigger;
@@ -1140,7 +1140,7 @@ test("Final entry authorization enforces selected pair, strategy selection, demo
  const check=overrides=>authorize({...base,strategy:"apa",mode:"intraday",timeframe:"5m",direction:"BUY",entry:100,sl:99,tp:102,...overrides});
  assert.equal(check({}).authorized,true);
  assert.equal(check({timeframe:"1m"}).authorized,false,"APA must not authorize M1 entry signals");
- assert.equal(check({timeframe:"15m"}).authorized,false,"APA setup timeframe is not the entry timeframe");
+ assert.equal(check({timeframe:"15m"}).authorized,true,"APA M15 may independently qualify as an entry timeframe");
  assert.equal(check({strategy:"apa",mode:"scalping"}).authorized,false);
  assert.equal(check({strategy:"smc",mode:"scalping",timeframe:"5m",sl:null,tp:null}).authorized,true);
  assert.equal(check({strategy:"smc",mode:"scalping",timeframe:"15m"}).authorized,false);

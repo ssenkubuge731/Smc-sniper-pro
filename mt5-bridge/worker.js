@@ -103,7 +103,7 @@ export default {
     const ageSeconds=Math.floor((Date.now()-receivedMs)/1000);
     return json({status:ageSeconds<=90?"FRESH":"STALE",ageSeconds,...packet});
   }
-  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data"];
+  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data","/mt5/control"]
   if(!protectedPaths.includes(url.pathname))return json({error:"Not found"},404);
   if(request.method!=="POST"&&request.method!=="GET")return json({error:"Method not allowed"},405);
   if(!env.MT5_BRIDGE_TOKEN||env.MT5_BRIDGE_TOKEN.length<24||!env.MT5_HEARTBEATS)return json({error:"Bridge server is not configured"},503);
@@ -115,13 +115,34 @@ export default {
       return latest?json({status:"OK",heartbeat:latest}):json({status:"NO_HEARTBEAT_RECEIVED"},404);
     }
     const config=await env.MT5_HEARTBEATS.get("configuration","json");
-    return json({status:config?"CONFIGURED":"NO_CONFIGURATION",configuration:config});
+    const control=await env.MT5_HEARTBEATS.get("bot-control","json");
+    return json({status:config?"CONFIGURED":"NO_CONFIGURATION",configuration:config?{...config,running:control?.running===true}:null});
   }
   const declaredLength=Number(request.headers.get("Content-Length")||0);
   if(declaredLength>MAX_BODY_BYTES)return json({error:"Payload too large"},413);
   let raw;try{raw=await request.text();}catch{return json({error:"Could not read request body"},400);}
   if(new TextEncoder().encode(raw).length>MAX_BODY_BYTES)return json({error:"Payload too large"},413);
   let body;try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+  if(url.pathname==="/mt5/control"){
+    if(request.method==="GET"){
+      const control=await env.MT5_HEARTBEATS.get("bot-control","json");
+      return json({status:"OK",running:control?.running===true,updatedAt:control?.updatedAt||null});
+    }
+    if(typeof body?.running!=="boolean")return json({error:"A boolean running value is required."},400);
+    if(body.running){
+      const config=await env.MT5_HEARTBEATS.get("configuration","json");
+      const heartbeat=await env.MT5_HEARTBEATS.get("latest","json");
+      const age=heartbeat?Math.floor((Date.now()-Date.parse(heartbeat.receivedAt))/1000):Infinity;
+      if(!config)return json({error:"Save a valid trading configuration before starting."},409);
+      if(!heartbeat||!heartbeat.terminalConnected||!Number.isFinite(age)||age<0||age>90)
+        return json({error:"MT5 terminal is not freshly connected. Start is blocked."},409);
+      if(heartbeat.accountMode!=="DEMO")
+        return json({error:"Demo account not positively confirmed. Start is blocked; live trading remains locked."},403);
+    }
+    const control={running:body.running,updatedAt:new Date().toISOString(),source:"website",demoOnly:true,liveLocked:true};
+    await env.MT5_HEARTBEATS.put("bot-control",JSON.stringify(control),{expirationTtl:CONFIG_TTL_SECONDS});
+    return json({accepted:true,status:body.running?"START_REQUESTED":"STOP_REQUESTED",control});
+  }
   if(url.pathname==="/mt5/market-data"){
     const symbol=body?.symbol,timeframe=body?.timeframe,bars=body?.candles;
     if(!validText(symbol,32)||!/^[A-Za-z0-9._/ -]+$/.test(symbol)||
@@ -145,12 +166,13 @@ export default {
   if(!body||body.service!=="SMC Sniper Pro APA"||!validText(body.agentVersion,20)||
     typeof body.terminalConnected!=="boolean"||typeof body.tradeAllowed!=="boolean"||
     !validText(body.brokerCompany,120)||!validText(body.server,120)||
+    !["DEMO","REAL","CONTEST","UNKNOWN"].includes(body.accountMode)||
     !Number.isInteger(body.terminalBuild)||body.terminalBuild<1||body.terminalBuild>1000000)
     return json({error:"Invalid heartbeat fields"},400);
   const receivedAt=new Date().toISOString();
   const heartbeat={service:"SMC Sniper Pro APA",agentVersion:body.agentVersion,
     terminalConnected:body.terminalConnected,tradeAllowed:body.tradeAllowed,
-    brokerCompany:body.brokerCompany,server:body.server,terminalBuild:body.terminalBuild,receivedAt};
+    brokerCompany:body.brokerCompany,server:body.server,accountMode:body.accountMode,terminalBuild:body.terminalBuild,receivedAt};
   const key=await terminalKey(body.brokerCompany,body.server);
   await Promise.all([env.MT5_HEARTBEATS.put(key,JSON.stringify(heartbeat),{expirationTtl:HEARTBEAT_TTL_SECONDS}),
     env.MT5_HEARTBEATS.put("latest",JSON.stringify(heartbeat),{expirationTtl:HEARTBEAT_TTL_SECONDS})]);

@@ -292,6 +292,7 @@ function updateBrokerPanels(sourceId = "brokerType") {
 
 const MT5_PUBLIC_STATUS_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status";
 const MT5_CONFIG_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/config";
+const MT5_CONTROL_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/control";
 const MT5_MARKET_DATA_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/market-data";
 const BRIDGE_ALLOWED_FRAMES = {
   scalping: ["1m","5m"],
@@ -365,7 +366,20 @@ async function syncMT5BridgeConfig(){
     setText("bridgeConfigStatus","Synchronized at "+(data.configuration?.updatedAt||"time unavailable")+". Demo-only; live locked. No trade commands were sent.");
   }catch(error){setText("bridgeConfigStatus","Sync failed: "+(error?.message||"network error")+" — check Worker deployment/CORS.");}
 }
-async function refreshMT5BridgeConfig(){
+async async function sendMT5BotCommand(running){
+  const token=valueOf("bridgeToken").trim();
+  if(token.length<24){setText("unifiedBotStatus","Enter the private bridge token in Brokers → MT5 Bridge first.");return;}
+  if(!tradingState.demo||!tradingState.liveLocked){setText("unifiedBotStatus","Safety lock check failed. Command blocked.");return;}
+  setText("unifiedBotStatus",running?"Sending START request…":"Sending STOP request…");
+  try{
+    const response=await fetch(MT5_CONTROL_URL,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({running}),cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){setText("unifiedBotStatus","Command blocked (HTTP "+response.status+"): "+(data.error||"bridge error"));return;}
+    setText("unifiedBotStatus",(running?"START REQUEST ACCEPTED":"STOP REQUEST ACCEPTED")+" at "+(data.control?.updatedAt||"unknown time")+". EA polls this command. No orders are executed by this version.");
+  }catch(error){setText("unifiedBotStatus","Command failed: "+(error?.message||"network error"));}
+}
+
+function refreshMT5BridgeConfig(){
   const token=valueOf("bridgeToken").trim();
   if(token.length<24){setText("bridgeConfigStatus","Enter the private token locally to check protected configuration.");return;}
   setText("bridgeConfigStatus","Checking cloud configuration…");
@@ -3514,6 +3528,10 @@ function initApp() {
   // Markets
   $("selectAllPairs")?.addEventListener("click", selectAllPairs);
   $("clearPairs")?.addEventListener("click", clearPairs);
+
+  // Unified website-to-Worker control (MT5 only; order execution remains disabled).
+  $("startBotButton")?.addEventListener("click", () => sendMT5BotCommand(true));
+  $("stopBotButton")?.addEventListener("click", () => sendMT5BotCommand(false));
 
   // Scanner buttons
   $("startScanner")?.addEventListener("click", startScanner);

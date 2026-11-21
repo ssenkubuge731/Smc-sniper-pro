@@ -131,9 +131,9 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
  assert.match(app,/getRotatingSymbolBatch\(symbols,tradingState\.mt5ScanCursor,10\)/);
  assert.match(app,/tradingState\.mt5ScanCursor=batch\.nextCursor/);
  assert.doesNotMatch(app,/for\(const symbol of symbols\.slice\(0,10\)\)/);
- assert.match(ea,/int g_symbolCursor = 0/);
+ assert.match(ea,/int g_pairCursor = 0/);
  assert.match(ea,/g_symbolCursor=\(start\+count\)%total/);
- assert.match(ea,/InpSymbolsPerCycle/);
+ assert.match(ea,/InpRequestsPerCycle/);
  assert.match(worker,/MARKET_DATA_TTL_SECONDS = 180/);
  assert.match(worker,/ageSeconds<=90\?"FRESH":"STALE"/);
 });
@@ -1616,6 +1616,20 @@ test("MT5 Worker rejects incomplete SMC Intraday and Scalping timeframe configur
  const scalp={...base,mode:"scalping",timeframes:["1m","5m"]};
  assert.equal(validate(scalp).ok,true,"Scalping requires M1 and M5");
  assert.equal(validate({...scalp,timeframes:["1m","5m","15m"]}).ok,false,"Scalping must reject M15");
+});
+
+
+test("MT5 EA bounds each timer cycle by symbol-timeframe request pairs",()=>{
+ const ea=fs.readFileSync(path.join(__dirname,"../mt5-bridge/SMC_Sniper_MT5_Bridge.mq5"),"utf8");
+ assert.match(ea,/input int\\s+InpRequestsPerCycle = 10/);
+ assert.match(ea,/int totalPairs=symbolCount\\*frameCount/);
+ assert.match(ea,/int batch=MathMax\\(1,MathMin\\(InpRequestsPerCycle,totalPairs\\)\\)/);
+ assert.match(ea,/int pair=\\(start\\+offset\\)%totalPairs/);
+ assert.match(ea,/int symbolIndex=pair\\/frameCount/);
+ assert.match(ea,/int frameIndex=pair%frameCount/);
+ assert.match(ea,/g_pairCursor=\\(start\\+attempted\\)%totalPairs/);
+ assert.doesNotMatch(ea,/InpSymbolsPerCycle|g_symbolCursor/);
+ assert.match(ea,/InpRequestsPerCycle < 1 \\|\\| InpRequestsPerCycle > 20/);
 });
 
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

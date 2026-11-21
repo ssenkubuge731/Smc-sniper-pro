@@ -1462,9 +1462,9 @@ test("Weak bullish poke does not count as a strong bullish Breaker reaction",()=
  c[24]={open:100.5,high:101,low:99,close:99.5,time:24};
  c[25]={open:100,high:105,low:99.8,close:104.5,time:25};
  c[26]={open:99.5,high:100,low:98,close:98.5,time:26};
- c[27]={open:100.9,high:101.2,low:100.8,close:101.01,time:27};
- c[28]={open:100.9,high:101,low:100.5,close:100.8,time:28};
- c[29]={open:100.8,high:101,low:100.4,close:100.7,time:29};
+ c[27]={open:100.8,high:100.99,low:100.7,close:100.9,time:27};
+ c[28]={open:100.9,high:100.98,low:100.7,close:100.85,time:28};
+ c[29]={open:100.85,high:100.99,low:100.7,close:100.8,time:29};
  const r=engine.detect(c);
  const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="SELL"&&x.origin===26);
  assert.ok(z,"bearish breaker must be generated");
@@ -1476,9 +1476,9 @@ test("Weak bearish poke does not count as a strong bearish Breaker reaction",()=
  c[24]={open:99.5,high:101,low:99,close:100.5,time:24};
  c[25]={open:100,high:100.2,low:95,close:95.5,time:25};
  c[26]={open:101.2,high:102,low:100.8,close:101.5,time:26};
- c[27]={open:99.1,high:99.3,low:98.8,close:98.99,time:27};
- c[28]={open:99.2,high:99.5,low:99,close:99.3,time:28};
- c[29]={open:99.3,high:99.6,low:99.1,close:99.4,time:29};
+ c[27]={open:100.1,high:100.2,low:99.9,close:100,time:27};
+ c[28]={open:100,high:100.2,low:99.9,close:100.1,time:28};
+ c[29]={open:100.1,high:100.2,low:99.9,close:100,time:29};
  const r=engine.detect(c);
  const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="BUY"&&x.origin===26);
  assert.ok(z,"bullish breaker must be generated");

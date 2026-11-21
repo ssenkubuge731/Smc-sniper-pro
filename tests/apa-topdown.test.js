@@ -92,13 +92,12 @@ console.log("APA top-down regression: 19 assertions passed");
 
 
 // Independent timeframe candidate selection: combination is optional.
-const selector = extract(
-  "function scoreAPAEntryCandidate(",
+const selectAPAEntryCandidate = extract(
+  "function selectAPAEntryCandidate(",
   "\\nfunction analyseAPATopDown(",
-  "scoreAPAEntryCandidate;selectAPAEntryCandidate",
+  "selectAPAEntryCandidate",
+  { Array, Number }
 );
-const scoreAPAEntryCandidate = selector.split(";")[0];
-const selectAPAEntryCandidate = selector.split(";")[1];
 const candidate = (timeframe, score) => ({timeframe,valid:true,score});
 assert.equal(selectAPAEntryCandidate([candidate("5m",80)]).candidate.timeframe,"5m","M5 alone can be selected");
 assert.equal(selectAPAEntryCandidate([candidate("15m",85)]).candidate.timeframe,"15m","M15 alone can be selected");

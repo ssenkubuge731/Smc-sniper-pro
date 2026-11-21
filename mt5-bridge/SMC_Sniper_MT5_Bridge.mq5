@@ -236,7 +236,7 @@ int OnInit()
    SendHeartbeat();
    FetchConfiguration();
    PollWebsiteControl();
-   PublishConfiguredMarketData();
+   if(g_lastCommandRunning) PublishConfiguredMarketData();
    return INIT_SUCCEEDED;
 }
 
@@ -244,7 +244,7 @@ void OnTimer()
 {
    SendHeartbeat();
    PollWebsiteControl();
-   PublishConfiguredMarketData();
+   if(g_lastCommandRunning) PublishConfiguredMarketData();
 }
 
 void OnDeinit(const int reason)

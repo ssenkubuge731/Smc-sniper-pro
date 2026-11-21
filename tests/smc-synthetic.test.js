@@ -1557,7 +1557,7 @@ test("SMC plan blocks invalidated POIs and structural targets below 2R",()=>{
 test("MT5 scanner excludes the currently forming candle before SMC analysis",async()=>{
  const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=app.indexOf("async function scanMT5MarketData");
- const end=app.indexOf("\\nfunction startMT5Scanner",start);
+ const end=app.indexOf("\nfunction startMT5Scanner",start);
  assert.ok(start>=0&&end>start);
  const received=Array.from({length:31},(_,i)=>({epoch:60+i*60,open:1,high:2,low:0.5,close:1.5}));
  // At 1900 seconds the final bar (epoch 1860) is still forming;

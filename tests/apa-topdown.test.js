@@ -94,7 +94,7 @@ console.log("APA top-down regression: 19 assertions passed");
 // Independent timeframe candidate selection: combination is optional.
 const selectAPAEntryCandidate = extract(
   "function selectAPAEntryCandidate(",
-  "\\nfunction analyseAPATopDown(",
+  "\nfunction analyseAPATopDown(",
   "selectAPAEntryCandidate",
   { Array, Number }
 );

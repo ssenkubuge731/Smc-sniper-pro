@@ -375,7 +375,7 @@ async function sendMT5BotCommand(running){
     const response=await fetch(MT5_CONTROL_URL,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({running}),cache:"no-store"});
     const data=await response.json().catch(()=>({}));
     if(!response.ok){setText("unifiedBotStatus","Command blocked (HTTP "+response.status+"): "+(data.error||"bridge error"));return;}
-    setText("unifiedBotStatus",(running?"START REQUEST ACCEPTED":"STOP REQUEST ACCEPTED")+" at "+(data.control?.updatedAt||"unknown time")+". EA polls this command. No orders are executed by this version.");
+    setText("unifiedBotStatus",(running?"START REQUEST ACCEPTED":"STOP REQUEST ACCEPTED")+" at "+(data.control?.updatedAt||"unknown time")+". EA polls this command. This controls MT5 feed publishing only; order execution is not implemented.");
   }catch(error){setText("unifiedBotStatus","Command failed: "+(error?.message||"network error"));}
 }
 

@@ -105,3 +105,23 @@ assert.equal(selectAPAEntryCandidate([candidate("5m",70),candidate("15m",90)]).c
 assert.equal(selectAPAEntryCandidate([candidate("5m",95),candidate("15m",80)]).candidate.timeframe,"5m","choose M5 when stronger");
 assert.equal(selectAPAEntryCandidate([{timeframe:"5m",valid:false,score:100}]).candidate,null,"invalid candidate cannot win");
 console.log("APA independent M5/M15 selection: 5 assertions passed");
+
+
+// Structural APA SL/TP: both sides must be valid and reward must be >= 2R.
+const calculateAPAEntryLevels = extract(
+  "function calculateAPAEntryLevels(",
+  "\\nfunction scoreAPAEntryCandidate(",
+  "calculateAPAEntryLevels",
+  { Array, Number, Math }
+);
+const buyBars=Array.from({length:25},(_,i)=>({open:99,high:102,low:98,close:100,epoch:i*300}));
+buyBars[21].high=108;buyBars[20].high=104;buyBars[22].high=104;
+const buyLevels=calculateAPAEntryLevels(buyBars,"BUY",{sweepExtreme:97},{low:98,high:99},2);
+assert.ok(buyLevels.sl<buyLevels.entry&&buyLevels.tp>buyLevels.entry,"BUY SL/TP must bracket entry correctly");
+assert.ok(buyLevels.rr>=2,"BUY target must satisfy at least 2R");
+const sellBars=Array.from({length:25},(_,i)=>({open:101,high:102,low:98,close:100,epoch:i*300}));
+sellBars[21].low=92;sellBars[20].low=96;sellBars[22].low=96;
+const sellLevels=calculateAPAEntryLevels(sellBars,"SELL",{sweepExtreme:103},{low:101,high:102},2);
+assert.ok(sellLevels.sl>sellLevels.entry&&sellLevels.tp<sellLevels.entry,"SELL SL/TP must bracket entry correctly");
+assert.ok(sellLevels.rr>=2,"SELL target must satisfy at least 2R");
+console.log("APA structural SL/TP regression: 4 assertions passed");

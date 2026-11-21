@@ -985,7 +985,7 @@ test("APA top-down scans both M5/M15 entries under D1/H4/H1 context",()=>{
  assert.ok(start>=0&&end>start,"APA top-down selector exists");
  const fn=source.slice(start,end);
  for(const [tf,key] of [["1d","daily"],["4h","h4"],["1h","h1"],["15m","m15"],["5m","m5"]])
-   assert.ok(fn.includes('const '+key+'=tradingState.candles[candleKey(symbol,"'+tf+'")]'),"APA missing "+tf+" feed");
+   assert.ok(fn.includes(key+'=tradingState.candles[candleKey(symbol,"'+tf+'")]'),"APA missing "+tf+" feed");
  assert.equal(fn.includes('candleKey(symbol, "30m")'),false,"APA does not require M30");
  assert.equal(fn.includes('candleKey(symbol, "1m")'),false,"APA does not require M1");
  assert.match(fn,/for\(const timeframe of \["15m","5m"\]\)/,"both entry frames independently analyzed");

@@ -1485,4 +1485,36 @@ test("Weak bearish poke does not count as a strong bearish Breaker reaction",()=
  assert.equal(z.valid,true,"weak reaction must not invalidate breaker");
  assert.notEqual(z.status,"reacting","tiny bearish body must not qualify as a strong reaction");
 });
+
+test("Weak bearish Breaker reaction cannot authorize an entry without displacement and structure",()=>{
+ const c=bars(105);
+ c[24]={open:100.5,high:101,low:99,close:99.5,time:24};
+ c[25]={open:100,high:105,low:99.8,close:104.5,time:25};
+ c[26]={open:99.5,high:100,low:98,close:98.5,time:26};
+ c[27]={open:100.8,high:100.99,low:100.7,close:100.9,time:27};
+ c[28]={open:100.9,high:100.98,low:100.7,close:100.85,time:28};
+ c[29]={open:100.85,high:100.99,low:100.7,close:100.8,time:29};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="SELL"&&x.origin===26);
+ assert.ok(z&&z.valid,"bearish Breaker remains a valid watchlist POI");
+ assert.equal(r.formations.displacement,false,"weak reaction must not be labelled displacement");
+ assert.equal(r.confirmed,false,"Breaker presence/reaction alone must not authorize a SELL");
+ assert.equal(r.entryModels.length,0,"no complete bearish model exists without structure and displacement");
+});
+test("Weak bullish Breaker reaction cannot authorize an entry without displacement and structure",()=>{
+ const c=bars(95);
+ c[24]={open:99.5,high:101,low:99,close:100.5,time:24};
+ c[25]={open:100,high:100.2,low:95,close:95.5,time:25};
+ c[26]={open:101.2,high:102,low:100.8,close:101.5,time:26};
+ c[27]={open:100.1,high:100.2,low:99.9,close:100,time:27};
+ c[28]={open:100,high:100.2,low:99.9,close:100.1,time:28};
+ c[29]={open:100.1,high:100.2,low:99.9,close:100,time:29};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="BUY"&&x.origin===26);
+ assert.ok(z&&z.valid,"bullish Breaker remains a valid watchlist POI");
+ assert.equal(r.formations.displacement,false,"weak reaction must not be labelled displacement");
+ assert.equal(r.confirmed,false,"Breaker presence/reaction alone must not authorize a BUY");
+ assert.equal(r.entryModels.length,0,"no complete bullish model exists without structure and displacement");
+});
+
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

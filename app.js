@@ -3210,15 +3210,19 @@ async function scanMT5MarketData(){
             recordMT5FeedHealth(symbol,timeframe,"STALE",{ageSeconds:age,reason:packet.status!=="FRESH"?"Bridge reports "+String(packet.status):"Packet older than 90 seconds"});
             continue;
           }
-          const bars=(packet.candles||[]).map(c=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter(isValidCandle).slice(-150);
+          const seconds=GRANULARITY[timeframe]||60;
+          const nowSeconds=Math.floor(Date.now()/1000);
+          // MT5 CopyRates includes the currently forming candle at the end.
+          // Never let that unfinished bar influence APA/SMC confirmation.
+          const bars=(packet.candles||[]).map(c=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}))
+            .filter(isValidCandle).filter(c=>c.epoch+seconds<=nowSeconds).slice(-150);
           if(bars.length<30){
-            recordMT5FeedHealth(symbol,timeframe,"MISSING",{ageSeconds:age,candles:bars.length,reason:"Fewer than 30 valid candles"});
+            recordMT5FeedHealth(symbol,timeframe,"MISSING",{ageSeconds:age,candles:bars.length,reason:"Fewer than 30 completed valid candles"});
             continue;
           }
           const lastBar=bars[bars.length-1];
-          const seconds=GRANULARITY[timeframe]||60;
-          const candleAge=Math.floor(Date.now()/1000)-(lastBar.epoch+seconds);
-          if(!Number.isFinite(candleAge)||candleAge>Math.max(180,seconds*2)){
+          const candleAge=nowSeconds-(lastBar.epoch+seconds);
+          if(!Number.isFinite(candleAge)||candleAge<0||candleAge>Math.max(180,seconds*2)){
             recordMT5FeedHealth(symbol,timeframe,"STALE",{ageSeconds:Math.max(age,candleAge),candles:bars.length,reason:"Latest candle is stale or not closed"});
             continue;
           }

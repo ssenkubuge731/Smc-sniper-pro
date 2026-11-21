@@ -1553,4 +1553,41 @@ test("SMC plan blocks invalidated POIs and structural targets below 2R",()=>{
  assert.ok(lowRR&&lowRR.blocked,"no valid >=2R structural target must fail closed");
 });
 
+
+test("MT5 scanner excludes the currently forming candle before SMC analysis",async()=>{
+ const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=app.indexOf("async function scanMT5MarketData");
+ const end=app.indexOf("\\nfunction startMT5Scanner",start);
+ assert.ok(start>=0&&end>start);
+ const received=Array.from({length:31},(_,i)=>({epoch:60+i*60,open:1,high:2,low:0.5,close:1.5}));
+ // At 1900 seconds the final bar (epoch 1860) is still forming;
+ // epoch 1800 is the latest fully closed M1 candle.
+ const state={running:true,broker:"mt5",mt5ScanInProgress:false,scanGeneration:7,mt5ScanCursor:0,mode:"scalping",strategy:"smc",mt5LastScanAt:0,lastScanAt:0,lastMarketDataAt:0,lastAnalysisAt:0,candles:{}};
+ let analysed=null;
+ const sandbox={
+  tradingState:state,
+  valueOf:id=>({bridgeMode:"scalping",bridgeStrategy:"smc",bridgeSymbols:"EURUSD"}[id]||""),
+  document:{querySelectorAll:()=>[]},
+  getScanSymbolsForMode:()=>["EURUSD"],
+  getBridgeFrames:()=>["1m"],
+  APA_REQUIRED_FRAMES:[],
+  MT5_MARKET_DATA_URL:"https://fake.test/feed",
+  getRotatingSymbolBatch:()=>({symbols:["EURUSD"],nextCursor:1}),
+  fetchMT5MarketDataWithRetry:async()=>({ok:true,json:async()=>({status:"FRESH",ageSeconds:1,candles:received})}),
+  recordMT5FeedHealth:()=>{},renderMT5FeedHealth:()=>{},
+  GRANULARITY:{"1m":60},Date:{now:()=>1900000},Math,Number,Array,Set,encodeURIComponent,
+  isValidCandle:c=>Number.isFinite(c.epoch)&&Number.isFinite(c.open)&&Number.isFinite(c.high)&&Number.isFinite(c.low)&&Number.isFinite(c.close)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high),
+  manageScalpingBasketSimulation:()=>{},renderTimeframeAnalysis:()=>{},
+  window:{SMCIntradayEngine:{evaluate:(symbol,tf,bars)=>{analysed=bars;return {ready:true};}}},
+  publishSMCSignal:()=>{},renderSMCMultiFrame:()=>{},analyseMainSelection:()=>{},addResult:()=>{},
+  candleKey:(symbol,tf)=>symbol+"_"+tf
+ };
+ vm.runInNewContext(app.slice(start,end)+";scanMT5MarketData",sandbox);
+ await sandbox.scanMT5MarketData();
+ assert.ok(analysed,"completed candle history should reach SMC analysis");
+ assert.equal(analysed.length,30,"the unfinished 31st candle must be excluded");
+ assert.equal(analysed.at(-1).epoch,1800,"the latest completed candle must be the final analyzed candle");
+ assert.equal(state.mt5ScanCursor,1,"completed symbol batch should advance normally");
+});
+
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

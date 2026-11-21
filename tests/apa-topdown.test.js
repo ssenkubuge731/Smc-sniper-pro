@@ -110,7 +110,7 @@ console.log("APA independent M5/M15 selection: 5 assertions passed");
 // Structural APA SL/TP: both sides must be valid and reward must be >= 2R.
 const calculateAPAEntryLevels = extract(
   "function calculateAPAEntryLevels(",
-  "\\nfunction scoreAPAEntryCandidate(",
+  "\nfunction scoreAPAEntryCandidate(",
   "calculateAPAEntryLevels",
   { Array, Number, Math }
 );

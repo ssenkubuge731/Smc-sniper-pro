@@ -371,16 +371,15 @@ test("APA M5 trigger must break the exact M15 setup candle while fresh",()=>{
  assert.equal(paired("SELL",{epoch:1000,high:105,low:95},{epoch:1900,open:95,close:96},{mssDown:true},true),false);
 });
 
-test("APA top-down configuration requires D1 H4 H1 M15 M5 and M5 entry",()=>{
+test("APA scans M5 and M15 independently and uses selected frame for candidate recording",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  assert.match(source,/APA_REQUIRED_FRAMES = \["1d", "4h", "1h", "15m", "5m"\]/);
- assert.match(source,/M15 " \+ m15Trend/);
- assert.match(source,/M5 BOS\/MSS\/CHoCH structure break/);
- assert.match(source,/entryTimeframe = APA_ENTRY_FRAME\.intraday/);
+ assert.match(source,/for\(const timeframe of \["15m","5m"\]\)/,"APA evaluates both entry timeframes independently");
+ assert.match(source,/function selectAPAEntryCandidate/,"candidate selector must choose strongest valid timeframe");
+ assert.match(source,/selectedEntryTimeframe/,"chosen timeframe must be returned");
  assert.doesNotMatch(source,/M1 entry trigger/);
- assert.match(source,/result\.strategy === "apa" && timeframe !== "5m"/,"APA history recording must only accept final M5 entry confirmation");
- assert.match(source,/item\.strategy === "apa" \? "5m" : timeframe/,"APA candidates must be recorded on M5, never M1");
- assert.match(source,/candleKey\(symbol, "5m"\).*?: candles/,"APA signal freshness must use M5 candles");
+ assert.match(source,/result\.strategy === "apa" \? \(result\.selectedEntryTimeframe \|\| "5m"\)/,"APA recording must use selected timeframe, not hardcoded M5");
+ assert.match(source,/APA entries are authorized only on M5 or M15/,"final authorization allows both selected entry frames");
 });
 test("Neutral candles do not generate confirmed signal",()=>{
  const r=engine.detect(bars(100));assert.equal(r.ready,true);assert.equal(r.confirmed,false);assert.equal(r.side,"NONE");assert.equal(r.entryModels.length,0);

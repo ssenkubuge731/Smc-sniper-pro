@@ -103,6 +103,16 @@
   </div>
 
   <div class="panel">
+  <div class="panel" id="unifiedBotControl">
+    <h3>Unified bot control</h3>
+    <p id="unifiedBotStatus">Bot stopped. Connect MT5, synchronize configuration, then request START.</p>
+    <div class="pair-actions">
+      <button id="startBotButton" class="primary" type="button">START BOT</button>
+      <button id="stopBotButton" class="danger" type="button">STOP BOT</button>
+    </div>
+    <p class="muted">Demo only • Live locked. STOP pauses new analysis/entries; it does not close existing positions. This bridge release does not execute orders.</p>
+  </div>
+
     <h3>Quick actions</h3>
     <button id="scannerStartButton" class="primary">Start Scanner</button>
     <button id="scannerStopButton" class="danger">Stop Scanner</button>

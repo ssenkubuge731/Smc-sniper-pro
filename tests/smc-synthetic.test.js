@@ -1420,4 +1420,40 @@ test("MT5 interrupted runtime scan releases lock without advancing cursor, then 
  assert.equal(state.mt5ScanCursor,1,"cursor commits only after the resumed batch completes");
  assert.equal(state.mt5ScanInProgress,false,"lock remains released after successful batch");
 });
+
+test("Breaker retest that closes through bearish zone stays invalid after bullish reclaim",()=>{
+ const c=bars(105);
+ c[24]={open:100.5,high:101,low:99,close:99.5,time:24};
+ c[25]={open:100,high:105,low:99.8,close:104.5,time:25};
+ c[26]={open:99.5,high:100,low:98,close:98.5,time:26};
+ c[27]={open:100,high:102,low:98.5,close:101.5,time:27};
+ c[28]={open:101.5,high:102,low:98,close:98.5,time:28};
+ c[29]={open:98.5,high:99.2,low:98,close:98.7,time:29};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="SELL"&&x.origin===26);
+ assert.ok(z,"bearish breaker must be generated from the failed bullish OB");
+ assert.ok(c[27].low<=z.high&&c[27].high>=z.low,"failure candle must overlap the breaker zone");
+ assert.ok(c[27].close>z.high,"failure candle must close beyond the bearish breaker's far edge");
+ assert.ok(c[28].low<=z.high&&c[28].high>=z.low,"later reclaim must revisit the breaker zone");
+ assert.equal(z.valid,false,"a breaker invalidated on retest must remain invalid");
+ assert.equal(z.status,"invalidated","bullish reclaim must not revive the bearish breaker");
+});
+test("Breaker retest that closes through bullish zone stays invalid after bearish reclaim",()=>{
+ const c=bars(95);
+ c[24]={open:99.5,high:101,low:99,close:100.5,time:24};
+ c[25]={open:100,high:100.2,low:95,close:95.5,time:25};
+ c[26]={open:101.2,high:102,low:100.8,close:101.5,time:26};
+ c[27]={open:98.5,high:101.5,low:98,close:98.5,time:27};
+ c[28]={open:98.5,high:102,low:98,close:101.5,time:28};
+ c[29]={open:101.5,high:102,low:101,close:101.7,time:29};
+ const r=engine.detect(c);
+ const z=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="BUY"&&x.origin===26);
+ assert.ok(z,"bullish breaker must be generated from the failed bearish OB");
+ assert.ok(c[27].low<=z.high&&c[27].high>=z.low,"failure candle must overlap the breaker zone");
+ assert.ok(c[27].close<z.low,"failure candle must close beyond the bullish breaker's far edge");
+ assert.ok(c[28].low<=z.high&&c[28].high>=z.low,"later reclaim must revisit the breaker zone");
+ assert.equal(z.valid,false,"a breaker invalidated on retest must remain invalid");
+ assert.equal(z.status,"invalidated","bearish reclaim must not revive the bullish breaker");
+});
+
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

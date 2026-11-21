@@ -722,6 +722,41 @@ test("Bullish Breaker Block remains invalid after hidden invalidation and bullis
  assert.equal(z.status,"invalidated","later bullish reclaim must not revive the breaker");
 });
 
+test("Failed bullish Order Block flips into a valid bearish Breaker Block on retest",()=>{
+ const c=bars(105);
+ c[24]={open:100.5,high:101,low:99,close:99.5,time:24};
+ c[25]={open:100,high:105,low:99.8,close:104.5,time:25};
+ c[26]={open:99.5,high:100,low:98,close:98.5,time:26};
+ c[27]={open:98.5,high:100.5,low:98.2,close:98.7,time:27};
+ c[28]={open:98.7,high:99.2,low:98.1,close:98.6,time:28};
+ c[29]={open:98.6,high:99.1,low:98,close:98.5,time:29};
+ const r=engine.detect(c);
+ const ob=r.zones.find(x=>x.type==="Order Block"&&x.side==="BUY"&&x.origin===24);
+ const breaker=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="SELL"&&x.origin===26);
+ assert.ok(ob,"original bullish Order Block must be present");
+ assert.equal(ob.valid,false,"original bullish Order Block must be invalidated by the close below it");
+ assert.ok(breaker,"failed bullish Order Block must generate an opposing bearish Breaker Block");
+ assert.equal(breaker.valid,true,"breaker must remain valid when retest rejects without closing above its distal edge");
+ assert.equal(breaker.status,"reacting","bearish retest rejection should be identified as a reaction");
+});
+test("Failed bearish Order Block flips into a valid bullish Breaker Block on retest",()=>{
+ const c=bars(95);
+ c[24]={open:99.5,high:101,low:99,close:100.5,time:24};
+ c[25]={open:100,high:100.2,low:95,close:95.5,time:25};
+ c[26]={open:101.2,high:102,low:100.8,close:101.5,time:26};
+ c[27]={open:100.5,high:102,low:100.5,close:101.5,time:27};
+ c[28]={open:101.5,high:102.2,low:101,close:101.8,time:28};
+ c[29]={open:101.8,high:102.3,low:101.2,close:102,time:29};
+ const r=engine.detect(c);
+ const ob=r.zones.find(x=>x.type==="Order Block"&&x.side==="SELL"&&x.origin===24);
+ const breaker=r.zones.find(x=>x.type==="Breaker Block"&&x.side==="BUY"&&x.origin===26);
+ assert.ok(ob,"original bearish Order Block must be present");
+ assert.equal(ob.valid,false,"original bearish Order Block must be invalidated by the close above it");
+ assert.ok(breaker,"failed bearish Order Block must generate an opposing bullish Breaker Block");
+ assert.equal(breaker.valid,true,"breaker must remain valid when retest rejects without closing below its distal edge");
+ assert.equal(breaker.status,"reacting","bullish retest rejection should be identified as a reaction");
+});
+
 test("extreme candle wicks cannot move structural SL inside invalidation boundary",()=>{
  const buy=buyCandles();buy[29]={open:104,high:108,low:95,close:105,time:29};
  const pb=engine.makeEntryPlan(rec("BUY",[101,102]),buy,0);

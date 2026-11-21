@@ -5,6 +5,7 @@
 input string InpBridgeURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/heartbeat";
 input string InpConfigURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/config";
 input string InpMarketDataURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/market-data";
+input string InpControlURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/control";
 input int InpCandlesToSend = 80;
 input string InpBridgeToken = ""; // Enter locally in MT5; never commit a real token.
 input int    InpHeartbeatSeconds = 30;
@@ -13,6 +14,7 @@ input int    InpRequestsPerCycle = 3;
 input int    InpMarketDataTimeoutMs = 3000;
 
 int g_pairCursor = 0;
+bool g_lastCommandRunning = false;
 
 string JsonEscape(const string value)
 {
@@ -41,6 +43,7 @@ bool SendHeartbeat()
       "\"tradeAllowed\":" + (TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "true" : "false") + ","
       "\"brokerCompany\":\"" + JsonEscape(company) + "\","
       "\"server\":\"" + JsonEscape(server) + "\","
+      "\"accountMode\":\"" + (AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO?"DEMO":AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_REAL?"REAL":AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_CONTEST?"CONTEST":"UNKNOWN") + "\","
       "\"terminalBuild\":" + IntegerToString((int)TerminalInfoInteger(TERMINAL_BUILD)) +
       "}";
 
@@ -157,6 +160,31 @@ bool SendMarketData(const string symbol,const string timeframe,const ENUM_TIMEFR
    if(status<200||status>=300){Print("MT5 candle publish HTTP ",status," ",CharArrayToString(result,0,-1,CP_UTF8));return false;}
    return true;
 }
+bool GetJsonBoolean(const string json,const string key)
+{
+   string needle=CharToString(34)+key+CharToString(34)+":";
+   int pos=StringFind(json,needle);if(pos<0)return false;
+   pos+=StringLen(needle);
+   while(pos<StringLen(json)&&StringGetCharacter(json,pos)==' ')pos++;
+   return StringSubstr(json,pos,4)=="true";
+}
+void PollWebsiteControl()
+{
+   if(StringLen(InpBridgeToken)<24)return;
+   char data[],result[];string resultHeaders;
+   string headers="Authorization: Bearer "+InpBridgeToken+"\r\n";
+   ResetLastError();
+   int status=WebRequest("GET",InpConfigURL,headers,InpRequestTimeoutMs,data,result,resultHeaders);
+   if(status<200||status>=300)return;
+   string response=CharArrayToString(result,0,-1,CP_UTF8);
+   bool requested=GetJsonBoolean(response,"running");
+   if(requested&&!g_lastCommandRunning)
+      Print("WEBSITE START received: demo-only monitoring/analysis is enabled. ORDER EXECUTION IS NOT IMPLEMENTED.");
+   if(!requested&&g_lastCommandRunning)
+      Print("WEBSITE STOP received: new analysis/entries are paused. Existing broker positions are not changed.");
+   g_lastCommandRunning=requested;
+}
+
 void PublishConfiguredMarketData()
 {
    string response;if(!FetchConfigurationRaw(response))return;
@@ -207,6 +235,7 @@ int OnInit()
    Print("SMC Sniper Pro MT5 agent started in READ-ONLY mode. No order functions are included.");
    SendHeartbeat();
    FetchConfiguration();
+   PollWebsiteControl();
    PublishConfiguredMarketData();
    return INIT_SUCCEEDED;
 }
@@ -214,6 +243,7 @@ int OnInit()
 void OnTimer()
 {
    SendHeartbeat();
+   PollWebsiteControl();
    PublishConfiguredMarketData();
 }
 

@@ -2256,7 +2256,7 @@ function renderTimeframeAnalysis(symbol, timeframe) {
     if (!result) return;
     if (result.ready) {
       evaluateSignalHistory(symbol, timeframe, candles);
-      recordCandidateSignal(symbol, timeframe, result, candles);
+      recordCandidateSignal(symbol, result.strategy === "apa" ? (result.selectedEntryTimeframe || "5m") : timeframe, result, result.strategy === "apa" ? (tradingState.candles[candleKey(symbol,result.selectedEntryTimeframe || "5m")] || []) : candles);
     }
     const strategyName = result.strategy || tradingState.strategy;
     const resultKey = symbol + "|" + timeframe + "|" + strategyName;
@@ -2507,7 +2507,7 @@ function analyseMainSelection(symbol) {
   }
   tradingState.lastSignals[symbol] = result;
   (tradingState.strategy === "both" ? readyResults : [result])
-    .forEach(item => recordCandidateSignal(symbol, item.strategy === "apa" ? "5m" : timeframe, item, item.strategy === "apa" ? (tradingState.candles[candleKey(symbol, "5m")] || []) : candles));
+    .forEach(item => recordCandidateSignal(symbol, item.strategy === "apa" ? (item.selectedEntryTimeframe || "5m") : timeframe, item, item.strategy === "apa" ? (tradingState.candles[candleKey(symbol, item.selectedEntryTimeframe || "5m")] || []) : candles));
 }
 
 /* =========================================================
@@ -2911,7 +2911,7 @@ function authorizeFinalEntry({strategy,mode,timeframe,direction,entry,sl,tp,symb
     mode === "intraday" ? ["1m","m1","5m","m5","15m","m15","30m","m30","1h","h1"] : [];
   if (!allowed.includes(tf)) return blocked("Timeframe is not enabled for this strategy mode.");
   if (strategy === "apa" && mode !== "intraday") return blocked("APA is Intraday-only.");
-  if (strategy === "apa" && tf !== "5m" && tf !== "m5") return blocked("APA entries are authorized only on M5.");
+  if (strategy === "apa" && !["5m","m5","15m","m15"].includes(tf)) return blocked("APA entries are authorized only on M5 or M15.");
   if (mode === "scalping" && !scalp) return blocked("Only SMC may publish Scalping entries.");
   if (scalp) return {authorized:true,reason:"SMC Scalping uses its separate basket exit policy.",rr:null};
   const e=Number(entry), stop=Number(sl), target=Number(tp);
@@ -2940,7 +2940,7 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
   if (!result || !result.signal) return;
   // APA is multi-timeframe for context, but only the user's selected timeframe
   // is allowed to create an entry signal or signal-history record.
-  if (result.strategy === "apa" && timeframe !== "5m") return;
+  if (result.strategy === "apa" && !["5m","m5","15m","m15"].includes(String(timeframe).toLowerCase())) return;
   const signalText = String(result.signal);
   const direction = /\bBUY\b/i.test(signalText) ? "BUY" :
     /\bSELL\b/i.test(signalText) ? "SELL" : "";

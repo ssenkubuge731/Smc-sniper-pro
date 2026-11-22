@@ -152,8 +152,7 @@ bool FetchAndApplyCloudConfig()
    g_lastConfigPoll=TimeCurrent();
    if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
    char data[],result[]; string responseHeaders;
-   string headers="Authorization: Bearer "+InpBridgeToken+"\r
-";
+   string headers="Authorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
    int status=WebRequest("GET",InpConfigURL,headers,8000,data,result,responseHeaders);
    if(status==-1){Print("Cloud config request failed. WebRequest error ",GetLastError());return false;}
@@ -296,10 +295,8 @@ bool SharedSendCommand(const string symbol,const string strategy,
    char data[],result[];
    int count=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);
    if(count>0)ArrayResize(data,count-1);
-   string responseHeaders,headers="Content-Type: application/json\r
-"+
-      "Authorization: Bearer "+InpBridgeToken+"\r
-";
+   string responseHeaders,headers="Content-Type: application/json\r\n"+
+      "Authorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
    int status=WebRequest("POST",InpCommandURL,headers,InpCommandTimeoutMs,
                          data,result,responseHeaders);

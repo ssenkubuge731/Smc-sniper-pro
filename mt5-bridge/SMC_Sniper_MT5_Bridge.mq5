@@ -141,7 +141,7 @@ bool PublishMarketWatchUniverse()
    if(added<1)return false;
    payload+="]}";
    char data[],result[];int n=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);if(n>0)ArrayResize(data,n-1);
-   string resultHeaders,headers="Content-Type: application/json\\r\\nAuthorization: Bearer "+InpBridgeToken+"\\r\\n";
+   string resultHeaders,headers="Content-Type: application/json\r\nAuthorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
    int status=WebRequest("POST",InpSymbolsURL,headers,InpRequestTimeoutMs,data,result,resultHeaders);
    if(status<200||status>=300){Print("MT5 Market Watch discovery failed. HTTP ",status," error=",GetLastError());return false;}

@@ -1,10 +1,40 @@
 #property strict
-#property version "0.10"
+#property version "0.11"
 #property description "SMC Sniper Pro combined APA + SMC DEMO signal EA"
 
 
 #include "SMC_Sniper_SMC_Engine.mqh"
+
 #include "SMC_Sniper_APA_Module.mqh"
+
+// Pre-trade guard: reject a candidate if this symbol already has exposure
+// in the opposite direction. This is a safety check only; it does not trade.
+bool SMCHasOpposingExposure(const string symbol,const int direction)
+{
+   for(int i=0;i<PositionsTotal();i++)
+   {
+      string positionSymbol=PositionGetSymbol(i);
+      if(positionSymbol!=symbol)continue;
+      ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if((direction>0 && type==POSITION_TYPE_SELL) ||
+         (direction<0 && type==POSITION_TYPE_BUY))return true;
+   }
+
+   for(int i=0;i<OrdersTotal();i++)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0 || OrderGetString(ORDER_SYMBOL)!=symbol)continue;
+      ENUM_ORDER_TYPE type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      bool sellPending=(type==ORDER_TYPE_SELL_LIMIT ||
+                        type==ORDER_TYPE_SELL_STOP ||
+                        type==ORDER_TYPE_SELL_STOP_LIMIT);
+      bool buyPending=(type==ORDER_TYPE_BUY_LIMIT ||
+                       type==ORDER_TYPE_BUY_STOP ||
+                       type==ORDER_TYPE_BUY_STOP_LIMIT);
+      if((direction>0 && sellPending) || (direction<0 && buyPending))return true;
+   }
+   return false;
+}
 
 enum ENUM_SMC_MODE
 {
@@ -142,6 +172,13 @@ void SMCEvaluateState(const int index)
    SMCSignal signal;
    if(!SMCEvaluate(symbol,tf,InpSMCLookback,signal)||!signal.valid)return;
    if(signal.candleTime==g_states[index].lastSignalBar)return;
+   if(SMCHasOpposingExposure(symbol,signal.direction))
+   {
+      Print("SMC ENTRY BLOCKED: opposing position or pending order exists | ",symbol,
+            " ",SMCFrameName(tf));
+      g_states[index].lastSignalBar=signal.candleTime;
+      return;
+   }
    g_states[index].lastSignalBar=signal.candleTime;
 
    int digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);

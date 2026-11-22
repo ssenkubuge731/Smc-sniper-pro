@@ -1916,7 +1916,8 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
       live.push({
         symbol, strategy: "apa", timeframe, direction,
         score: Number(candidate.score), rr: actualRR, entry, sl, tp, candleEpoch,
-        lastClosedHigh: candleHigh, lastClosedLow: candleLow, lastClosedClose:Number(candidate.lastClosedClose),\n        poiLow:Number(candidate.poiLow), poiHigh:Number(candidate.poiHigh), sequenceConfirmed:true, currentPrice,
+        lastClosedHigh: candleHigh, lastClosedLow: candleLow, lastClosedClose:Number(candidate.lastClosedClose),
+        poiLow:Number(candidate.poiLow), poiHigh:Number(candidate.poiHigh), sequenceConfirmed:true, currentPrice,
         entryDistanceR: entryTiming.distanceR, maxEntryDriftR: entryTiming.maxDistanceR,
         invalidationPrice: sl,
         expiresAt: (candleEpoch + seconds * 4) * 1000

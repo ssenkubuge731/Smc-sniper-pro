@@ -152,6 +152,16 @@ check("Worker acknowledgement endpoint accepts only terminal acknowledgement sta
   /\["EXECUTED","REJECTED","FAILED"\]\.includes\(body\?\.status\)/.test(worker));
 check("Worker duplicate terminal acknowledgements are idempotent",
   /\["EXECUTED","REJECTED","FAILED"\]\.includes\(item\.status\)[\s\S]*?duplicate:true/.test(worker));
+check("Worker queue rejects malformed, unsafe and excessively long-lived commands",
+  /command\.type!=="OPEN_MARKET"/.test(worker) &&
+  /expiresMs>now\+120000/.test(worker) &&
+  /command\.demoOnly!==true/.test(worker) &&
+  /command\.liveLocked!==true/.test(worker));
+check("Worker only blocks opposing active commands within the same strategy",
+  /x\.strategy===command\.strategy/.test(worker) &&
+  /APA and SMC remain independent signal engines in BOTH mode/.test(worker));
+check("Worker rejects acknowledgements for expired commands",
+  /item\.status==="EXPIRED"[\s\S]*?Expired commands cannot be acknowledged/.test(worker));
 check("Worker stores expired commands as EXPIRED and does not dispatch them",
   /item\.status="EXPIRED"/.test(worker) &&
   /const item=commands\.find\(x=>x\.status==="PENDING"\|\|\(x\.status==="DISPATCHED"&&x\.leaseUntil<=now\)\)/.test(worker));
@@ -174,4 +184,4 @@ check("APA and SMC opposing candidates are not cross-blocked in BOTH mode",
   !/prior\.direction!=direction/.test(ea));
 check("same-engine duplicate candidate guard remains active",
   /if\(prior\.strategy==strategy\)[\s\S]*?duplicate candidate/.test(ea));
-console.log("Combined MT5 static integration checks: " + passed + "/59 passed.");
+console.log("Combined MT5 static integration checks: " + passed + "/62 passed.");

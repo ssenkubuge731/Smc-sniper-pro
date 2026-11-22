@@ -224,13 +224,20 @@
   function evaluate(symbol,timeframe,candles,mode="intraday"){
     if(!FRAMES.includes(timeframe))return null;
     const result=detect(candles),key=symbol+"|"+timeframe;
-    const plan=result.ready&&result.confirmed?makeEntryPlan(result,candles,2):null;
-    const record=Object.assign({symbol,timeframe,time:Date.now()},result,{tradePlan:plan,tradeReady:!!(result.confirmed&&plan&&!plan.blocked)});
+    const isScalping=mode==="scalping";
+    // SMC Scalping is intentionally fast: it publishes a confirmed directional
+    // setup at the current quote without waiting for structural SL/TP or 2R.
+    // Intraday retains the full structural plan and minimum-2R gate.
+    const plan=isScalping
+      ? (result.ready&&result.confirmed?{blocked:false,scalp:true,side:result.side,entry:result.price,sl:null,tp:null,rr:null,method:"Fast SMC scalp entry; basket exit is managed separately"}:null)
+      : (result.ready&&result.confirmed?makeEntryPlan(result,candles,2):null);
+    const tradeReady=isScalping?!!(result.confirmed&&plan):!!(result.confirmed&&plan&&!plan.blocked);
+    const record=Object.assign({symbol,timeframe,time:Date.now()},result,{tradePlan:plan,tradeReady});
     state.latest.set(key,record);state.zones.set(key,result.zones||[]);
     // H4/D1 can be analysed as context, but only frames enabled for the
     // active SMC mode may publish a trade-ready signal.
     const modeAllowsFrame=framesForMode(mode).includes(timeframe);
-    if(record.tradeReady&&modeAllowsFrame){const sig=key+"|"+record.side+"|"+record.count+"|"+record.tradePlan.entry+"|"+record.tradePlan.sl+"|"+record.tradePlan.tp;if(state.lastPublished.get(key)!==sig){state.lastPublished.set(key,sig);window.dispatchEvent(new CustomEvent("smc:signal",{detail:record}));}}
+    if(record.tradeReady&&modeAllowsFrame){const sig=key+"|"+record.side+"|"+record.count+"|"+record.tradePlan.entry+"|"+(record.tradePlan.sl??"SCALP")+"|"+(record.tradePlan.tp??"BASKET");if(state.lastPublished.get(key)!==sig){state.lastPublished.set(key,sig);window.dispatchEvent(new CustomEvent("smc:signal",{detail:record}));}}
     return record;
   }
   function framesForMode(mode){return (MODE_FRAMES[mode]||MODE_FRAMES.scalping).slice();}

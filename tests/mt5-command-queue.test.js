@@ -32,10 +32,10 @@ async function call(queue, path, method, body) {
   const command = {
     commandId:"sig-regression-001", signalKey:"EURUSD|smc|scalping|5m|BUY|1000",
     type:"OPEN_MARKET", symbol:"EURUSD", side:"BUY", strategy:"smc",
-    mode:"scalping", timeframe:"5m", entry:1.1, sl:null, tp:null,
+    mode:"intraday", timeframe:"5m", entry:1.1, sl:1.09, tp:1.12,
     demoOnly:true, liveLocked:true,
     createdAt:new Date().toISOString(),
-    expiresAt:new Date(Date.now()+15000).toISOString()
+    expiresAt:new Date(Date.now()+60000).toISOString()
   };
 
   let result = await call(queue,"/enqueue","POST",command);

@@ -140,29 +140,45 @@ const buildGlobalAPAOpportunityBoard = extract(
   { Array, Number, Math, String }
 );
 const globalBoard = buildGlobalAPAOpportunityBoard([
-  {symbol:"OLD",strategy:"apa",timeframe:"5m",direction:"BUY",score:99,rr:3,entry:10,sl:9,tp:13,candleEpoch:8000,expiresAt:9999000},
-  {symbol:"EURUSD",strategy:"apa",timeframe:"5m",direction:"BUY",score:72,rr:2.5,entry:1.1,sl:1.09,tp:1.125,candleEpoch:9600,expiresAt:10800000}
+  {symbol:"OLD",strategy:"apa",timeframe:"5m",direction:"BUY",score:99,rr:3,entry:10,sl:9,tp:13,candleEpoch:8000,lastClosedHigh:12,lastClosedLow:10,expiresAt:9999000},
+  {symbol:"EURUSD",strategy:"apa",timeframe:"5m",direction:"BUY",score:72,rr:2.5,entry:1.1,sl:1.09,tp:1.125,candleEpoch:9600,lastClosedHigh:1.12,lastClosedLow:1.1,expiresAt:10800000}
 ], "GBPUSD", {
   strategy:"apa",
   entryCandidates:[
-    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:false,score:100,candleEpoch:9600,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:60,candleEpoch:9600,levels:{entry:1.25,sl:1.24,tp:1.27,rr:2}},
-    {timeframe:"1m",direction:"BUY",valid:true,score:120,candleEpoch:9600,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"SELL",valid:true,score:130,candleEpoch:9600,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:140,candleEpoch:8000,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:150,candleEpoch:10001,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:160,candleEpoch:9600,levels:{entry:1.25,sl:1.24,tp:1.26,rr:9}}
+    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:false,score:100,candleEpoch:9600,lastClosedHigh:1.255,lastClosedLow:1.24,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,score:60,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:2}},
+    {timeframe:"1m",direction:"BUY",valid:true,score:120,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"SELL",valid:true,score:130,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,score:140,candleEpoch:8000,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,score:150,candleEpoch:10001,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,score:160,candleEpoch:9600,lastClosedHigh:1.255,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.26,rr:9}}
   ]
 }, 10000000);
 assert.equal(globalBoard.candidates.length, 3, "expired, stale, future, invalid geometry and non-APA timeframe candidates are excluded");
 assert.equal(globalBoard.best.symbol, "GBPUSD", "new strongest valid market candidate becomes global leader");
 assert.equal(globalBoard.candidates.some(item => item.score === 160), false, "declared RR cannot override a sub-2R ratio calculated from actual prices");
+assert.equal(globalBoard.best.invalidationPrice, 1.26, "candidate retains its structural invalidation level");
+const stopBreached = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "EURUSD", {
+  strategy:"apa", entryCandidates:[
+    {timeframe:"5m",direction:"BUY",valid:true,score:90,candleEpoch:9600,lastClosedHigh:1.12,lastClosedLow:1.08,levels:{entry:1.1,sl:1.09,tp:1.125,rr:2.5}}
+  ]
+}, 10000000);
+assert.equal(stopBreached.candidates.some(item => item.symbol === "EURUSD"), false,
+  "a BUY candidate is rejected when its latest closed candle breaches its stop");
+const targetBreached = buildGlobalAPAOpportunityBoard([], "GBPUSD", {
+  strategy:"apa", entryCandidates:[
+    {timeframe:"15m",direction:"SELL",valid:true,score:90,candleEpoch:9000,lastClosedHigh:1.27,lastClosedLow:1.24,levels:{entry:1.25,sl:1.28,tp:1.22,rr:3}}
+  ]
+}, 10000000);
+assert.equal(targetBreached.candidates.length, 0,
+  "a SELL candidate is rejected when its latest closed candle reaches its target");
+
 assert.equal(globalBoard.best.timeframe, "15m", "global ranking preserves independent M15 candidate");
 assert.equal(globalBoard.candidates[1].symbol, "EURUSD", "valid opportunities from other markets remain visible in the global ranking");
 const sameCandleRefresh = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GBPUSD", {
   strategy:"apa", entryCandidates:[
-    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}}
+    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}}
   ]
 }, 10001000);
 assert.equal(sameCandleRefresh.best.expiresAt, globalBoard.best.expiresAt,
@@ -177,4 +193,4 @@ const replacedBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GB
 }, 10001000);
 assert.equal(replacedBoard.candidates.some(item => item.symbol === "GBPUSD"), false,
   "a symbol's old candidates are removed when its refreshed analysis has no valid setup");
-console.log("APA global opportunity board: 8 assertions passed");
+console.log("APA global opportunity board: 11 assertions passed");

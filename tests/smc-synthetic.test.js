@@ -509,6 +509,17 @@ test("best() selects highest-scoring trade-ready frame and ignores blocked signa
  assert.equal(selected.tradeReady,true);
 });
 
+test("best() uses reward-to-risk as the tie-break before timeframe preference",()=>{
+ const sym="BEST-RR-"+Date.now();
+ engine.state.latest.set(sym+"|5m",{symbol:sym,timeframe:"5m",score:80,tradeReady:true,tradePlan:{blocked:false,side:"BUY",rr:3.5}});
+ engine.state.latest.set(sym+"|15m",{symbol:sym,timeframe:"15m",score:80,tradeReady:true,tradePlan:{blocked:false,side:"SELL",rr:2.1}});
+ assert.equal(engine.best(sym).timeframe,"5m","higher RR wins when strategy scores tie");
+ const sym2=sym+"-TF";
+ engine.state.latest.set(sym2+"|5m",{symbol:sym2,timeframe:"5m",score:80,tradeReady:true,tradePlan:{blocked:false,side:"BUY",rr:2.5}});
+ engine.state.latest.set(sym2+"|15m",{symbol:sym2,timeframe:"15m",score:80,tradeReady:true,tradePlan:{blocked:false,side:"SELL",rr:2.5}});
+ assert.equal(engine.best(sym2).timeframe,"15m","higher timeframe remains the final tie-break when score and RR tie");
+});
+
 test("engine only dispatches SMC signal events for trade-ready records",()=>{
  const sym="EVENT-GATE-"+Date.now();emittedEvents.length=0;
  const inputs=[["1m",bullPattern()],["5m",bearPattern()],["15m",bars(100)]];

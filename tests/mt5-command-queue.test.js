@@ -30,9 +30,10 @@ async function call(queue, path, method, body) {
 (async () => {
   const queue = makeQueue();
   const command = {
-    commandId:"sig-regression-001", signalKey:"EURUSD|smc|scalping|5m|BUY|1000",
+    commandId:"sig-"+ "a".repeat(48), signalKey:"EURUSD|smc|intraday|5m|BUY|1000",
     type:"OPEN_MARKET", symbol:"EURUSD", side:"BUY", strategy:"smc",
     mode:"intraday", timeframe:"5m", entry:1.1, sl:1.09, tp:1.12,
+    riskPercent:0.5,maxOpenTrades:2,dailyLossLimitPercent:2,maxConsecutiveLosses:3,
     demoOnly:true, liveLocked:true,
     createdAt:new Date().toISOString(),
     expiresAt:new Date(Date.now()+60000).toISOString()
@@ -46,20 +47,21 @@ async function call(queue, path, method, body) {
   assert.equal(result.status,200);
   assert.equal(result.data.duplicate,true,"same command ID must not enqueue twice");
 
-  // Opposing APA/SMC signals for the same symbol and mode must not coexist.
-  const opposite = {...command,commandId:"sig-opposite-002",
+  // Opposing APA/SMC signals remain independent even on the same symbol.
+  const opposite = {...command,commandId:"sig-"+"b".repeat(48),
     signalKey:"EURUSD|apa|intraday|5m|SELL|1001",strategy:"apa",
     mode:"intraday",side:"SELL",timeframe:"5m",
     sl:1.11,tp:1.08,expiresAt:new Date(Date.now()+60000).toISOString()};
   result = await call(queue,"/enqueue","POST",opposite);
-  assert.equal(result.status,409,"opposing strategy signal for the same symbol is blocked");
-  assert.match(result.data.error,/Opposing signal blocked/);
+  assert.equal(result.status,202,"opposing signal from the other engine is independently queueable");
 
-  // Same-direction entries from the other engine remain separately eligible.
-  const sameSide = {...opposite,commandId:"sig-same-side-003",side:"BUY",
-    signalKey:"EURUSD|apa|intraday|5m|BUY|1002"};
-  result = await call(queue,"/enqueue","POST",sameSide);
-  assert.equal(result.status,202,"same-direction signal from another engine can be queued independently");
+  // Same-engine opposing entries remain blocked.
+  const sameEngineOpposite = {...command,commandId:"sig-"+"c".repeat(48),
+    signalKey:"EURUSD|smc|intraday|5m|SELL|1002",side:"SELL",
+    sl:1.11,tp:1.08,expiresAt:new Date(Date.now()+60000).toISOString()};
+  result = await call(queue,"/enqueue","POST",sameEngineOpposite);
+  assert.equal(result.status,409,"opposing signal from the same engine is blocked");
+  assert.match(result.data.error,/Opposing signal blocked/);
 
   result = await call(queue,"/next","GET");
   assert.equal(result.data.status,"COMMAND");
@@ -68,7 +70,7 @@ async function call(queue, path, method, body) {
 
   result = await call(queue,"/next","GET");
   assert.equal(result.data.status,"COMMAND","same-direction independent engine command remains dispatchable");
-  assert.equal(result.data.command.commandId,sameSide.commandId);
+  assert.equal(result.data.command.commandId,opposite.commandId);
 
   result = await call(queue,"/next","GET");
   assert.equal(result.data.status,"EMPTY","active leases must not be dispatched twice");
@@ -88,13 +90,18 @@ async function call(queue, path, method, body) {
   assert.equal(result.data.status,"EXECUTED");
   assert.equal(result.data.ticket,"123456");
 
-  const invalid = {...command,commandId:"bad-flags",demoOnly:false};
+  const expiredStored = {...command,commandId:"sig-"+"d".repeat(48),status:"EXPIRED"};
+  await queue.state.storage.put("commands",[expiredStored]);
+  result = await call(queue,"/ack","POST",{commandId:expiredStored.commandId,status:"EXECUTED"});
+  assert.equal(result.status,409,"expired commands cannot be acknowledged");
+
+  const invalid = {...command,commandId:"sig-"+"e".repeat(48),demoOnly:false};
   result = await call(queue,"/enqueue","POST",invalid);
   assert.equal(result.status,400,"live-mode commands must be rejected by the queue");
 
-  const expired = {...command,commandId:"expired",expiresAt:new Date(Date.now()-1000).toISOString()};
+  const expired = {...command,commandId:"sig-"+"f".repeat(48),expiresAt:new Date(Date.now()-1000).toISOString()};
   result = await call(queue,"/enqueue","POST",expired);
   assert.equal(result.status,400,"expired commands must never enter the queue");
 
-  console.log("MT5 command queue regression: 14 assertions passed");
+  console.log("MT5 command queue regression: updated assertions passed");
 })().catch(error => { console.error(error); process.exitCode=1; });

@@ -7,6 +7,36 @@
 
 #include "SMC_Sniper_APA_Module.mqh"
 
+enum ENUM_SMC_MODE
+{
+   SMC_SCALPING=0,
+   SMC_INTRADAY=1
+};
+enum ENUM_SMC_STRATEGY { STRATEGY_APA=0, STRATEGY_SMC=1, STRATEGY_BOTH=2 };
+input ENUM_SMC_STRATEGY InpStrategy=STRATEGY_BOTH;
+input ENUM_SMC_MODE InpTradingMode=SMC_SCALPING;
+input int InpSMCLookback=20;
+input int InpScanSeconds=2;
+input int InpMaxSymbolsPerCycle=12;
+input bool InpRequireDemoAccount=true;
+
+struct SMCScanState
+{
+   string symbol;
+   ENUM_TIMEFRAMES timeframe;
+   datetime lastClosedBar;
+   datetime lastSignalBar;
+};
+SMCScanState g_states[];
+int g_symbolCursor=0;
+bool g_apaInitialized=false;
+datetime g_lastSymbolRefresh=0;
+
+bool SMCIsDemo()
+{
+   return (ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO;
+}
+
 // Pre-trade guard: reject a candidate if this symbol already has exposure
 // in the opposite direction. This is a safety check only; it does not trade.
 struct SharedSignalRecord
@@ -133,35 +163,6 @@ bool SMCHasOpposingExposure(const string symbol,const int direction)
    return false;
 }
 
-enum ENUM_SMC_MODE
-{
-   SMC_SCALPING=0,
-   SMC_INTRADAY=1
-};
-enum ENUM_SMC_STRATEGY { STRATEGY_APA=0, STRATEGY_SMC=1, STRATEGY_BOTH=2 };
-input ENUM_SMC_STRATEGY InpStrategy=STRATEGY_BOTH;
-input ENUM_SMC_MODE InpTradingMode=SMC_SCALPING;
-input int InpSMCLookback=20;
-input int InpScanSeconds=2;
-input int InpMaxSymbolsPerCycle=12;
-input bool InpRequireDemoAccount=true;
-
-struct SMCScanState
-{
-   string symbol;
-   ENUM_TIMEFRAMES timeframe;
-   datetime lastClosedBar;
-   datetime lastSignalBar;
-};
-SMCScanState g_states[];
-int g_symbolCursor=0;
-bool g_apaInitialized=false;
-datetime g_lastSymbolRefresh=0;
-
-bool SMCIsDemo()
-{
-   return (ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO;
-}
 int SMCFrames(ENUM_TIMEFRAMES &frames[])
 {
    ArrayResize(frames,0);

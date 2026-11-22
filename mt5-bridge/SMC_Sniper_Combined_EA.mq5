@@ -13,12 +13,28 @@ enum ENUM_SMC_MODE
    SMC_INTRADAY=1
 };
 enum ENUM_SMC_STRATEGY { STRATEGY_APA=0, STRATEGY_SMC=1, STRATEGY_BOTH=2 };
-input ENUM_SMC_STRATEGY InpStrategy=STRATEGY_BOTH;
-input ENUM_SMC_MODE InpTradingMode=SMC_SCALPING;
+input ENUM_SMC_STRATEGY g_strategy=STRATEGY_BOTH;
+input ENUM_SMC_MODE g_mode=SMC_SCALPING;
 input int InpSMCLookback=20;
 input int InpScanSeconds=2;
 input int InpMaxSymbolsPerCycle=12;
 input bool InpRequireDemoAccount=true;
+input string InpConfigURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/config";
+input string InpBridgeToken=""; // Set locally in MT5; never commit a real token.
+input int InpConfigPollSeconds=30;
+
+ENUM_SMC_STRATEGY g_strategy;
+ENUM_SMC_MODE g_mode;
+string g_configSymbols[];
+string g_configFrames[];
+bool g_autoDiscoverSymbols=false;
+bool g_cloudConfigLoaded=false;
+double g_riskPercent=0.5;
+int g_maxOpenTrades=2;
+double g_dailyLossLimitPercent=2.0;
+int g_maxConsecutiveLosses=3;
+datetime g_lastConfigPoll=0;
+
 input string InpCommandURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands";
 input string InpBridgeToken="";
 input int InpCommandTimeoutMs=5000;
@@ -34,6 +50,137 @@ SMCScanState g_states[];
 int g_symbolCursor=0;
 bool g_apaInitialized=false;
 datetime g_lastSymbolRefresh=0;
+
+
+string JsonValueStart(const string json,const string key)
+{
+   string needle=CharToString(34)+key+CharToString(34)+":";
+   int p=StringFind(json,needle); if(p<0)return "";
+   p+=StringLen(needle);
+   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '\\n'))p++;
+   return StringSubstr(json,p);
+}
+string ConfigString(const string json,const string key)
+{
+   string raw=JsonValueStart(json,key); if(StringLen(raw)<2||StringGetCharacter(raw,0)!=34)return "";
+   int e=StringFind(raw,CharToString(34),1); if(e<0)return "";
+   return StringSubstr(raw,1,e-1);
+}
+bool ConfigBool(const string json,const string key,bool &value)
+{
+   string raw=JsonValueStart(json,key);
+   if(StringFind(raw,"true")==0){value=true;return true;}
+   if(StringFind(raw,"false")==0){value=false;return true;}
+   return false;
+}
+bool ConfigNumber(const string json,const string key,double &value)
+{
+   string raw=JsonValueStart(json,key); if(raw=="")return false;
+   int e=StringFind(raw,","); if(e<0)e=StringFind(raw,"}");
+   if(e<0)return false;
+   value=StringToDouble(StringSubstr(raw,0,e));
+   return MathIsValidNumber(value);
+}
+bool ConfigInteger(const string json,const string key,int &value)
+{
+   double d=0; if(!ConfigNumber(json,key,d)||MathFloor(d)!=d)return false;
+   value=(int)d; return true;
+}
+bool ConfigArray(const string json,const string key,string &items[])
+{
+   ArrayResize(items,0);
+   string raw=JsonValueStart(json,key); int a=StringFind(raw,"[");
+   if(a<0)return false;
+   int end=StringFind(raw,"]",a); if(end<0)return false;
+   int p=a+1;
+   while(p<end)
+   {
+      int q1=StringFind(raw,CharToString(34),p); if(q1<0||q1>=end)break;
+      int q2=StringFind(raw,CharToString(34),q1+1); if(q2<0||q2>end)return false;
+      int n=ArraySize(items); if(ArrayResize(items,n+1)!=n+1)return false;
+      items[n]=StringSubstr(raw,q1+1,q2-q1-1); p=q2+1;
+   }
+   return true;
+}
+ENUM_TIMEFRAMES ConfigFrame(const string tf)
+{
+   if(tf=="1m")return PERIOD_M1; if(tf=="5m")return PERIOD_M5;
+   if(tf=="15m")return PERIOD_M15; if(tf=="30m")return PERIOD_M30;
+   if(tf=="1h")return PERIOD_H1; if(tf=="4h")return PERIOD_H4;
+   if(tf=="1d")return PERIOD_D1; return PERIOD_CURRENT;
+}
+bool HasConfigFrame(const string tf)
+{
+   for(int i=0;i<ArraySize(g_configFrames);i++)if(g_configFrames[i]==tf)return true;
+   return false;
+}
+bool FetchAndApplyCloudConfig()
+{
+   if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
+   char data[],result[]; string responseHeaders;
+   string headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";
+   ResetLastError();
+   int status=WebRequest("GET",InpConfigURL,headers,8000,data,result,responseHeaders);
+   if(status==-1){Print("Cloud config request failed. WebRequest error ",GetLastError());return false;}
+   string response=CharArrayToString(result,0,-1,CP_UTF8);
+   if(status<200||status>=300){Print("Cloud config HTTP ",status);return false;}
+   if(StringFind(response,"\\"status\\":\\"CONFIGURED\\"")<0)
+   {Print("Cloud config has no saved configuration.");return false;}
+   int cfg=StringFind(response,"\\"configuration\\":{");
+   if(cfg<0){Print("Cloud config payload malformed.");return false;}
+   string body=StringSubstr(response,cfg+StringLen("\\"configuration\\":"));
+   string mode=ConfigString(body,"mode"),strategy=ConfigString(body,"strategy");
+   bool demoOnly=false,liveLocked=false,discover=false;
+   if(!ConfigBool(body,"demoOnly",demoOnly)||!ConfigBool(body,"liveLocked",liveLocked)||
+      !ConfigBool(body,"autoDiscoverSymbols",discover)||!demoOnly||!liveLocked)
+   {Print("Cloud config REJECTED: demoOnly/liveLocked flags invalid.");return false;}
+   if(mode!="scalping"&&mode!="intraday"){Print("Cloud config REJECTED: invalid mode.");return false;}
+   if(strategy!="apa"&&strategy!="smc"&&strategy!="both")
+   {Print("Cloud config REJECTED: unsupported strategy (News is not supported by this EA).");return false;}
+   if(mode=="scalping"&&strategy=="apa")
+   {Print("Cloud config REJECTED: APA is intraday-only.");return false;}
+   string symbols[],frames[];
+   if(!ConfigArray(body,"symbols",symbols)||!ConfigArray(body,"timeframes",frames)||ArraySize(frames)<1)
+   {Print("Cloud config REJECTED: symbols/timeframes missing.");return false;}
+   if(!discover&&ArraySize(symbols)<1){Print("Cloud config REJECTED: no selected symbols.");return false;}
+   if(mode=="scalping"&&(discover||ArraySize(symbols)!=1))
+   {Print("Cloud config REJECTED: Scalping requires exactly one selected symbol.");return false;}
+   if((strategy=="apa"||strategy=="both")&&mode=="intraday")
+      if(!HasConfigFrame("1d")&&!HasConfigFrame("4h")&&!HasConfigFrame("1h"))
+      { /* checked below after frame assignment */ }
+   for(int i=0;i<ArraySize(frames);i++)
+   {
+      ENUM_TIMEFRAMES tf=ConfigFrame(frames[i]);
+      if(tf==PERIOD_CURRENT){Print("Cloud config REJECTED: unknown timeframe ",frames[i]);return false;}
+      if(mode=="scalping"&&tf!=PERIOD_M1&&tf!=PERIOD_M5)
+      {Print("Cloud config REJECTED: Scalping permits M1/M5 only.");return false;}
+      if(mode=="intraday"&&strategy=="smc"&&tf!=PERIOD_M1&&tf!=PERIOD_M5&&tf!=PERIOD_M15&&tf!=PERIOD_M30&&tf!=PERIOD_H1)
+      {Print("Cloud config REJECTED: invalid SMC Intraday timeframe.");return false;}
+   }
+   double risk=0,daily=0; int maxTrades=0,maxLosses=0;
+   if(!ConfigNumber(body,"riskPercent",risk)||risk<0.01||risk>5||
+      !ConfigNumber(body,"dailyLossLimitPercent",daily)||daily<0.1||daily>10||
+      !ConfigInteger(body,"maxOpenTrades",maxTrades)||maxTrades<1||maxTrades>10||
+      !ConfigInteger(body,"maxConsecutiveLosses",maxLosses)||maxLosses<1||maxLosses>10)
+   {Print("Cloud config REJECTED: risk controls invalid.");return false;}
+   if(mode=="scalping"&&!SymbolSelect(symbols[0],true))
+   {Print("Cloud config REJECTED: selected scalp symbol unavailable in this MT5 terminal: ",symbols[0]);return false;}
+   if((strategy=="apa"||strategy=="both")&&mode=="intraday"&&ArraySize(symbols)>0&&
+      !discover&&symbols[0]!=_Symbol)
+   {Print("Cloud config REJECTED: APA module currently analyses the chart symbol; attach EA to ",symbols[0]);return false;}
+   g_mode=(mode=="scalping"?SMC_SCALPING:SMC_INTRADAY);
+   g_strategy=(strategy=="apa"?STRATEGY_APA:strategy=="smc"?STRATEGY_SMC:STRATEGY_BOTH);
+   ArrayResize(g_configSymbols,ArraySize(symbols)); for(int i=0;i<ArraySize(symbols);i++)g_configSymbols[i]=symbols[i];
+   ArrayResize(g_configFrames,ArraySize(frames)); for(int i=0;i<ArraySize(frames);i++)g_configFrames[i]=frames[i];
+   g_autoDiscoverSymbols=discover; g_riskPercent=risk; g_maxOpenTrades=maxTrades;
+   g_dailyLossLimitPercent=daily; g_maxConsecutiveLosses=maxLosses;
+   g_cloudConfigLoaded=true; g_lastConfigPoll=TimeCurrent();
+   Print("CLOUD CONFIG APPLIED: ",strategy," / ",mode,", symbols=",ArraySize(symbols),
+         ", timeframes=",ArraySize(frames),", risk=",DoubleToString(risk,2),
+         "%, max trades=",maxTrades,", daily loss=",DoubleToString(daily,2),
+         "%, loss streak=",maxLosses,". Demo-only; signal-only.");
+   return true;
+}
 
 bool SMCIsDemo()
 {
@@ -149,7 +296,7 @@ bool SharedValidateCandidate(const string symbol,const string strategy,
       Print("SHARED PIPELINE BLOCKED: malformed candidate | ",strategy," ",symbol);
       return false;
    }
-   if(InpTradingMode==SMC_SCALPING)
+   if(g_mode==SMC_SCALPING)
    {
       if(strategy!="SMC" || (timeframe!=PERIOD_M1 && timeframe!=PERIOD_M5))
       {
@@ -259,13 +406,9 @@ int SMCFrames(ENUM_TIMEFRAMES &frames[])
    ArrayResize(frames,0);
    if(InpTradingMode==SMC_SCALPING)
    {
-      ArrayResize(frames,2);frames[0]=PERIOD_M1;frames[1]=PERIOD_M5;
-      return 2;
+      ArrayResize(frames,0);\n      if(HasConfigFrame("1m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M1;}\n      if(HasConfigFrame("5m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M5;}\n      return ArraySize(frames);
    }
-   ArrayResize(frames,5);
-   frames[0]=PERIOD_M1;frames[1]=PERIOD_M5;frames[2]=PERIOD_M15;
-   frames[3]=PERIOD_M30;frames[4]=PERIOD_H1;
-   return 5;
+   ArrayResize(frames,0);\n   ENUM_TIMEFRAMES all[5]={PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_M30,PERIOD_H1};\n   string names[5]={"1m","5m","15m","30m","1h"};\n   for(int i=0;i<5;i++)if(HasConfigFrame(names[i])){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=all[i];}\n   return ArraySize(frames);
 }
 string SMCFrameName(const ENUM_TIMEFRAMES tf)
 {
@@ -301,10 +444,10 @@ void SMCBuildState()
       for(int f=0;f<frameCount;f++)SMCAddState(_Symbol,frames[f]);
       return;
    }
-   int total=SymbolsTotal(true);
+   int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));
    for(int s=0;s<total;s++)
    {
-      string symbol=SymbolName(s,true);
+      string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
       if(symbol=="")continue;
       for(int f=0;f<frameCount;f++)SMCAddState(symbol,frames[f]);
    }
@@ -319,11 +462,7 @@ void SMCRefreshIntradaySymbols()
    ENUM_TIMEFRAMES frames[];
    int frameCount=SMCFrames(frames);
    SMCScanState refreshed[];
-   int total=SymbolsTotal(true);
-
-   for(int s=0;s<total;s++)
-   {
-      string symbol=SymbolName(s,true);
+   int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));\n\n   for(int s=0;s<total;s++)\n   {\n      string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
       if(symbol=="")continue;
 
       for(int f=0;f<frameCount;f++)
@@ -385,13 +524,13 @@ void SMCEvaluateState(const int index)
 }
 void SMCScanCycle()
 {
-   if(InpTradingMode==SMC_INTRADAY &&
+   if(g_mode==SMC_INTRADAY &&
       (g_lastSymbolRefresh==0 || TimeCurrent()-g_lastSymbolRefresh>=60))
       SMCRefreshIntradaySymbols();
 
    int total=ArraySize(g_states);
    if(total<1)return;
-   int budget=(InpTradingMode==SMC_SCALPING?total:MathMax(1,MathMin(InpMaxSymbolsPerCycle*5,total)));
+   int budget=(g_mode==SMC_SCALPING?total:MathMax(1,MathMin(InpMaxSymbolsPerCycle*5,total)));
    for(int n=0;n<budget;n++)
    {
       int index=(g_symbolCursor+n)%total;
@@ -409,17 +548,17 @@ int OnInit()
    if(InpSMCLookback<8||InpSMCLookback>80||InpScanSeconds<1||
       InpMaxSymbolsPerCycle<1||InpMaxSymbolsPerCycle>100)
       return INIT_PARAMETERS_INCORRECT;
-   if(InpStrategy==STRATEGY_APA && InpTradingMode==SMC_SCALPING)
+   if(g_strategy==STRATEGY_APA && g_mode==SMC_SCALPING)
    {
       Print("Combined EA: APA currently supports Intraday M5/M15 entries only. Select Intraday mode.");
       return INIT_PARAMETERS_INCORRECT;
    }
-   if((InpStrategy==STRATEGY_APA || InpStrategy==STRATEGY_BOTH) && InpTradingMode==SMC_INTRADAY)
+   if((g_strategy==STRATEGY_APA || g_strategy==STRATEGY_BOTH) && g_mode==SMC_INTRADAY)
    {
       if(!APAInitialize())return INIT_FAILED;
       g_apaInitialized=true;
    }
-   else if(InpStrategy==STRATEGY_BOTH && InpTradingMode==SMC_SCALPING)
+   else if(g_strategy==STRATEGY_BOTH && g_mode==SMC_SCALPING)
       Print("Combined EA: Scalping mode runs SMC only; APA Intraday module is paused.");
    SMCBuildState();
    g_lastSymbolRefresh=TimeCurrent();
@@ -430,12 +569,12 @@ int OnInit()
    }
    EventSetTimer(InpScanSeconds);
    Print("SMC Sniper Pro Combined APA/SMC EA started. Strategy=",
-         (InpStrategy==STRATEGY_APA?"APA":InpStrategy==STRATEGY_SMC?"SMC":"BOTH"),
-         " mode=",(InpTradingMode==SMC_SCALPING?"SCALPING":"INTRADAY"),
+         (g_strategy==STRATEGY_APA?"APA":g_strategy==STRATEGY_SMC?"SMC":"BOTH"),
+         " mode=",(g_mode==SMC_SCALPING?"SCALPING":"INTRADAY"),
          " states=",ArraySize(g_states),
          ". Scalping uses chart symbol M1/M5; Intraday rotates Market Watch M1/M5/M15/M30/H1.");
    Print("Signal-only integration prototype. No OrderSend/CTrade/position execution is implemented; live trading locked.");
-   if(InpStrategy==STRATEGY_SMC || InpStrategy==STRATEGY_BOTH)SMCScanCycle();
+   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
    return INIT_SUCCEEDED;
 }
 void OnTick()
@@ -444,7 +583,7 @@ void OnTick()
 }
 void OnTimer()
 {
-   if(InpStrategy==STRATEGY_SMC || InpStrategy==STRATEGY_BOTH)SMCScanCycle();
+   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
 
    if(g_apaInitialized)
    {

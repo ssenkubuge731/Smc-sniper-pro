@@ -183,14 +183,14 @@ const globalBoard = buildGlobalAPAOpportunityBoard([
 ], "GBPUSD", {
   strategy:"apa",
   entryCandidates:[
-    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,currentPrice:1.249,lastClosedClose:1.249,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
+    {timeframe:"15m",direction:"SELL",valid:true,setupValid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,currentPrice:1.249,lastClosedClose:1.249,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
     {timeframe:"5m",direction:"BUY",valid:false,score:100,candleEpoch:9600,lastClosedHigh:1.255,lastClosedLow:1.24,currentPrice:1.249,lastClosedClose:1.249,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:60,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,currentPrice:1.251,lastClosedClose:1.251,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.24,tp:1.27,rr:2}},
-    {timeframe:"1m",direction:"BUY",valid:true,score:120,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,currentPrice:1.251,lastClosedClose:1.251,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"SELL",valid:true,score:130,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:140,candleEpoch:8000,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:150,candleEpoch:10001,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:160,candleEpoch:9600,lastClosedHigh:1.255,lastClosedLow:1.245,currentPrice:1.251,lastClosedClose:1.251,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.24,tp:1.26,rr:9}}
+    {timeframe:"5m",direction:"BUY",valid:true,setupValid:true,score:60,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,currentPrice:1.251,lastClosedClose:1.251,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.24,tp:1.27,rr:2}},
+    {timeframe:"1m",direction:"BUY",valid:true,setupValid:true,score:120,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,currentPrice:1.251,lastClosedClose:1.251,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"SELL",valid:true,setupValid:true,score:130,candleEpoch:9600,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,setupValid:true,score:140,candleEpoch:8000,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,setupValid:true,score:150,candleEpoch:10001,lastClosedHigh:1.26,lastClosedLow:1.245,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,setupValid:true,score:160,candleEpoch:9600,lastClosedHigh:1.255,lastClosedLow:1.245,currentPrice:1.251,lastClosedClose:1.251,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.24,tp:1.26,rr:9}}
   ]
 }, 10000000);
 assert.equal(globalBoard.candidates.length, 3, "expired, stale, future, invalid geometry and non-APA timeframe candidates are excluded");
@@ -199,28 +199,43 @@ assert.equal(globalBoard.candidates.some(item => item.score === 160), false, "de
 assert.equal(globalBoard.best.invalidationPrice, 1.26, "candidate retains its structural invalidation level");
 const stopBreached = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "EURUSD", {
   strategy:"apa", entryCandidates:[
-    {timeframe:"5m",direction:"BUY",valid:true,score:90,candleEpoch:9600,lastClosedHigh:1.12,lastClosedLow:1.08,currentPrice:1.1,lastClosedClose:1.1,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.1,sl:1.09,tp:1.125,rr:2.5}}
+    {timeframe:"5m",direction:"BUY",valid:true,setupValid:true,score:90,candleEpoch:9600,lastClosedHigh:1.12,lastClosedLow:1.08,currentPrice:1.1,lastClosedClose:1.1,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.1,sl:1.09,tp:1.125,rr:2.5}}
   ]
 }, 10000000);
 assert.equal(stopBreached.candidates.some(item => item.symbol === "EURUSD"), false,
   "a BUY candidate is rejected when its latest closed candle breaches its stop");
 const targetBreached = buildGlobalAPAOpportunityBoard([], "GBPUSD", {
   strategy:"apa", entryCandidates:[
-    {timeframe:"15m",direction:"SELL",valid:true,score:90,candleEpoch:9000,lastClosedHigh:1.27,lastClosedLow:1.24,currentPrice:1.25,lastClosedClose:1.25,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.28,tp:1.22,rr:3}}
+    {timeframe:"15m",direction:"SELL",valid:true,setupValid:true,score:90,candleEpoch:9000,lastClosedHigh:1.27,lastClosedLow:1.24,currentPrice:1.25,lastClosedClose:1.25,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.28,tp:1.22,rr:3}}
   ]
 }, 10000000);
 assert.equal(targetBreached.candidates.length, 0,
   "a SELL candidate is rejected when its latest closed candle reaches its target");
 
 assert.equal(globalBoard.best.timeframe, "15m", "global ranking preserves independent M15 candidate");
+assert.equal(globalBoard.candidates.find(item => item.symbol === "EURUSD").status, "ENTRY_READY", "near-entry setup is marked entry ready");
 assert.equal(globalBoard.candidates[1].symbol, "EURUSD", "valid opportunities from other markets remain visible in the global ranking");
 const sameCandleRefresh = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GBPUSD", {
   strategy:"apa", entryCandidates:[
-    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,currentPrice:1.249,lastClosedClose:1.249,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}}
+    {timeframe:"15m",direction:"SELL",valid:true,setupValid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,currentPrice:1.249,lastClosedClose:1.249,poiLow:1.0,poiHigh:2.0,sequenceConfirmed:true,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}}
   ]
 }, 10001000);
 assert.equal(sameCandleRefresh.best.expiresAt, globalBoard.best.expiresAt,
   "revisiting the same candle cannot extend an opportunity's expiry");
+const waitingRetest = buildGlobalAPAOpportunityBoard([], "AUDUSD", {
+  strategy:"apa", entryCandidates:[
+    {timeframe:"5m",direction:"BUY",valid:false,setupValid:true,score:91,candleEpoch:9600,lastClosedHigh:1.102,lastClosedLow:1.098,currentPrice:1.104,lastClosedClose:1.101,poiLow:1.09,poiHigh:1.11,sequenceConfirmed:true,levels:{entry:1.1,sl:1.09,tp:1.125,rr:2.5}}
+  ]
+}, 10000000);
+assert.equal(waitingRetest.candidates.length, 1, "valid setup is retained while price waits for a retest");
+assert.equal(waitingRetest.best.status, "WAITING_RETEST", "price outside the entry window receives waiting-retest state");
+const readyAgain = buildGlobalAPAOpportunityBoard(waitingRetest.candidates, "AUDUSD", {
+  strategy:"apa", entryCandidates:[
+    {timeframe:"5m",direction:"BUY",valid:true,setupValid:true,score:91,candleEpoch:9600,lastClosedHigh:1.102,lastClosedLow:1.098,currentPrice:1.101,lastClosedClose:1.101,poiLow:1.09,poiHigh:1.11,sequenceConfirmed:true,levels:{entry:1.1,sl:1.09,tp:1.125,rr:2.5}}
+  ]
+}, 10001000);
+assert.equal(readyAgain.best.status, "ENTRY_READY", "same intact setup transitions to entry-ready when price returns");
+assert.equal(readyAgain.best.firstSeenAt, waitingRetest.best.firstSeenAt, "setup identity preserves its first-seen timestamp across state changes");
 const expiredBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GBPUSD", {
   strategy:"apa", entryCandidates:[]
 }, 12601000);
@@ -231,4 +246,4 @@ const replacedBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GB
 }, 10001000);
 assert.equal(replacedBoard.candidates.some(item => item.symbol === "GBPUSD"), false,
   "a symbol's old candidates are removed when its refreshed analysis has no valid setup");
-console.log("APA global opportunity board: 11 assertions passed");
+console.log("APA global opportunity board: 15 assertions passed");

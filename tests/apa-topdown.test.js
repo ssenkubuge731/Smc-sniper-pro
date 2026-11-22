@@ -140,7 +140,7 @@ const buildGlobalAPAOpportunityBoard = extract(
   { Array, Number, Math, String }
 );
 const globalBoard = buildGlobalAPAOpportunityBoard([
-  {symbol:"OLD",strategy:"apa",timeframe:"5m",direction:"BUY",score:99,rr:3,entry:10,sl:9,tp:13,candleEpoch:9500,expiresAt:9999000},
+  {symbol:"OLD",strategy:"apa",timeframe:"5m",direction:"BUY",score:99,rr:3,entry:10,sl:9,tp:13,candleEpoch:8000,expiresAt:9999000},
   {symbol:"EURUSD",strategy:"apa",timeframe:"5m",direction:"BUY",score:72,rr:2.5,entry:1.1,sl:1.09,tp:1.125,candleEpoch:9600,expiresAt:10800000}
 ], "GBPUSD", {
   strategy:"apa",

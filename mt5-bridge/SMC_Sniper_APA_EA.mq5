@@ -212,14 +212,17 @@ void OnTick()
       return;
    }
 
+   // Consume each newly qualified candle independently before ranking.
+   // This prevents an unselected, weaker timeframe candidate from reappearing
+   // on a later tick merely because the other timeframe was selected.
+   if(validM5) lastM5SignalBar=m5.candleTime;
+   if(validM15) lastM15SignalBar=m15.candleTime;
+
    APACandidate chosen;
    if(validM5 && validM15)
       chosen=(m5.score>=m15.score?m5:m15);
    else
       chosen=(validM5?m5:m15);
-
-   if(chosen.timeframe==PERIOD_M5) lastM5SignalBar=chosen.candleTime;
-   else if(chosen.timeframe==PERIOD_M15) lastM15SignalBar=chosen.candleTime;
 
    Print("APA ",(chosen.direction>0?"BUY":"SELL")," SIGNAL ONLY | ",
          EnumToString(chosen.timeframe)," independently qualified | ",

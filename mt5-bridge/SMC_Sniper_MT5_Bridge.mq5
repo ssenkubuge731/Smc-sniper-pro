@@ -353,7 +353,8 @@ int OnInit()
    SendHeartbeat();
    FetchConfiguration();
    PollWebsiteControl();
-   if(g_lastCommandRunning) PublishConfiguredMarketData();
+   // Keep read-only market data available even before the website starts analysis.
+   if(TerminalInfoInteger(TERMINAL_CONNECTED)) PublishConfiguredMarketData();
    return INIT_SUCCEEDED;
 }
 
@@ -361,7 +362,8 @@ void OnTimer()
 {
    PollWebsiteControl();
    SendHeartbeat(); // reports the polled website command state for acknowledgement
-   if(g_lastCommandRunning) PublishConfiguredMarketData();
+   // STOP pauses analysis/entries, not the read-only broker market-data feed.
+   if(TerminalInfoInteger(TERMINAL_CONNECTED)) PublishConfiguredMarketData();
 }
 
 void OnDeinit(const int reason)

@@ -63,9 +63,9 @@ check("intraday Market Watch refresh preserves signal guards",
 check("APA is enabled for Intraday and paused for Scalping in BOTH mode",
   /g_strategy==STRATEGY_BOTH && g_mode==SMC_SCALPING/.test(ea) &&
   /g_apaInitialized/.test(ea));
-check("demo-account guard is enabled by default",
-  /input\s+bool\s+InpRequireDemoAccount=true/.test(ea) &&
-  /InpRequireDemoAccount&&!SMCIsDemo\(\)/.test(ea));
+check("combined EA unconditionally blocks non-demo accounts",
+  /if\(!SMCIsDemo\(\)\)[\s\S]*?DEMO account required/.test(ea) &&
+  !/InpRequireDemoAccount/.test(ea));
 check("APA independently enforces demo-only initialization",
   /if\(!IsDemoAccount\(\)\)/.test(apa));
 check("combined sources contain no order execution API calls",
@@ -172,15 +172,21 @@ check("command polling and acknowledgement use valid HTTP CRLF header separators
   !ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";`));
 check("command acknowledgement payload uses JSON escaped quotes correctly",
   ea.includes(String.raw`string payload="{\"commandId\":\""+SharedJsonEscape(commandId)+"\",\"status\":\""+status+"\",\"message\":\""+SharedJsonEscape(message)+"\"}";`));
-check("SMC engine calculates a minimum-2R intraday target from structural invalidation",
+check("SMC engine only requires a target when called for Intraday",
+  /const bool requireIntradayTarget/.test(smc) &&
+  /if\(requireIntradayTarget\)/.test(smc) &&
+  /SMCEvaluate\(symbol,tf,InpSMCLookback,g_mode==SMC_INTRADAY,signal\)/.test(ea));
+check("SMC Scalping leaves target unset without rejecting a valid signal",
+  /out\.target=0\.0;[\s\S]*?if\(requireIntradayTarget\)/.test(smc));
+check("SMC engine calculates a minimum-2R Intraday target from structural invalidation",
   /riskDistance=\(direction>0 \? out\.entry-out\.invalidation/.test(smc) &&
   /out\.entry\+\(2\.0\*riskDistance\)/.test(smc) &&
   /out\.entry-\(2\.0\*riskDistance\)/.test(smc));
-check("SMC engine rejects zero, negative or invalid structural risk distance",
-  /!MathIsValidNumber\(riskDistance\) \|\| riskDistance<=0\.0/.test(smc));
-check("SMC engine normalizes and validates the calculated target",
-  /out\.target=NormalizeDouble/.test(smc) &&
+check("SMC engine rejects invalid Intraday risk distance and target",
+  /!MathIsValidNumber\(riskDistance\) \|\| riskDistance<=0\.0/.test(smc) &&
   /!MathIsValidNumber\(out\.target\) \|\| out\.target<=0\.0/.test(smc));
+check("SMC engine normalizes the Intraday target",
+  /out\.target=NormalizeDouble/.test(smc));
 check("APA and SMC opposing candidates are not cross-blocked in BOTH mode",
   /APA and SMC remain independent engines in BOTH mode/.test(ea) &&
   !/prior\.direction!=direction/.test(ea));

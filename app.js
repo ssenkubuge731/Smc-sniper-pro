@@ -389,6 +389,10 @@ function getBridgeFrames(mode,strategy){
 function syncDashboardToBridge(){
   const modeSelect=$("bridgeMode"),strategySelect=$("bridgeStrategy");
   if(!modeSelect||!strategySelect)return;
+  if(tradingState.strategy==="news"){
+    setText("bridgeConfigStatus","News Trading is a separate website strategy and is not supported by the combined APA/SMC MT5 EA yet.");
+    return;
+  }
   const mode=tradingState.mode==="intraday"?"intraday":"scalping";
   const strategy=["apa","smc","both"].includes(tradingState.strategy)?tradingState.strategy:"apa";
   modeSelect.value=mode;

@@ -1,0 +1,16 @@
+name = "smc-sniper-mt5-bridge"
+main = "worker.js"
+compatibility_date = "2026-11-22"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "MT5_HEARTBEATS"
+id = "468589c7c09b4efb820f7da8c0d649e9"
+
+[[durable_objects.bindings]]
+name = "MT5_COMMANDS"
+class_name = "MT5CommandQueue"
+
+[exports.MT5CommandQueue]
+type = "durable-object"
+storage = "sqlite"

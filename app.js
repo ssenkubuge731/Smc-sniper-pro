@@ -14,12 +14,15 @@ const DERIV_PUBLIC_WS =
 
 const STORAGE_KEY = "smcSniperProSettingsV2";
 const SIGNAL_HISTORY_KEY = "smcSniperProSignalHistoryV1";
+const DEMO_RISK_LOCK_KEY = "smcSniperProDemoRiskLockV1";
 
 const TIMEFRAMES = {
   scalping: ["1m", "5m"],
-  intraday: ["1m", "5m", "15m", "30m", "1h"],
-  swing: ["1h", "4h", "1d"]
+  intraday: ["1m", "5m", "15m", "30m", "1h"]
 };
+
+// APA is intraday-only. D1/H4 are context frames, not Swing trading sessions.
+const APA_REQUIRED_FRAMES = ["1d", "4h", "1h", "15m", "5m"];
 
 const GRANULARITY = {
   "1m": 60,
@@ -48,11 +51,20 @@ const tradingState = {
   lastPrices: {},
   candles: {},
   requestContexts: new Map(),
+  candleSubscriptions: new Map(),
   tickSubscriptions: new Map(),
 
   requestId: 1,
   scanTimer: null,
+  mt5ScannerTimer: null,
+  mt5ScanCursor: 0,
+  mt5ScanPairCursor: 0,
+  mt5ScanInProgress: false,
+  mt5FeedHealth: {},
+  mt5LastScanAt: 0,
   scanGeneration: 0,
+  scanUniverseCursor: 0,
+  pendingScanCursor: null,
   scanQueue: [],
   scanQueueTimer: null,
   scanInProgress: false,
@@ -62,6 +74,9 @@ const tradingState = {
   reconnectAttempts: 0,
   manualDisconnect: false,
   lastSignals: {},
+  apaOpportunityBoard: [],
+  apaBestCandidateKey: "",
+  apaNotifiedSetupIds: [],
   signalHistory: [],
   scalpObservations: [],
   settings: {},
@@ -70,7 +85,11 @@ const tradingState = {
   newsError: "",
   newsTimer: null,
   newsLoading: false,
-  lastAnalysedSymbol: ""
+  lastAnalysedSymbol: "",
+  lastMarketDataAt: 0,
+  lastScanAt: 0,
+  lastAnalysisAt: 0,
+  healthMonitorTimer: null
 };
 
 const $ = id => document.getElementById(id);
@@ -178,31 +197,30 @@ function updateMode() {
     : "scalping";
 
   tradingState.mode = mode;
+  syncDashboardToBridge();
 
   const frames = TIMEFRAMES[mode];
   const previous = timeframeSelect.value;
 
   timeframeSelect.replaceChildren();
 
-  frames.forEach(frame => {
+  const entryFrames = frames.includes("1m") ? frames : ["1m", ...frames];
+  entryFrames.forEach(frame => {
     const option = document.createElement("option");
     option.value = frame;
     option.textContent = frame.toUpperCase();
     timeframeSelect.appendChild(option);
   });
 
-  timeframeSelect.value = frames.includes(previous)
-    ? previous
-    : frames[0];
+  timeframeSelect.value = entryFrames.includes(previous) ? previous : "1m";
 
   const modeInfo = mode === "intraday"
-    ? "Intraday analysis and entry timeframes: M1, M5, M15, M30 and H1"
-    : mode === "scalping"
-      ? "APA scalping scan and selected-entry logic: M1 / M5"
-      : "Swing timeframe set: H1 / H4 / D1";
+    ? "Intraday — APA: D1/H4/H1 context; M5 and M15 are independent entry candidates; SMC: M1/M5/M15/M30/H1"
+    : "SMC Scalping: M5 setup analysis + M1 entry confirmation";
   setText("timeframeInfo", `${mode.toUpperCase()} — ${modeInfo}`);
 
   updateActiveTimeframes();
+  refreshTimeframeResults();
 }
 
 function updateActiveTimeframes() {
@@ -215,6 +233,28 @@ function updateActiveTimeframes() {
   );
 }
 
+function clearTimeframeResults() {
+  const box = $("timeframeResults");
+  if (!box) return;
+  box.replaceChildren();
+  const placeholder = document.createElement("div");
+  placeholder.className = "result-item";
+  placeholder.textContent = "No timeframe analysis available.";
+  box.appendChild(placeholder);
+}
+
+function refreshTimeframeResults() {
+  clearTimeframeResults();
+  const symbol = tradingState.lastAnalysedSymbol;
+  if (!symbol) return;
+
+  const frames = TIMEFRAMES[tradingState.mode] || TIMEFRAMES.scalping;
+  frames.forEach(timeframe => {
+    const candles = tradingState.candles[candleKey(symbol, timeframe)] || [];
+    if (candles.length) renderTimeframeAnalysis(symbol, timeframe);
+  });
+}
+
 /* =========================================================
    STRATEGY
 ========================================================= */
@@ -222,6 +262,7 @@ function updateActiveTimeframes() {
 function syncStrategy(value) {
   if (!["apa", "smc", "both", "news"].includes(value)) value = "apa";
   tradingState.strategy = value;
+  syncDashboardToBridge();
   ["strategySelect", "scannerStrategy", "strategySettings"].forEach(id => {
     if ($(id)) $(id).value = value;
   });
@@ -248,6 +289,7 @@ function syncStrategy(value) {
   if (tradingState.lastAnalysedSymbol) {
     analyseMainSelection(tradingState.lastAnalysedSymbol);
   }
+  refreshTimeframeResults();
 }
 
 /* =========================================================
@@ -277,6 +319,162 @@ function updateBrokerPanels(sourceId = "brokerType") {
 }
 
 const MT5_PUBLIC_STATUS_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status";
+const MT5_CONFIG_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/config";
+const MT5_CONTROL_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/control";
+const MT5_MARKET_DATA_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/market-data";
+const MT5_SYMBOLS_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/symbols";
+const BRIDGE_ALLOWED_FRAMES = {
+  scalping: ["1m","5m"],
+  intraday: ["1m","5m","15m","30m","1h"]
+};
+function getScanSymbolsForMode(symbols, mode, strategy) {
+  const clean = [...new Set((Array.isArray(symbols) ? symbols : [])
+    .map(symbol => String(symbol || "").trim()).filter(Boolean))];
+  // SMC Scalping is strictly one user-selected pair; never silently pick one.
+  if (mode === "scalping" && (strategy === "smc" || strategy === "both")) {
+    return clean.length === 1 ? clean : [];
+  }
+  return clean;
+}
+function getRotatingSymbolBatch(symbols, cursor = 0, batchSize = 10) {
+  const clean = [...new Set((Array.isArray(symbols) ? symbols : [])
+    .map(symbol => String(symbol || "").trim()).filter(Boolean))];
+  if (!clean.length) return { symbols: [], nextCursor: 0, total: 0, start: 0 };
+  const size = Math.max(1, Math.min(10, Number(batchSize) || 10));
+  const start = ((Math.floor(Number(cursor) || 0) % clean.length) + clean.length) % clean.length;
+  // Finish the tail of the universe before wrapping on the next cycle.
+  // This keeps displayed batch ranges accurate and makes coverage auditable.
+  const count = Math.min(size, clean.length - start);
+  const batch = clean.slice(start, start + count);
+  return { symbols: batch, nextCursor: (start + count) % clean.length, total: clean.length, start };
+}
+function getScannerUniverseBatch(symbols, mode, strategy, cursor = 0, batchSize = 10) {
+  const clean = getScanSymbolsForMode(symbols, mode, strategy);
+  if (mode !== "intraday") {
+    return { symbols: clean, nextCursor: 0, total: clean.length };
+  }
+  if (!clean.length) return { symbols: [], nextCursor: 0, total: 0 };
+  const size = Math.max(1, Math.min(10, Number(batchSize) || 10));
+  const start = ((Math.floor(Number(cursor) || 0) % clean.length) + clean.length) % clean.length;
+  // Do not wrap within a batch: finish the tail of the universe, then wrap next cycle.
+  const count = Math.min(size, clean.length - start);
+  const batch = clean.slice(start, start + count);
+  return { symbols: batch, nextCursor: (start + batch.length) % clean.length, total: clean.length };
+}
+function getRotatingFeedTaskBatch(symbols,frames,cursor=0,requestLimit=10){
+  const cleanSymbols=[...new Set((Array.isArray(symbols)?symbols:[]).map(x=>String(x||"").trim()).filter(Boolean))];
+  const cleanFrames=[...new Set((Array.isArray(frames)?frames:[]).map(x=>String(x||"").trim()).filter(Boolean))];
+  const total=cleanSymbols.length*cleanFrames.length;
+  if(!total)return {tasks:[],symbols:[],nextCursor:0,total:0,start:0};
+  const start=((Math.floor(Number(cursor)||0)%total)+total)%total;
+  const limit=Math.max(1,Math.min(20,Math.floor(Number(requestLimit)||10)));
+  const count=Math.min(limit,total-start);
+  const tasks=[];
+  const touched=[];
+  for(let offset=0;offset<count;offset++){
+    const pair=start+offset;
+    const symbol=cleanSymbols[Math.floor(pair/cleanFrames.length)];
+    const timeframe=cleanFrames[pair%cleanFrames.length];
+    tasks.push({symbol,timeframe,pairIndex:pair});
+    if(!touched.includes(symbol))touched.push(symbol);
+  }
+  return {tasks,symbols:touched,nextCursor:(start+count)%total,total,start};
+}
+function getBridgeFrames(mode,strategy){
+  if(mode==="scalping") return [...BRIDGE_ALLOWED_FRAMES.scalping];
+  if(strategy==="apa") return [...APA_REQUIRED_FRAMES];
+  if(strategy==="both") return [...new Set([...BRIDGE_ALLOWED_FRAMES.intraday,...APA_REQUIRED_FRAMES])];
+  return [...BRIDGE_ALLOWED_FRAMES.intraday];
+}
+function syncDashboardToBridge(){
+  const modeSelect=$("bridgeMode"),strategySelect=$("bridgeStrategy");
+  if(!modeSelect||!strategySelect)return;
+  if(tradingState.strategy==="news"){
+    setText("bridgeConfigStatus","News Trading is a separate website strategy and is not supported by the combined APA/SMC MT5 EA yet.");
+    return;
+  }
+  const mode=tradingState.mode==="intraday"?"intraday":"scalping";
+  const strategy=["apa","smc","both"].includes(tradingState.strategy)?tradingState.strategy:"apa";
+  modeSelect.value=mode;
+  strategySelect.value=strategy;
+  renderBridgeTimeframes();
+  if(mode==="scalping"&&strategy==="apa")
+    setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Change Trading style to Intraday before syncing.");
+  else if(mode==="scalping"&&strategy==="both")
+    setText("bridgeConfigStatus","BOTH selected in Scalping: SMC runs on M1/M5; APA is paused until Intraday mode.");
+}
+function renderBridgeTimeframes(){
+  const mode=valueOf("bridgeMode")||"scalping",box=$("bridgeTimeframes");
+  if(!box)return;
+  box.replaceChildren();
+  (getBridgeFrames(mode,valueOf("bridgeStrategy"))).forEach(tf=>{
+    const label=document.createElement("label");label.className="check";
+    const input=document.createElement("input");input.type="checkbox";input.value=tf;input.checked=true;input.dataset.bridgeTf="1";
+    label.appendChild(input);label.appendChild(document.createTextNode(tf.toUpperCase()));
+    box.appendChild(label);
+  });
+}
+async function syncMT5BridgeConfig(){
+  const token=valueOf("bridgeToken").trim(),mode=valueOf("bridgeMode"),strategy=valueOf("bridgeStrategy");
+  const autoDiscoverSymbols=(typeof checked==="function"&&checked("bridgeAutoDiscover"))&&mode==="intraday";
+  const symbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
+  const timeframes=Array.from(document.querySelectorAll('[data-bridge-tf="1"]:checked')).map(x=>x.value);
+  if(token.length<24){setText("bridgeConfigStatus","Enter the private bridge token (minimum 24 characters) locally.");return;}
+  if(!symbols.length&&!autoDiscoverSymbols){setText("bridgeConfigStatus","Enter MT5 symbols or enable Market Watch auto-discovery for Intraday.");return;}
+  if(mode==="scalping"&&strategy==="apa"){setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Select Intraday before syncing.");return;}
+  if(mode==="scalping"&&(strategy==="smc"||strategy==="both")&&symbols.length!==1){setText("bridgeConfigStatus","SMC Scalping requires exactly one selected MT5 symbol.");return;}
+  if(!timeframes.length){setText("bridgeConfigStatus","Select at least one allowed timeframe.");return;}
+  const payload={version:1,mode,strategy,autoDiscoverSymbols,symbols,timeframes,
+    riskPercent:Number(valueOf("bridgeRisk")),maxOpenTrades:Number(valueOf("bridgeMaxTrades")),
+    dailyLossLimitPercent:Number(valueOf("bridgeDailyLoss")),maxConsecutiveLosses:Number(valueOf("bridgeLossStreak")),
+    demoOnly:true,liveLocked:true};
+  setText("bridgeConfigStatus","Sending configuration to the protected cloud bridge…");
+  try{
+    const response=await fetch(MT5_CONFIG_URL,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){setText("bridgeConfigStatus","Config rejected (HTTP "+response.status+"): "+(data.error||"unknown error"));return;}
+    setText("bridgeConfigStatus","Synchronized at "+(data.configuration?.updatedAt||"time unavailable")+". Demo-only; live locked. No trade commands were sent.");
+  }catch(error){setText("bridgeConfigStatus","Sync failed: "+(error?.message||"network error")+" — check Worker deployment/CORS.");}
+}
+async function sendMT5BotCommand(running){
+  const token=valueOf("bridgeToken").trim();
+  if(token.length<24){setText("unifiedBotStatus","Enter the private bridge token in Brokers → MT5 Bridge first.");return;}
+  if(!tradingState.demo||!tradingState.liveLocked){setText("unifiedBotStatus","Safety lock check failed. Command blocked.");return;}
+  setText("unifiedBotStatus",running?"Sending START request…":"Sending STOP request…");
+  try{
+    const response=await fetch(MT5_CONTROL_URL,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({running}),cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){setText("unifiedBotStatus","Command blocked (HTTP "+response.status+"): "+(data.error||"bridge error"));return;}
+    const requestedAt=data.control?.updatedAt||"unknown time";
+    setText("unifiedBotStatus",(running?"START REQUEST ACCEPTED":"STOP REQUEST ACCEPTED")+" at "+requestedAt+". Waiting for EA acknowledgement…");
+    for(let attempt=0;attempt<8;attempt++){
+      if(attempt) await new Promise(resolve=>setTimeout(resolve,1500));
+      const check=await fetch(MT5_CONTROL_URL,{method:"GET",headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+      const status=await check.json().catch(()=>({}));
+      if(check.ok&&status.acknowledged&&status.running===running){
+        setText("unifiedBotStatus",(running?"RUNNING — EA ACKNOWLEDGED":"STOPPED — EA ACKNOWLEDGED")+
+          ". MT5 feed publishing "+(running?"enabled":"paused")+". Demo only; order execution is not implemented.");
+        return;
+      }
+    }
+    setText("unifiedBotStatus",(running?"START accepted":"STOP accepted")+", but EA acknowledgement has not arrived. Status remains unconfirmed; check MT5 terminal/EA and bridge heartbeat.");
+  }catch(error){setText("unifiedBotStatus","Command failed: "+(error?.message||"network error"));}
+}
+
+async function refreshMT5BridgeConfig(){
+  const token=valueOf("bridgeToken").trim();
+  if(token.length<24){setText("bridgeConfigStatus","Enter the private token locally to check protected configuration.");return;}
+  setText("bridgeConfigStatus","Checking cloud configuration…");
+  try{
+    const response=await fetch(MT5_CONFIG_URL,{method:"GET",headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){setText("bridgeConfigStatus","Config status check failed (HTTP "+response.status+").");return;}
+    if(!data.configuration){setText("bridgeConfigStatus","Cloud bridge is reachable; no configuration has been saved.");return;}
+    const c=data.configuration;
+    setText("bridgeConfigStatus","Saved "+(c.updatedAt||"")+" | "+c.mode+" | "+c.strategy.toUpperCase()+" | "+c.symbols.join(", ")+" | "+c.timeframes.map(x=>x.toUpperCase()).join(", ")+" | demo-only / live-locked.");
+  }catch(error){setText("bridgeConfigStatus","Config check failed: "+(error?.message||"network error"));}
+}
+"https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status";
 
 async function refreshMT5BridgeStatus() {
   setText("mt5BridgeStatus", "Checking cloud bridge…");
@@ -300,6 +498,37 @@ async function refreshMT5BridgeStatus() {
     setText("mt5BridgeStatus", "Cloud bridge status could not be reached. Check the Worker deployment.");
     setText("mt5LastHeartbeat", "Status check failed: " + (error && error.message ? error.message : "network error"));
   }
+}
+
+function updateRuntimeHealth() {
+  const now = Date.now();
+  const dataAge = tradingState.lastMarketDataAt ? Math.max(0, Math.floor((now - tradingState.lastMarketDataAt) / 1000)) : null;
+  const scanAge = tradingState.lastScanAt ? Math.max(0, Math.floor((now - tradingState.lastScanAt) / 1000)) : null;
+  const analysisAge = tradingState.lastAnalysisAt ? Math.max(0, Math.floor((now - tradingState.lastAnalysisAt) / 1000)) : null;
+  const broker = tradingState.broker === "mt5"
+    ? (valueOf("mt5BridgeStatus") || "MT5 bridge status not checked")
+    : (isSocketOpen() ? "Deriv WebSocket connected" : "Deriv WebSocket disconnected");
+  const dataStatus = dataAge === null ? "No valid market data received in this session"
+    : dataAge <= 90 ? "Market data fresh (" + dataAge + "s since last valid update)"
+    : "Market data stale (" + dataAge + "s since last valid update)";
+  const scanStatus = !tradingState.running ? "Scanner stopped"
+    : scanAge === null ? "Scanner running; no completed scan cycle recorded"
+    : scanAge > 180 ? "SCANNER STALLED — no completed scan cycle for " + scanAge + "s"
+    : "Scanner active; last completed cycle " + scanAge + "s ago";
+  const analysisStatus = analysisAge === null ? "No candle analysis completed in this session"
+    : analysisAge > 180 ? "Analysis activity stale (" + analysisAge + "s ago)"
+    : "Analysis active (" + analysisAge + "s since last candle analysis)";
+  setText("runtimeBrokerHealth", "Broker: " + broker);
+  setText("runtimeDataHealth", dataStatus);
+  setText("runtimeScannerHealth", scanStatus + " • " + analysisStatus);
+  setText("runtimeSafetyHealth", tradingState.demo && tradingState.liveLocked
+    ? "Safety: DEMO ONLY • LIVE LOCKED"
+    : "Safety warning: demo/live lock state requires review");
+  const stalled = tradingState.running && (scanAge === null || scanAge > 180);
+  const staleData = dataAge !== null && dataAge > 90;
+  setText("runtimeHealthStatus", !tradingState.demo || !tradingState.liveLocked || staleData || stalled
+    ? "Runtime health: WARNING — review the items below"
+    : "Runtime health: Monitoring (connection and data status shown separately)");
 }
 
 function prepareMT5Connection() {
@@ -431,6 +660,7 @@ function connectDeriv() {
     tradingState.derivConnected = false;
     tradingState.derivSocket = null;
     tradingState.requestContexts.clear();
+    tradingState.candleSubscriptions.clear();
     tradingState.tickSubscriptions.clear();
 
     if (tradingState.pingTimer) {
@@ -542,8 +772,13 @@ function handleDerivMessage(data) {
 
   if (data.error) {
     const message = data.error.message || "Unknown API error";
+    const failedContext = data.req_id ? tradingState.requestContexts.get(data.req_id) : null;
+    if (data.req_id) tradingState.requestContexts.delete(data.req_id);
+    const contextLabel = failedContext
+      ? " " + failedContext.symbol + " " + failedContext.timeframe.toUpperCase()
+      : "";
     setConnectionStatus("Deriv API: " + message);
-    addResult(message);
+    addResult("Market-data request failed" + contextLabel + ": " + message);
     return;
   }
 
@@ -560,16 +795,20 @@ function handleDerivMessage(data) {
     return;
   }
 
-  const context = data.req_id
-    ? tradingState.requestContexts.get(data.req_id)
-    : null;
+  const context = (data.req_id ? tradingState.requestContexts.get(data.req_id) : null) ||
+    (data.subscription?.id ? tradingState.candleSubscriptions.get(data.subscription.id) : null);
 
-  if (data.req_id) {
+  if (data.req_id && !data.subscription?.id) {
     tradingState.requestContexts.delete(data.req_id);
+  }
+  if (data.subscription?.id && context && (data.msg_type === "candles" || data.msg_type === "ohlc")) {
+    tradingState.candleSubscriptions.set(data.subscription.id, context);
   }
 
   if (data.msg_type === "candles" && Array.isArray(data.candles)) {
     if (!context) return;
+    tradingState.lastMarketDataAt = Date.now();
+    tradingState.lastAnalysisAt = tradingState.lastMarketDataAt;
 
     const key = candleKey(context.symbol, context.timeframe);
 
@@ -579,9 +818,9 @@ function handleDerivMessage(data) {
       .slice(-150);
 
     renderTimeframeAnalysis(context.symbol, context.timeframe);
-    if (tradingState.strategy === "smc" && window.SMCIntradayEngine) {
+    if ((tradingState.strategy === "smc" || tradingState.strategy === "both") && window.SMCIntradayEngine) {
       const smcRecord = window.SMCIntradayEngine.evaluate(
-        context.symbol, context.timeframe, tradingState.candles[key]
+        context.symbol, context.timeframe, tradingState.candles[key], tradingState.mode
       );
       publishSMCSignal(context.symbol, context.timeframe, smcRecord, tradingState.candles[key]);
       renderSMCMultiFrame(context.symbol);
@@ -590,16 +829,20 @@ function handleDerivMessage(data) {
   }
 
   if (data.msg_type === "ohlc" && data.ohlc && context) {
+    tradingState.lastMarketDataAt = Date.now();
+    tradingState.lastAnalysisAt = tradingState.lastMarketDataAt;
     const key = candleKey(context.symbol, context.timeframe);
     const list = tradingState.candles[key] || [];
     const candle = normalizeCandle(data.ohlc);
 
     if (isValidCandle(candle)) {
-      list.push(candle);
+      const existing = list.findIndex(item => item.epoch === candle.epoch);
+      if (existing >= 0) list[existing] = candle;
+      else list.push(candle);
       tradingState.candles[key] = list.slice(-150);
-      if (tradingState.strategy === "smc" && window.SMCIntradayEngine) {
+      if ((tradingState.strategy === "smc" || tradingState.strategy === "both") && window.SMCIntradayEngine) {
         const smcRecord = window.SMCIntradayEngine.evaluate(
-          context.symbol, context.timeframe, tradingState.candles[key]
+          context.symbol, context.timeframe, tradingState.candles[key], tradingState.mode
         );
         publishSMCSignal(context.symbol, context.timeframe, smcRecord, tradingState.candles[key]);
         renderSMCMultiFrame(context.symbol);
@@ -630,9 +873,11 @@ function renderSMCFormationMonitor(record) {
     return;
   }
   const f=record.formations||{};
-  const labels=[["BOS","BOS"],["MSS","MSS"],["CHoCH","CHoCH"],["liquiditySweep","Liquidity sweep"],["EQH","Equal highs"],["EQL","Equal lows"],["FVG","FVG"],["IFVG","IFVG"],["orderBlock","Order Block"],["breakerBlock","Breaker Block"],["displacement","Displacement"]];
+  const labels=[["BOS","BOS"],["MSS","MSS"],["CHoCH","CHoCH"],["liquiditySweep","Liquidity sweep"],["EQH","Equal highs"],["EQL","Equal lows"],["FVG","FVG"],["IFVG","IFVG"],["supply","Supply"],["demand","Demand"],["orderBlock","Order Block"],["breakerBlock","Breaker Block"],["displacement","Displacement"]];
   const found=labels.filter(([k])=>f[k]).map(([,v])=>v);
-  setText("smcFormationStatus","Detected formations ("+record.timeframe+"): "+(found.length?found.join(" • "):"none on latest candle"));
+  const confirmations=record.count??Object.values(record.confirmations||{}).filter(Boolean).length;
+  const models=Array.isArray(record.entryModels)?record.entryModels:[];
+  setText("smcFormationStatus","SMC formations ("+record.timeframe+"): "+(found.length?found.join(" • "):"none detected")+" | Independent confirmations: "+confirmations+" | Models: "+(models.length?models.join(" / "):"none"));
   const zones=(record.zones||[]).map(z=>z.type+" "+z.side+" ["+z.low+"–"+z.high+"] "+z.status);
   setText("smcZoneStatus","Zones: "+(zones.length?zones.join(" | "):"none detected")+"\n"+(record.note||""));
 }
@@ -641,46 +886,60 @@ function renderSMCEntryPlan(symbol) {
   const output = $("smcEntryPlanStatus");
   if (!window.SMCIntradayEngine || !output) return;
   const lot = Number(valueOf("lotSize")) || 0.01;
-  const frames = window.SMCIntradayEngine.frames;
+  const frames = window.SMCIntradayEngine.framesForMode
+    ? window.SMCIntradayEngine.framesForMode(tradingState.mode)
+    : window.SMCIntradayEngine.frames;
   const fmt = value => Number(value).toPrecision(7);
   const lines = frames.map(timeframe => {
     const record = window.SMCIntradayEngine.state.latest.get(symbol + "|" + timeframe);
     if (!record) return timeframe.toUpperCase() + " — waiting for candle analysis";
     if (!record.ready) return timeframe.toUpperCase() + " — " + (record.status || "waiting for enough candles");
     if (!record.confirmed) return timeframe.toUpperCase() + " — scanning; no confirmed entry yet";
-    const candles = tradingState.candles[symbol + "|" + timeframe] || [];
-    const plan = window.SMCIntradayEngine.makeEntryPlan(record, candles, 2);
-    if (!plan) return timeframe.toUpperCase() + " " + record.side + " CONFIRMED — plan needs more candle data";
-    if (plan.blocked) return timeframe.toUpperCase() + " " + record.side + " CONFIRMED — SL/TP held: " + plan.reason;
-    return timeframe.toUpperCase() + " " + plan.side +
-      " | Entry " + fmt(plan.entry) +
-      " | SL " + fmt(plan.sl) +
-      " | TP1 " + fmt(plan.tp1) +
-      " | TP2 " + fmt(plan.tp2) +
-      " | TP3 " + fmt(plan.tp3) +
-      " | Lot " + lot +
-      " | POI " + plan.zone + " (" + plan.zoneStatus + ")";
+    const plan = record.tradePlan;
+    if (!plan) return timeframe.toUpperCase() + " " + record.side + " — trade plan unavailable; WAIT";
+    if (plan.blocked || !record.tradeReady) return timeframe.toUpperCase() + " " + record.side + " — NOT TRADE-READY; WAIT: " + (plan.reason || "plan validation failed");
+    return [
+      timeframe.toUpperCase() + " " + plan.side,
+      "Entry " + fmt(plan.entry),
+      "SL " + fmt(plan.sl),
+      "TP (structure) " + fmt(plan.tp),
+      "R:R " + plan.rr.toFixed(2) + "R",
+      "Target " + plan.targetSource,
+      "Lot " + lot,
+      "POI " + plan.zone + " (" + plan.zoneStatus + ")"
+    ].join(" | ");
   });
   output.style.whiteSpace = "pre-line";
   setText("smcEntryPlanStatus",
-    "SMC INTRADAY — " + symbol + " — each timeframe is calculated independently.\n" +
+    "SMC " + tradingState.mode.toUpperCase() + " — " + symbol + " — each timeframe is calculated independently.\n" +
     "DEMO PREVIEW — fixed lot " + lot + " per qualifying entry.\n" +
     lines.join("\n") +
-    "\nSL is based on that timeframe's POI/structure + ATR buffer; TP1/TP2/TP3 = 1.5R/2R/3R. " +
+    "\nEach timeframe uses its own POI/structure invalidation for SL and nearest opposing structure/liquidity for TP. Minimum reward-to-risk: 2R. " +
     "A timeframe only receives levels after its own setup is confirmed and a valid reacting/touching POI is available.");
 }
+
 function renderSMCMultiFrame(symbol) {
   if (!window.SMCIntradayEngine) return;
-  const rows=window.SMCIntradayEngine.frames.map(tf=>{
+  const frames=window.SMCIntradayEngine.framesForMode
+    ? window.SMCIntradayEngine.framesForMode(tradingState.mode)
+    : window.SMCIntradayEngine.frames;
+  const rows=frames.map(tf=>{
     const r=window.SMCIntradayEngine.state.latest.get(symbol+"|"+tf);
     return tf+": "+(r?(r.confirmed?r.side+" CONFIRMED ("+r.score+"/100)":r.ready?"no setup":"waiting for candles"):"waiting for candles");
   });
-  setText("smcFormationStatus","SMC timeframes — "+symbol+": "+rows.join(" | "));
-  const best=window.SMCIntradayEngine.best(symbol);
-  setText("smcEngineStatus",best?"Best SMC: "+best.side+" "+best.timeframe.toUpperCase()+" • "+best.score+"/100":"No confirmed SMC setup across scanned timeframes");
-  const all=window.SMCIntradayEngine.frames.map(tf=>window.SMCIntradayEngine.state.latest.get(symbol+"|"+tf)).filter(Boolean);
+  const best=window.SMCIntradayEngine.best(symbol,frames);
+  setText("smcEngineStatus",(best?"Best SMC: "+best.side+" "+best.timeframe.toUpperCase()+" • "+best.score+"/100":"No confirmed SMC setup across scanned timeframes")+" | "+rows.join(" | "));
+  const all=frames.map(tf=>window.SMCIntradayEngine.state.latest.get(symbol+"|"+tf)).filter(Boolean);
+  const formationRecord=best||all.slice().reverse().find(record=>record&&record.ready)||null;
+  renderSMCFormationMonitor(formationRecord);
   const zones=all.flatMap(r=>(r.zones||[]).map(z=>({...z,timeframe:r.timeframe}))).sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,12);
-  setText("smcZoneStatus",zones.length?"Top ranked POIs: "+zones.map(z=>tfZone(z.timeframe,z)).join(" | "):"Zones: none currently detected");
+  const lifecycleZones=(formationRecord?.zones||[]).map(z=>z.type+" "+z.side+" ["+z.low+"–"+z.high+"] "+z.status);
+  const lifecycleNote=formationRecord?.note||"Waiting for a confirmed SMC formation.";
+  const rankedPoiText=zones.length?zones.map(z=>tfZone(z.timeframe,z)).join(" | "):"none currently detected";
+  setText("smcZoneStatus",
+    "Zone lifecycle ("+(formationRecord?.timeframe||"latest") + "): "+
+    (lifecycleZones.length?lifecycleZones.join(" | "):"none detected")+
+    " | "+lifecycleNote+"\nTop ranked POIs: "+rankedPoiText);
   renderSMCEntryPlan(symbol);
 }
 function tfZone(tf,z){return tf+" "+z.type+" "+z.side+" "+z.status+" ["+z.low+"–"+z.high+"] rank "+Math.round(z.score||0)+"/100 ("+(z.tests||0)+" tests)";}
@@ -688,15 +947,20 @@ function tfZone(tf,z){return tf+" "+z.type+" "+z.side+" "+z.status+" ["+z.low+"�
 // Each SMC timeframe can publish its own demo signal independently.
 // This records a signal preview only; it never sends a broker order.
 function publishSMCSignal(symbol, timeframe, record, candles) {
-  if (!record || !record.confirmed || !window.SMCIntradayEngine) return;
-  const plan = window.SMCIntradayEngine.makeEntryPlan(record, candles, 2);
-  if (!plan || plan.blocked) return;
+  if (!window.SMCIntradayEngine) return;
+  const allowedFrames = window.SMCIntradayEngine.framesForMode
+    ? window.SMCIntradayEngine.framesForMode(tradingState.mode)
+    : window.SMCIntradayEngine.frames;
+  // APA may request H4/D1 context candles, but those are never SMC entries.
+  if (!allowedFrames.includes(timeframe)) return;
+  if (!record || !record.confirmed || !record.tradeReady || !record.tradePlan) return;
+  const plan = record.tradePlan;
   recordCandidateSignal(symbol, timeframe, {
     strategy: "smc",
     signal: plan.side + " — SMC " + timeframe.toUpperCase() + " confirmed",
     entry: plan.entry,
     sl: plan.sl,
-    tp: plan.tp2,
+    tp: plan.tp,
     trend: plan.side,
     reasoning: record.entryModels.join(" | ")
   }, candles);
@@ -866,12 +1130,29 @@ function isValidCandle(candle) {
 function requestCandles(symbol, timeframe) {
   const granularity = GRANULARITY[timeframe];
   if (!granularity) return;
+  const subscribed = [...tradingState.candleSubscriptions.values()].some(
+    context => context.symbol === symbol && context.timeframe === timeframe
+  );
+  const queued = tradingState.scanQueue.some(job => job.symbol === symbol && job.timeframe === timeframe);
+  if (subscribed || queued) return;
 
   tradingState.scanQueue.push({ symbol, timeframe, granularity });
   processScanQueue();
 }
 
+function commitCompletedScanBatch(state) {
+  if (!state || !Number.isInteger(state.pendingScanCursor)) return false;
+  state.scanUniverseCursor = state.pendingScanCursor;
+  state.pendingScanCursor = null;
+  return true;
+}
+function discardPendingScanBatch(state) {
+  if (!state) return;
+  state.pendingScanCursor = null;
+}
+
 function clearScanQueue() {
+  discardPendingScanBatch(tradingState);
   tradingState.scanQueue.length = 0;
   if (tradingState.scanQueueTimer) {
     clearInterval(tradingState.scanQueueTimer);
@@ -891,9 +1172,11 @@ function processScanQueue() {
 
     const job = tradingState.scanQueue.shift();
     if (!job) {
+      commitCompletedScanBatch(tradingState);
       clearInterval(tradingState.scanQueueTimer);
       tradingState.scanQueueTimer = null;
       tradingState.scanInProgress = false;
+      tradingState.lastScanAt = Date.now();
       return;
     }
 
@@ -903,7 +1186,8 @@ function processScanQueue() {
       count: 100,
       end: "latest",
       style: "candles",
-      granularity: job.granularity
+      granularity: job.granularity,
+      subscribe: 1
     }, { symbol: job.symbol, timeframe: job.timeframe });
   }, 500);
 }
@@ -1280,11 +1564,11 @@ function analyseSMC(candles) {
 
   if (useTrend && buyReady && trend === "Bearish" && !bullishReversalConfirmed) {
     buyReady = false;
-    blockedDirectionReason = "Bullish candidate blocked: the higher market trend is bearish and there is no bullish structure break plus low-side liquidity sweep to confirm a reversal.";
+    blockedDirectionReason = "Bullish candidate blocked: the current timeframe trend is bearish and there is no bullish structure break plus low-side liquidity sweep to confirm a reversal.";
   }
   if (useTrend && sellReady && trend === "Bullish" && !bearishReversalConfirmed) {
     sellReady = false;
-    blockedDirectionReason = "Bearish candidate blocked: the higher market trend is bullish and there is no bearish structure break plus high-side liquidity sweep to confirm a reversal.";
+    blockedDirectionReason = "Bearish candidate blocked: the current timeframe trend is bullish and there is no bearish structure break plus high-side liquidity sweep to confirm a reversal.";
   }
   if (sellReady && demandSupport && !bearishReversalConfirmed) {
     sellReady = false;
@@ -1408,6 +1692,8 @@ function getAPASequence(candles, poi, direction) {
     return { swept: true, confirmed: Boolean(structureBreak && displacement), sweepIndex: i,
       sweepExtreme: direction === "bullish" ? sweep.low : sweep.high,
       sweepLevel: direction === "bullish" ? poolLow : poolHigh,
+      confirmationEpoch: Number(confirm.epoch),
+      setupHigh: Number(confirm.high), setupLow: Number(confirm.low),
       structureLabel: structureBreak
         ? (direction === "bullish" ? "Bullish BOS after sell-side sweep" : "Bearish BOS after buy-side sweep")
         : "Sweep detected — waiting for later BOS/MSS",
@@ -1500,10 +1786,252 @@ function analyseAPA(entryCandles, higherCandles, lowerCandles) {
     breakerFound: false, demandSupport: nearDemand, supplyResistance: nearSupply,
     structureDetails: structure, fvgDetails: getFVGState(confirmedEntry),
     orderBlock: higherTrend === "Bullish" ? bullishOB : bearishOB,
+    apaSequence: buyReady ? bullishSequence : sellReady ? bearishSequence : null,
     displacement: bullishSequence.displacement || bearishSequence.displacement };
 }
 
 
+function isAPATrendStackAligned(direction,trends) {
+  const expected=direction==="BUY"?"Bullish":direction==="SELL"?"Bearish":null;
+  // Only D1/H4/H1 are the directional context stack. Entry timeframes
+  // M15/M5 have their own setup/trigger rules and are not forced to trend-align.
+  return Boolean(expected&&Array.isArray(trends)&&trends.length===3&&trends.every(value=>value===expected));
+}
+function isAPAM5PairedTrigger(direction,m15Setup,m5Candle,structure,displacement,invalidation={}) {
+  if (!m15Setup || !m5Candle || !Number.isFinite(Number(m15Setup.epoch)) ||
+      !Number.isFinite(Number(m5Candle.epoch)) || !structure || !displacement) return false;
+  const setupHigh=Number(m15Setup.high), setupLow=Number(m15Setup.low);
+  const m5Open=Number(m5Candle.open), m5High=Number(m5Candle.high),
+    m5Low=Number(m5Candle.low), m5Close=Number(m5Candle.close);
+  if (![setupHigh,setupLow,m5Open,m5High,m5Low,m5Close].every(Number.isFinite) ||
+      setupHigh < setupLow || m5High < m5Low || m5High < Math.max(m5Open,m5Close) ||
+      m5Low > Math.min(m5Open,m5Close)) return false;
+  // Explicit invalidation flag or price crossing the invalidation level cancels the setup.
+  if (invalidation.invalidated === true) return false;
+  const invalidationLevel=Number(invalidation.level);
+  const currentPrice=Number(invalidation.currentPrice);
+  if (Number.isFinite(invalidationLevel) && Number.isFinite(currentPrice) &&
+      ((direction==="BUY" && currentPrice<=invalidationLevel) ||
+       (direction==="SELL" && currentPrice>=invalidationLevel))) return false;
+  const setupCloseEpoch = Number(m15Setup.epoch) + 15 * 60;
+  const m5Epoch = Number(m5Candle.epoch);
+  if (m5Epoch < setupCloseEpoch || m5Epoch > setupCloseEpoch + 15 * 60) return false;
+  const breaksSetup = direction === "BUY"
+    ? m5Close > setupHigh && Boolean(structure.bosUp || structure.mssUp || structure.chochUp)
+    : direction === "SELL"
+      ? m5Close < setupLow && Boolean(structure.bosDown || structure.mssDown || structure.chochDown)
+      : false;
+  const candleAgrees = direction === "BUY" ? m5Close > m5Open
+    : direction === "SELL" ? m5Close < m5Open : false;
+  return Boolean(breaksSetup && candleAgrees);
+}
+function isAPAEntryTrigger(direction,lastCandle,structure,displacement) {
+  if(!lastCandle||!structure||!displacement)return false;
+  const bullish=direction==="BUY"&&Number(lastCandle.close)>Number(lastCandle.open);
+  const bearish=direction==="SELL"&&Number(lastCandle.close)<Number(lastCandle.open);
+  const structureBreak=direction==="BUY"
+    ? Boolean(structure.bosUp||structure.mssUp||structure.chochUp)
+    : direction==="SELL"
+      ? Boolean(structure.bosDown||structure.mssDown||structure.chochDown)
+      : false;
+  return Boolean((bullish||bearish)&&structureBreak);
+}
+
+/* APA ENTRY SELECTOR: D1/H4/H1 context; M5 and M15 qualify independently. */
+function calculateAPAEntryLevels(candles,direction,sequence,poi,minRR=2) {
+  const bars=Array.isArray(candles)?candles.slice(0,-1).slice(-80):[];
+  if(bars.length<20||!sequence||!Number.isFinite(Number(sequence.sweepExtreme))||!poi)
+    return {entry:null,sl:null,tp:null,rr:null,reason:"Missing closed-candle structure, sweep, or POI."};
+  const last=bars[bars.length-1],entry=Number(last.close);
+  const ranges=bars.slice(-14,-1).map(c=>Math.max(0,Number(c.high)-Number(c.low))).filter(Number.isFinite);
+  const buffer=(ranges.length?ranges.reduce((a,b)=>a+b,0)/ranges.length:0)*0.1;
+  const sl=direction==="BUY"?Math.min(Number(sequence.sweepExtreme),Number(poi.low))-buffer:
+    Math.max(Number(sequence.sweepExtreme),Number(poi.high))+buffer;
+  const risk=direction==="BUY"?entry-sl:sl-entry;
+  if(![entry,sl,risk].every(Number.isFinite)||entry<=0||risk<=0)
+    return {entry,sl:null,tp:null,rr:null,reason:"Invalid structural stop distance."};
+  const targets=[];
+  for(let i=2;i<bars.length-2;i++){
+    const b=bars[i],swingHigh=b.high>bars[i-1].high&&b.high>bars[i-2].high&&b.high>=bars[i+1].high&&b.high>=bars[i+2].high;
+    const swingLow=b.low<bars[i-1].low&&b.low<bars[i-2].low&&b.low<=bars[i+1].low&&b.low<=bars[i+2].low;
+    const target=direction==="BUY"&&swingHigh?Number(b.high):direction==="SELL"&&swingLow?Number(b.low):null;
+    if(target!==null&&(direction==="BUY"?target>entry:target<entry)&&Math.abs(target-entry)/risk>=minRR)targets.push(target);
+  }
+  if(direction==="BUY"&&Number.isFinite(Number(poi.opposingTarget))&&Number(poi.opposingTarget)>entry&&Math.abs(Number(poi.opposingTarget)-entry)/risk>=minRR)targets.push(Number(poi.opposingTarget));
+  if(direction==="SELL"&&Number.isFinite(Number(poi.opposingTarget))&&Number(poi.opposingTarget)<entry&&Math.abs(entry-Number(poi.opposingTarget))/risk>=minRR)targets.push(Number(poi.opposingTarget));
+  const tp=targets.length?(direction==="BUY"?Math.min(...targets):Math.max(...targets)):null;
+  if(tp===null)return {entry,sl,tp:null,rr:null,reason:"No structural liquidity/swing target offers at least "+minRR+"R; WAIT."};
+  return {entry,sl,tp,rr:Math.abs(tp-entry)/risk,reason:"SL beyond swept extreme and POI with volatility buffer; TP at nearest confirmed opposing structure meeting minimum "+minRR+"R."};
+}
+function evaluateAPASetupIntegrity(direction, sl, tp, candle, poi, sequenceConfirmed) {
+  const high=Number(candle?.high), low=Number(candle?.low), close=Number(candle?.close);
+  const stop=Number(sl), target=Number(tp);
+  const poiLow=Number(poi?.low), poiHigh=Number(poi?.high);
+  if (!["BUY","SELL"].includes(direction) || ![high,low,close,stop,target].every(Number.isFinite) ||
+      low<=0 || high<low || stop<=0 || target<=0 || sequenceConfirmed!==true) {
+    return {valid:false,reason:"WAIT: setup structure or closed-candle data is incomplete."};
+  }
+  const stopOrTargetTouched=direction==="BUY"
+    ? low<=stop || high>=target
+    : high>=stop || low<=target;
+  const poiBroken=direction==="BUY"
+    ? Number.isFinite(poiLow) && close<=poiLow
+    : Number.isFinite(poiHigh) && close>=poiHigh;
+  const valid=!stopOrTargetTouched&&!poiBroken;
+  return {valid,stopOrTargetTouched,poiBroken,
+    reason:valid?"Original APA setup remains intact; entry retest may be considered."
+      :"WAIT: original APA setup was invalidated by a stop/target touch or POI boundary break."};
+}
+function evaluateAPAEntryTiming(direction, entry, sl, currentPrice, maxDriftR = 0.25) {
+  const values = [Number(entry), Number(sl), Number(currentPrice), Number(maxDriftR)];
+  if (!["BUY", "SELL"].includes(direction) || !values.every(Number.isFinite) ||
+      values[0] <= 0 || values[1] <= 0 || values[2] <= 0 || values[3] <= 0) {
+    return { valid: false, distanceR: null, maxDistanceR: maxDriftR,
+      reason: "WAIT: live price or structural risk distance is unavailable." };
+  }
+  const risk = direction === "BUY" ? values[0] - values[1] : values[1] - values[0];
+  if (risk <= 0) return { valid: false, distanceR: null, maxDistanceR: maxDriftR,
+    reason: "WAIT: invalid entry-to-stop risk distance." };
+  const distanceR = Math.abs(values[2] - values[0]) / risk;
+  const valid = Number.isFinite(distanceR) && distanceR <= maxDriftR;
+  return { valid, distanceR, maxDistanceR: maxDriftR,
+    reason: valid
+      ? "Fresh entry: live price is within " + maxDriftR.toFixed(2) + "R of planned entry."
+      : "WAIT: price has moved " + distanceR.toFixed(2) + "R from planned entry; maximum allowed is " + maxDriftR.toFixed(2) + "R. Do not chase." };
+}
+function scoreAPAEntryCandidate(candidate) {
+  if(!candidate||candidate.valid!==true)return -Infinity;
+  const checks=Array.isArray(candidate.checks)?candidate.checks.filter(x=>x&&x[1]===true).length:0;
+  const displacement=candidate.displacement?12:0,rr=Number(candidate.levels?.rr)||0;
+  const timeframeBonus=candidate.timeframe==="5m"?2:0;
+  return checks*5+displacement+Math.min(12,Math.max(0,rr-2)*3)+timeframeBonus;
+}
+function selectAPAEntryCandidate(candidates) {
+  const valid=(Array.isArray(candidates)?candidates:[]).filter(c=>c&&c.valid&&Number.isFinite(c.score));
+  if(!valid.length)return {candidate:null,reason:"Neither M5 nor M15 has a valid independent APA entry."};
+  const sorted=[...valid].sort((a,b)=>b.score-a.score||a.timeframe.localeCompare(b.timeframe));
+  return {candidate:sorted[0],reason:valid.length===2?"Both timeframes qualified; selected the higher-quality candidate.":"Selected the sole independently valid timeframe candidate."};
+}
+function shouldNotifyAPAEntry(setupId, seenSetupIds, maxRemembered = 500) {
+  const seen = Array.isArray(seenSetupIds) ? seenSetupIds.filter(id => typeof id === "string") : [];
+  if (typeof setupId !== "string" || !setupId) return { notify: false, seenSetupIds: seen };
+  if (seen.includes(setupId)) return { notify: false, seenSetupIds: seen };
+  return { notify: true, seenSetupIds: [...seen, setupId].slice(-Math.max(1, maxRemembered)) };
+}
+
+function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.now()) {
+  const frames = { "5m": 300, "15m": 900 };
+  const nowSeconds = Math.floor(nowMs / 1000);
+  const priorForSymbol = (Array.isArray(existing) ? existing : []).filter(item => item?.symbol === symbol);
+  const live = (Array.isArray(existing) ? existing : []).filter(item => {
+    const seconds = frames[item?.timeframe];
+    const candleEpoch = Number(item?.candleEpoch);
+    const candleAge = nowSeconds - (candleEpoch + (seconds || 0));
+    return item?.strategy === "apa" && typeof item.symbol === "string" &&
+      seconds && Number.isFinite(candleEpoch) && candleEpoch > 0 &&
+      candleEpoch <= nowSeconds && candleAge >= 0 && candleAge <= seconds * 3;
+  }).filter(item => item.symbol !== symbol);
+
+  if (result?.strategy === "apa" && Array.isArray(result.entryCandidates)) {
+    for (const candidate of result.entryCandidates) {
+      const timeframe = String(candidate?.timeframe || "").toLowerCase();
+      const seconds = frames[timeframe];
+      const candleEpoch = Number(candidate?.candleEpoch);
+      const levels = candidate?.levels || {};
+      const entry = Number(levels.entry), sl = Number(levels.sl), tp = Number(levels.tp), rr = Number(levels.rr);
+      const direction = candidate?.direction;
+      const candleHigh = Number(candidate?.lastClosedHigh);
+      const candleLow = Number(candidate?.lastClosedLow);
+      const currentPrice = Number(candidate?.currentPrice);
+      const entryTiming = evaluateAPAEntryTiming(direction, entry, sl, currentPrice);
+      const setupIntegrity = evaluateAPASetupIntegrity(direction, sl, tp,
+        {high:candleHigh,low:candleLow,close:Number(candidate?.lastClosedClose)},
+        {low:Number(candidate?.poiLow),high:Number(candidate?.poiHigh)},
+        candidate?.sequenceConfirmed === true);
+      const geometryValid = direction === "BUY"
+        ? sl < entry && entry < tp
+        : direction === "SELL" && tp < entry && entry < sl;
+      const actualRR = geometryValid ? Math.abs(tp - entry) / Math.abs(entry - sl) : 0;
+      const candleAge = nowSeconds - (candleEpoch + (seconds || 0));
+      const boundaryTouched = direction === "BUY"
+        ? candleLow <= sl || candleHigh >= tp
+        : direction === "SELL" && (candleHigh >= sl || candleLow <= tp);
+      if (!candidate || candidate.setupValid !== true || !seconds ||
+          !Number.isFinite(candleEpoch) || candleEpoch <= 0 || candleEpoch > nowSeconds ||
+          candleAge < 0 || candleAge > seconds * 3 ||
+          !["BUY", "SELL"].includes(direction) ||
+          !Number.isFinite(Number(candidate.score)) ||
+          ![entry, sl, tp, rr, candleHigh, candleLow, currentPrice, Number(candidate?.lastClosedClose)].every(Number.isFinite) ||
+          candleLow <= 0 || candleHigh < candleLow ||
+          entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid ||
+          !Number.isFinite(actualRR) || actualRR < 2 || boundaryTouched || !setupIntegrity.valid) continue;
+      const setupId = [symbol,timeframe,direction,candleEpoch,entry,sl,tp].join("|");
+      const previous = priorForSymbol.find(item => item.setupId === setupId);
+      const status = entryTiming.valid ? "ENTRY_READY" : "WAITING_RETEST";
+      live.push({
+        symbol, strategy: "apa", timeframe, direction, setupId, status,
+        statusReason: entryTiming.reason,
+        firstSeenAt: previous?.firstSeenAt || nowMs,
+        lastSeenAt: nowMs,
+        score: Number(candidate.score), rr: actualRR, entry, sl, tp, candleEpoch,
+        lastClosedHigh: candleHigh, lastClosedLow: candleLow, lastClosedClose:Number(candidate.lastClosedClose),
+        poiLow:Number(candidate.poiLow), poiHigh:Number(candidate.poiHigh), sequenceConfirmed:true, currentPrice,
+        entryDistanceR: entryTiming.distanceR, maxEntryDriftR: entryTiming.maxDistanceR,
+        invalidationPrice: sl,
+        expiresAt: (candleEpoch + seconds * 4) * 1000
+      });
+    }
+  }
+
+  const ranked = live.sort((a, b) =>
+    (a.status === "ENTRY_READY" ? 0 : 1) - (b.status === "ENTRY_READY" ? 0 : 1) ||
+    b.score - a.score || b.rr - a.rr ||
+    b.candleEpoch - a.candleEpoch || a.symbol.localeCompare(b.symbol) ||
+    a.timeframe.localeCompare(b.timeframe)
+  ).slice(0, 50);
+  return { candidates: ranked, best: ranked[0] || null };
+}
+
+function analyseAPATopDown(symbol) {
+  if(tradingState.mode!=="intraday")return {ready:false,strategy:"apa",signal:"APA is Intraday-only — select Intraday to analyse APA",entry:null,sl:null,tp:null,reasoning:"APA does not generate Scalping or Swing signals."};
+  const daily=tradingState.candles[candleKey(symbol,"1d")]||[],h4=tradingState.candles[candleKey(symbol,"4h")]||[],h1=tradingState.candles[candleKey(symbol,"1h")]||[];
+  const m15=tradingState.candles[candleKey(symbol,"15m")]||[],m5=tradingState.candles[candleKey(symbol,"5m")]||[];
+  const closed=candles=>Array.isArray(candles)?candles.slice(0,-1):[];
+  const d1Trend=getTrend(closed(daily)),h4Trend=getTrend(closed(h4)),h1Trend=getTrend(closed(h1));
+  const m15Trend=getTrend(closed(m15)),m5Trend=getTrend(closed(m5));
+  const enough=closed(daily).length>=12&&closed(h4).length>=12&&closed(h1).length>=12&&closed(m15).length>=20&&closed(m5).length>=20;
+  const context=[d1Trend,h4Trend,h1Trend],contextText="D1 "+d1Trend+" / H4 "+h4Trend+" / H1 "+h1Trend+" / M15 "+m15Trend+" / M5 "+m5Trend;
+  const candidates=[];
+  for(const timeframe of ["15m","5m"]){
+    const candles=timeframe==="15m"?m15:m5;
+    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
+    const direction=/\bBUY\b/i.test(base.signal||"")?"BUY":/\bSELL\b/i.test(base.signal||"")?"SELL":"";
+    const contextAligned=direction&&isAPATrendStackAligned(direction,context);
+    const sequence=base.apaSequence;
+    const poi=base.orderBlock||(direction==="BUY"?base.demand:base.supply);
+    const closedBars=closed(candles),last=closedBars[closedBars.length-1],structure=getStructure(closedBars),displacement=getDisplacement(closedBars);
+    const trigger=Boolean(direction&&isAPAEntryTrigger(direction,last,structure,displacement));
+    const levels=direction&&sequence&&poi?calculateAPAEntryLevels(candles,direction,sequence,{...poi,opposingTarget:direction==="BUY"?(base.supply?.low):(base.demand?.high)},2):{entry:null,sl:null,tp:null,rr:null,reason:"No valid sweep/POI for structural levels."};
+     const currentPrice=Number(candles[candles.length-1]?.close);
+     const entryTiming=evaluateAPAEntryTiming(direction,levels.entry,levels.sl,currentPrice);
+     const setupIntegrity=evaluateAPASetupIntegrity(direction,levels.sl,levels.tp,last,poi,Boolean(sequence?.confirmed));
+    const setupValid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&setupIntegrity.valid);
+    const valid=Boolean(setupValid&&entryTiming.valid);
+    const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)], [timeframe.toUpperCase()+" live price within 0.25R of entry",entryTiming.valid], [timeframe.toUpperCase()+" original POI/structure remains intact",setupIntegrity.valid]];
+    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,setupValid,checks,entryTiming,setupIntegrity,currentPrice,poiLow:Number(poi?.low),poiHigh:Number(poi?.high),sequenceConfirmed:Boolean(sequence?.confirmed),candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low),lastClosedClose:Number(last?.close)};
+    candidate.score=scoreAPAEntryCandidate({...candidate,valid:setupValid});
+    candidates.push(candidate);
+  }
+  const selected=selectAPAEntryCandidate(candidates),chosen=selected.candidate;
+  const valid=Boolean(enough&&chosen);
+  const reason=!enough?"Waiting for enough CLOSED candles on D1/H4/H1/M15/M5":selected.reason;
+  const displaySignal=valid?"Potential APA "+chosen.direction+" — "+chosen.timeframe.toUpperCase()+" independently qualified":"APA WAIT — "+reason;
+  return {ready:true,strategy:"apa",entryTimeframe:chosen?.timeframe||"auto",selectedEntryTimeframe:chosen?.timeframe||null,
+    trend:contextText,signal:displaySignal,entry:valid?chosen.levels.entry:null,sl:valid?chosen.levels.sl:null,tp:valid?chosen.levels.tp:null,
+    invalidation:valid?chosen.levels.sl:null,riskReward:valid?chosen.levels.rr:null,checks:valid?chosen.checks:[["D1/H4/H1 context aligned",false],["M5 independent APA candidate",candidates[1]?.valid||false],["M15 independent APA candidate",candidates[0]?.valid||false]],
+    reasoning:"APA scans M5 and M15 independently, compares valid candidates, and selects the stronger. Combination confirmation is optional. "+contextText+". "+reason+(chosen?" Selected "+chosen.timeframe.toUpperCase()+" score "+chosen.score+". "+chosen.levels.reason+" "+chosen.entryTiming.reason:(candidates.find(x=>x.entryTiming&&!x.entryTiming.valid)?.entryTiming.reason||"")),
+    m5Candidate:candidates[1],m15Candidate:candidates[0],entryCandidates:candidates,selectionReason:selected.reason};
+}
 /* =========================================================
    NEWS TRADING — SEPARATE FOREX NEWS STRATEGY
 ========================================================= */
@@ -1530,9 +2058,14 @@ function getForexPairCurrencies(symbol) {
     : null;
 }
 
-function getNewsCurrenciesForRequest() {
+function getNewsCurrenciesForRequest(symbols = null) {
+  const requestSymbols = Array.isArray(symbols)
+    ? symbols
+    : tradingState.mode === "intraday"
+      ? tradingState.availableSymbols.map(item => item.symbol)
+      : [...tradingState.selectedSymbols];
   const currencies = new Set();
-  tradingState.selectedSymbols.forEach(symbol => {
+  requestSymbols.forEach(symbol => {
     const pair = getForexPairCurrencies(symbol);
     if (pair) {
       currencies.add(pair.base);
@@ -1540,6 +2073,43 @@ function getNewsCurrenciesForRequest() {
     }
   });
   return currencies.size ? [...currencies].join(",") : "";
+}
+
+function hasNewsValue(value) {
+  return value !== null && value !== undefined && String(value).trim() !== "";
+}
+function normalizeNewsCalendarEvents(events, nowMs = Date.now()) {
+  if (!Array.isArray(events)) throw new Error("Calendar response did not contain an events list");
+  const nowSeconds=Math.floor(nowMs/1000);
+  const unique=new Map();
+  for(const raw of events){
+    if(!raw||typeof raw!=="object")continue;
+    const currency=String(raw.currency||"").trim().toUpperCase();
+    const impact=String(raw.impact||"").trim().toLowerCase();
+    const title=String(raw.title||"").trim();
+    let timestamp=typeof raw.ts==="number"?raw.ts:
+      (typeof raw.ts==="string"&&raw.ts.trim()!==""?Number(raw.ts):NaN);
+    if(!Number.isFinite(timestamp)&&raw.date){
+      const parsed=Date.parse(raw.date);
+      if(Number.isFinite(parsed))timestamp=parsed/1000;
+    }
+    // Accept Unix milliseconds as well as seconds, then store seconds consistently.
+    if(Number.isFinite(timestamp)&&timestamp>1e12)timestamp=Math.floor(timestamp/1000);
+    if(!NEWS_CURRENCIES.has(currency)||!["high","medium"].includes(impact)||
+       !title||!Number.isFinite(timestamp)||timestamp<=0)continue;
+    // Keep the provider's requested horizon plus the recent-release window only.
+    if(timestamp<nowSeconds-2*60*60||timestamp>nowSeconds+3*24*60*60)continue;
+    const event={
+      ...raw,ts:Math.floor(timestamp),currency,impact,title,
+      actual:hasNewsValue(raw.actual)?String(raw.actual).trim():"",
+      forecast:hasNewsValue(raw.forecast)?String(raw.forecast).trim():"",
+      status:String(raw.status||"scheduled").trim().toLowerCase(),
+      confidence:String(raw.confidence||"").trim().toLowerCase()
+    };
+    const key=[currency,event.ts,title.toLowerCase()].join("|");
+    unique.set(key,event);
+  }
+  return [...unique.values()].sort((a,b)=>Number(a.ts)-Number(b.ts));
 }
 
 function renderNewsCalendar() {
@@ -1579,6 +2149,7 @@ function renderNewsCalendar() {
 
 async function loadNewsCalendar(force = false) {
   if (tradingState.newsLoading) return;
+  let refreshSucceeded = false;
   if (!force && Date.now() - tradingState.newsLoadedAt < 15 * 60 * 1000) return;
 
   tradingState.newsLoading = true;
@@ -1593,15 +2164,17 @@ async function loadNewsCalendar(force = false) {
     if (!payload || !Array.isArray(payload.events)) {
       throw new Error("Calendar response did not contain an events list");
     }
-    tradingState.newsEvents = payload.events;
+    const normalizedEvents=normalizeNewsCalendarEvents(payload.events);
+    if(payload.events.length>0&&!normalizedEvents.length){
+      throw new Error("Calendar returned events, but none passed timestamp, currency and impact validation");
+    }
+    tradingState.newsEvents = normalizedEvents;
     tradingState.newsLoadedAt = Date.now();
     tradingState.newsError = "";
     setText("newsCalendarStatus",
-      `Updated ${new Date(tradingState.newsLoadedAt).toLocaleTimeString()} — ${payload.count ?? payload.events.length} events`);
+      `Updated ${new Date(tradingState.newsLoadedAt).toLocaleTimeString()} — ${normalizedEvents.length} valid high/medium-impact events`);
     renderNewsCalendar();
-    if (tradingState.lastAnalysedSymbol) {
-      analyseMainSelection(tradingState.lastAnalysedSymbol);
-    }
+    refreshSucceeded = true;
   } catch (error) {
     tradingState.newsError = error && error.message ? error.message : "Unknown calendar error";
     tradingState.newsEvents = [];
@@ -1614,6 +2187,11 @@ async function loadNewsCalendar(force = false) {
     setText("newsSignal", "WAIT — no calendar data");
   } finally {
     tradingState.newsLoading = false;
+    // Re-run only after the loading flag is cleared, so analyseNews sees
+    // the newly refreshed calendar as available rather than returning WAIT.
+    if (tradingState.lastAnalysedSymbol) {
+      analyseMainSelection(tradingState.lastAnalysedSymbol);
+    }
   }
 }
 
@@ -1700,24 +2278,49 @@ function analyseNews(symbol, candles) {
   }
 
   const now = Date.now();
+  const nowSeconds = Math.floor(now / 1000);
+  const selectedTimeframe = valueOf("timeframe") || "1m";
+  const candleSeconds = GRANULARITY[selectedTimeframe] || 60;
+  const preReleaseBlackoutMs = 30 * 60 * 1000;
   const recentEvents = tradingState.newsEvents
     .filter(event => {
       const currency = String(event.currency || "").toUpperCase();
       const age = now - Number(event.ts) * 1000;
       return (currency === pair.base || currency === pair.quote) &&
         Number.isFinite(Number(event.ts)) &&
+        ["high","medium"].includes(String(event.impact||"").toLowerCase()) &&
         age >= 0 && age <= 2 * 60 * 60 * 1000 &&
-        event.actual && event.forecast;
+        hasNewsValue(event.actual) && hasNewsValue(event.forecast);
     })
     .sort((a, b) => Number(b.ts) - Number(a.ts));
 
   const upcoming = tradingState.newsEvents
     .filter(event => {
       const currency = String(event.currency || "").toUpperCase();
+      const eventTime = Number(event.ts);
+      const impact = String(event.impact || "").toLowerCase();
       return (currency === pair.base || currency === pair.quote) &&
-        Number(event.ts) * 1000 >= now;
+        Number.isFinite(eventTime) && eventTime * 1000 >= now &&
+        (impact === "high" || impact === "medium");
     })
     .sort((a, b) => Number(a.ts) - Number(b.ts))[0];
+
+  // Do not open a news trade shortly before a matching high/medium-impact
+  // release, even if another event has already produced a recent signal.
+  if (upcoming && Number(upcoming.ts) * 1000 - now <= preReleaseBlackoutMs) {
+    const minutesUntil = Math.max(0, Math.ceil((Number(upcoming.ts) * 1000 - now) / 60000));
+    return {
+      ready: true, strategy: "news", trend: "Upcoming high-impact event blackout",
+      structure: "Entry blocked before scheduled release",
+      liquidity: "Not used by news engine",
+      signal: "WAIT — upcoming news blackout",
+      reasoning: `WAIT on ${pair.pair}: ${upcoming.currency} ${upcoming.title} (${String(upcoming.impact).toUpperCase()}) is scheduled in approximately ${minutesUntil} minute(s). News entries are blocked during the 30-minute pre-release safety window.`,
+      checks: [["Forex pair identified", true], ["30-minute pre-release blackout clear", false]],
+      entry: null, sl: null, tp: null, invalidation: null,
+      supply: null, demand: null, breaker: "Not used by News Trading",
+      orderBlock: null, displacement: false, structureDetails: {}, fvgDetails: {}
+    };
+  }
 
   const last = candles[candles.length - 1];
 
@@ -1743,9 +2346,12 @@ function analyseNews(symbol, candles) {
   const eventAgeMinutes = Math.round((now - Number(event.ts) * 1000) / 60000);
   const sourceConfidence = event.confidence || "not supplied";
   const eventSummary = `${event.currency} ${event.title} (${event.impact} impact), ${eventAgeMinutes} minutes ago. Actual: ${event.actual}; forecast: ${event.forecast}.`;
-  const postReleaseCandles = candles.filter(c =>
-    Number(c.epoch) >= Number(event.ts)
-  ).slice(-4);
+  const postReleaseCandles = candles.filter(c => {
+    const candleOpen = Number(c.epoch);
+    return Number.isFinite(candleOpen) &&
+      candleOpen >= Number(event.ts) &&
+      candleOpen + candleSeconds <= nowSeconds;
+  }).slice(-4);
 
   if (postReleaseCandles.length < 3) {
     return {
@@ -1847,25 +2453,26 @@ function renderTimeframeAnalysis(symbol, timeframe) {
   const selectedEntryTimeframe = valueOf("timeframe") || frames[0];
   const box = $("timeframeResults");
   if (!box) return;
+  if (box.textContent.trim() === "No timeframe analysis available.") {
+    box.replaceChildren();
+  }
   const analyses = tradingState.strategy === "both"
     ? [
-        ...(timeframe === selectedEntryTimeframe ? [analyseAPA(candles, higherCandles, lowerCandles)] : []),
+        ...(timeframe === "5m" ? [analyseAPATopDown(symbol)] : []),
         analyseSMC(candles)
       ]
     : [tradingState.strategy === "news"
         ? analyseNews(symbol, candles)
         : tradingState.strategy === "apa"
-          ? (timeframe === selectedEntryTimeframe
-              ? analyseAPA(candles, higherCandles, lowerCandles)
-              : { ready: false, strategy: "apa", trend: "Context timeframe only", structure: "No entry analysis on this timeframe", signal: "Context only — APA entries are restricted to selected " + selectedEntryTimeframe.toUpperCase(), supply: null, demand: null })
+          ? (timeframe === "5m" ? analyseAPATopDown(symbol) : { ready: false, strategy: "apa", trend: "Top-down APA context timeframe", structure: "Entry confirmation is evaluated on M5", signal: "APA context loaded — waiting for final M5 entry analysis", supply: null, demand: null })
           : analyseSMC(candles)];
   const zoneText = zone => zone ? formatPrice(zone.low) + "–" + formatPrice(zone.high) : "not identified";
   const priceText = price => price == null || !Number.isFinite(Number(price)) ? "--" : formatPrice(Number(price));
   analyses.forEach(result => {
     if (!result) return;
     if (result.ready) {
-      evaluateSignalHistory(symbol, timeframe, candles);
-      recordCandidateSignal(symbol, timeframe, result, candles);
+      evaluateSignalHistory(symbol, result.strategy === "apa" ? (result.selectedEntryTimeframe || "5m") : timeframe, result.strategy === "apa" ? (tradingState.candles[candleKey(symbol,result.selectedEntryTimeframe || "5m")] || []) : candles);
+      recordCandidateSignal(symbol, result.strategy === "apa" ? (result.selectedEntryTimeframe || "5m") : timeframe, result, result.strategy === "apa" ? (tradingState.candles[candleKey(symbol,result.selectedEntryTimeframe || "5m")] || []) : candles);
     }
     const strategyName = result.strategy || tradingState.strategy;
     const resultKey = symbol + "|" + timeframe + "|" + strategyName;
@@ -2010,20 +2617,20 @@ function renderDashboardStrategyResults(symbol, timeframe, results) {
 
     const heading = symbol + " | " + String(timeframe).toUpperCase();
     if (!result.ready) {
-      output.textContent = heading + "\\nStatus: " +
+      output.textContent = heading + "\nStatus: " +
         (result.signal || result.trend || "Waiting for required candles") +
-        "\\nThis engine has not produced a confirmed analysis yet.";
+        "\nThis engine has not produced a confirmed analysis yet.";
       return;
     }
 
     output.textContent = heading +
-      "\\nTrend: " + (result.trend || "Not available") +
-      "\\nStructure: " + (result.structure || "Not available") +
-      "\\nDecision: " + (result.signal || "WAIT") +
-      "\\nEntry: " + formatPrice(result.entry) +
+      "\nTrend: " + (result.trend || "Not available") +
+      "\nStructure: " + (result.structure || "Not available") +
+      "\nDecision: " + (result.signal || "WAIT") +
+      "\nEntry: " + formatPrice(result.entry) +
       " | SL: " + formatPrice(result.sl) +
       " | TP: " + formatPrice(result.tp) +
-      "\\nReason: " + (result.reasoning || "No additional reasoning available.");
+      "\nReason: " + (result.reasoning || "No additional reasoning available.");
   });
 }
 
@@ -2037,14 +2644,11 @@ function analyseMainSelection(symbol) {
   const lowerCandles = tradingState.candles[candleKey(symbol, lowerFrame)] || [];
   const selectedEntryTimeframe = valueOf("timeframe") || frames[0];
   const analysisResults = tradingState.strategy === "both"
-    ? [
-        ...(timeframe === selectedEntryTimeframe ? [analyseAPA(candles, higherCandles, lowerCandles)] : []),
-        analyseSMC(candles)
-      ]
+    ? [analyseAPATopDown(symbol), analyseSMC(candles)]
     : [tradingState.strategy === "news"
         ? analyseNews(symbol, candles)
         : tradingState.strategy === "apa"
-          ? analyseAPA(candles, higherCandles, lowerCandles)
+          ? analyseAPATopDown(symbol)
           : analyseSMC(candles)];
   renderDashboardStrategyResults(symbol, timeframe, analysisResults);
   const readyResults = analysisResults.filter(item => item && item.ready);
@@ -2085,7 +2689,7 @@ function analyseMainSelection(symbol) {
   const showDirection = (up, down) => up ? "Bullish detected" : down ? "Bearish detected" : "Not detected";
   setText("bosStatus", showDirection(structureState.bosUp, structureState.bosDown));
   setText("mssStatus", showDirection(structureState.mssUp, structureState.mssDown));
-  setText("chochStatus", showDirection(structureState.mssUp, structureState.mssDown));
+  setText("chochStatus", showDirection(structureState.chochUp, structureState.chochDown));
   setText("fvgStatus", showDirection(fvgState.bullishFVG, fvgState.bearishFVG));
   setText("ifvgStatus", showDirection(fvgState.bullishIFVG, fvgState.bearishIFVG));
   setText("displacementStatus", result.displacement ? "Detected" : "Not detected");
@@ -2119,7 +2723,7 @@ function analyseMainSelection(symbol) {
   }
   tradingState.lastSignals[symbol] = result;
   (tradingState.strategy === "both" ? readyResults : [result])
-    .forEach(item => recordCandidateSignal(symbol, timeframe, item, candles));
+    .forEach(item => recordCandidateSignal(symbol, item.strategy === "apa" ? (item.selectedEntryTimeframe || "5m") : timeframe, item, item.strategy === "apa" ? (tradingState.candles[candleKey(symbol, item.selectedEntryTimeframe || "5m")] || []) : candles));
 }
 
 /* =========================================================
@@ -2163,7 +2767,7 @@ function renderDemoPositions() {
     box.appendChild(empty);
     return;
   }
-  open.slice(0, 20).forEach((record, index) => {
+  open.slice().sort(compareOpportunityPriority).slice(0, 20).forEach((record, index) => {
     const row = document.createElement("div");
     row.className = "result-item";
     const legacySmcScalp = record.strategy === "smc" && record.mode === "scalping";
@@ -2174,7 +2778,7 @@ function renderDemoPositions() {
         : `Entry ${formatPrice(record.entry)} | SL ${formatPrice(record.sl)} | TP ${formatPrice(record.tp)}\nStatus: OPEN — waiting for individual TP or SL`;
     row.textContent =
       `Entry ${index + 1} | ${record.symbol} | ${record.direction} | ${String(record.strategy || "APA").toUpperCase()} ${String(record.timeframe || "").toUpperCase()}\n` +
-      details;
+      details+"\nOpportunity rank: "+(Number.isFinite(Number(record.opportunityRank))?record.opportunityRank+"/100":"not scored");
     box.appendChild(row);
   });
 }
@@ -2210,8 +2814,8 @@ function renderScalpActivity() {
       ? (move == null ? "OPEN — waiting for live quote" : `OPEN — price move ${move >= 0 ? "+" : ""}${formatPrice(Math.abs(move))}`)
       : `${record.status}${record.exitPrice != null ? " | Exit " + formatPrice(record.exitPrice) : ""}`;
     row.textContent =
-      `${index + 1}. ${record.symbol} | ${record.direction} | ${String(record.strategy || "APA").toUpperCase()} | ${String(record.timeframe || "").toUpperCase()}\\n` +
-      `Entry ${formatPrice(record.entry)} | ${new Date(record.createdAt).toLocaleTimeString()}\\n` +
+      `${index + 1}. ${record.symbol} | ${record.direction} | ${String(record.strategy || "APA").toUpperCase()} | ${String(record.timeframe || "").toUpperCase()}\n` +
+      `Entry ${formatPrice(record.entry)} | ${new Date(record.createdAt).toLocaleTimeString()}\n` +
       status;
     box.appendChild(row);
   });
@@ -2225,11 +2829,94 @@ function renderScalpActivity() {
       const row = document.createElement("div");
       row.className = "result-item";
       row.textContent =
-        `CHECK ${item.symbol} | ${item.timeframe.toUpperCase()} | ${item.signal}\\n` +
+        `CHECK ${item.symbol} | ${item.timeframe.toUpperCase()} | ${item.signal}\n` +
         `Trend: ${item.trend || "not available"} | Checked: ${new Date(item.checkedAt).toLocaleTimeString()}`;
       box.appendChild(row);
     });
   }
+}
+
+function summarizeDemoLedger(records) {
+  const summary = { total: 0, open: 0, wins: 0, losses: 0, review: 0, otherClosed: 0, plannedRRTotal: 0, plannedRRCount: 0, groups: {} };
+  (Array.isArray(records) ? records : []).forEach(record => {
+    if (!record || !record.status) return;
+    summary.total++;
+    const status = String(record.status).toUpperCase();
+    if (status === "OPEN") summary.open++;
+    else if (status === "TP HIT") summary.wins++;
+    else if (status === "SL HIT") summary.losses++;
+    else if (status.startsWith("REVIEW")) summary.review++;
+    else summary.otherClosed++;
+    const strategy = String(record.strategy || "APA").toLowerCase();
+    const timeframe = String(record.timeframe || "unknown").toLowerCase();
+    const key = strategy + "|" + timeframe;
+    if (!summary.groups[key]) summary.groups[key] = { strategy, timeframe, total: 0, open: 0, wins: 0, losses: 0, review: 0, otherClosed: 0, plannedRRTotal: 0, plannedRRCount: 0 };
+    const group = summary.groups[key];
+    group.total++;
+    if (status === "OPEN") group.open++;
+    else if (status === "TP HIT") group.wins++;
+    else if (status === "SL HIT") group.losses++;
+    else if (status.startsWith("REVIEW")) group.review++;
+    else group.otherClosed++;
+    const rr = Number(record.riskReward ?? record.plannedRR);
+    if (Number.isFinite(rr) && rr > 0 && record.mode !== "scalping" && status !== "OPEN") {
+      group.plannedRRTotal += rr; group.plannedRRCount++;
+      summary.plannedRRTotal += rr; summary.plannedRRCount++;
+    }
+  });
+  summary.averagePlannedRR = summary.plannedRRCount ? summary.plannedRRTotal / summary.plannedRRCount : null;
+  Object.values(summary.groups).forEach(group => { group.averagePlannedRR = group.plannedRRCount ? group.plannedRRTotal / group.plannedRRCount : null; });
+  return summary;
+}
+
+function calculateDemoRiskGuard(records, settings = {}) {
+ const history=Array.isArray(records)?records:[];
+ const riskPct=Math.max(0.01,Number(settings.riskPercent ?? valueOf("riskPercent"))||0.5);
+ const dailyLimitPct=Math.max(0.01,Number(settings.dailyLossLimit ?? valueOf("dailyLossLimit"))||2);
+ const maxConsecutive=Math.max(1,Number(settings.maxConsecutiveLosses ?? valueOf("maxConsecutiveLosses"))||3);
+ const limitR=dailyLimitPct/riskPct;
+ let persisted=null;try{persisted=JSON.parse(localStorage.getItem(DEMO_RISK_LOCK_KEY)||"null");}catch{}
+ const resetAt=persisted&&!persisted.locked?Number(persisted.resetAt||0):0;
+ const sessionHistory=resetAt?history.filter(r=>Number(r.closedAt||r.createdAt||0)>resetAt):history;
+ const dayStart=new Date();dayStart.setHours(0,0,0,0);
+ const daily=sessionHistory.filter(r=>r&&r.mode!=="scalping"&&(r.status==="TP HIT"||r.status==="SL HIT")&&Number(r.closedAt||0)>=Math.max(dayStart.getTime(),resetAt));
+ const dailyNetR=daily.reduce((sum,r)=>sum+(r.status==="TP HIT"?Math.max(0,Number(r.riskReward??r.plannedRR)||0):-1),0);
+ const closed=sessionHistory.filter(r=>r&&r.mode!=="scalping"&&(r.status==="TP HIT"||r.status==="SL HIT")).sort((a,b)=>Number(a.closedAt||a.createdAt||0)-Number(b.closedAt||b.createdAt||0));
+ let consecutiveLosses=0;for(let i=closed.length-1;i>=0;i--){if(closed[i].status==="SL HIT")consecutiveLosses++;else break;}
+ const eq=calculateDemoEquity(sessionHistory);const reasons=[];
+ if(dailyNetR<=-limitR)reasons.push("Daily loss limit reached");
+ if(consecutiveLosses>=maxConsecutive)reasons.push("Consecutive-loss limit reached");
+ if(eq.maxDrawdownR>=limitR)reasons.push("Maximum drawdown limit reached");
+ if(reasons.length){const lock={locked:true,lockReasons:Array.from(new Set([...(persisted?.lockReasons||[]),...reasons])),lockedAt:persisted?.lockedAt||Date.now(),source:"risk-calculation"};try{localStorage.setItem(DEMO_RISK_LOCK_KEY,JSON.stringify(lock));}catch{}}
+ const activeLock=reasons.length?{locked:true,lockReasons:Array.from(new Set([...(persisted?.lockReasons||[]),...reasons])),lockedAt:persisted?.lockedAt||Date.now()}:persisted?.locked?persisted:null;
+ return {locked:Boolean(activeLock),lockReasons:activeLock?.lockReasons||[],lockedAt:activeLock?.lockedAt||null,resetAt,dailyNetR,dailyLimitR:limitR,consecutiveLosses,maxConsecutiveLosses:maxConsecutive,maxDrawdownR:eq.maxDrawdownR,maxDrawdownLimitR:limitR};
+}
+
+
+function calculateDemoEquity(records) {
+  const closed = (Array.isArray(records) ? records : []).filter(record => record && record.status !== "OPEN" && !String(record.status).toUpperCase().startsWith("REVIEW") && record.mode !== "scalping" && (record.status === "TP HIT" || record.status === "SL HIT"));
+  closed.sort((a,b) => Number(a.closedAt || a.createdAt || 0) - Number(b.closedAt || b.createdAt || 0));
+  let equityR = 0, peakR = 0, maxDrawdownR = 0;
+  const points = [];
+  closed.forEach(record => {
+    const planned = Number(record.riskReward ?? record.plannedRR);
+    const outcomeR = record.status === "TP HIT" && Number.isFinite(planned) && planned > 0 ? planned : -1;
+    equityR += outcomeR;
+    peakR = Math.max(peakR, equityR);
+    maxDrawdownR = Math.max(maxDrawdownR, peakR - equityR);
+    points.push({ id: record.id || String(record.closedAt || record.createdAt || points.length), strategy: String(record.strategy || "APA"), timeframe: String(record.timeframe || "unknown"), status: record.status, outcomeR, equityR, drawdownR: peakR-equityR });
+  });
+  return { closedTrades: closed.length, netR: equityR, maxDrawdownR, points };
+}
+
+function renderDemoRiskStatus() {
+ const target=$("tradeHistory");if(!target)return;
+ const guard=calculateDemoRiskGuard(tradingState.signalHistory,tradingState.settings);
+ const row=document.createElement("div");row.className="result-item";
+ row.textContent=guard.locked?"DEMO RISK PAUSED | "+guard.lockReasons.join("; ")+" | Locked since "+new Date(guard.lockedAt||Date.now()).toLocaleString():"Demo risk guard | Daily net "+guard.dailyNetR.toFixed(2)+"R | Consecutive losses "+guard.consecutiveLosses+"/"+guard.maxConsecutiveLosses+" | Max drawdown "+guard.maxDrawdownR.toFixed(2)+"R";
+ target.appendChild(row);
+ const reset=document.createElement("button");reset.type="button";reset.textContent="Reset demo risk lock (manual)";reset.disabled=!guard.locked;reset.addEventListener("click",()=>{try{localStorage.setItem(DEMO_RISK_LOCK_KEY,JSON.stringify({locked:false,resetAt:Date.now(),source:"manual-reset"}));}catch{}const current=calculateDemoRiskGuard(tradingState.signalHistory,tradingState.settings);addResult(current.locked?"Risk lock reset attempted, but current limits are still breached: "+current.lockReasons.join("; "):"Demo risk lock manually reset. Historical trades remain unchanged.","tradeHistory");renderSignalHistory();});
+ target.appendChild(reset);
 }
 
 function renderSignalHistory() {
@@ -2238,11 +2925,34 @@ function renderSignalHistory() {
   const box = $("tradeHistory");
   if (!box) return;
   box.replaceChildren();
+  const summary = summarizeDemoLedger(tradingState.signalHistory);
+  const summaryRow = document.createElement("div");
+  summaryRow.className = "result-item";
+  summaryRow.textContent = `Demo ledger | Total ${summary.total} | Open ${summary.open} | Wins ${summary.wins} | Losses ${summary.losses} | Review ${summary.review} | Avg planned RR ${summary.averagePlannedRR == null ? "--" : summary.averagePlannedRR.toFixed(2)}`;
+  box.appendChild(summaryRow);
+  const equity = calculateDemoEquity(tradingState.signalHistory);
+  const equityRow = document.createElement("div");
+  equityRow.className = "result-item";
+  equityRow.textContent = `Demo closed-trade curve | ${equity.closedTrades} eligible closes | Net ${equity.netR >= 0 ? "+" : ""}${equity.netR.toFixed(2)}R | Max drawdown ${equity.maxDrawdownR.toFixed(2)}R`;
+  box.appendChild(equityRow);
+  renderDemoRiskStatus();
+  if (equity.points.length) {
+    const curveRow = document.createElement("div");
+    curveRow.className = "result-item";
+    curveRow.textContent = "Equity R sequence: " + equity.points.map(point => `${point.strategy.toUpperCase()} ${point.timeframe.toUpperCase()} ${point.equityR >= 0 ? "+" : ""}${point.equityR.toFixed(2)}R`).join(" → ");
+    box.appendChild(curveRow);
+  }
+  Object.values(summary.groups).sort((a,b) => a.strategy.localeCompare(b.strategy) || a.timeframe.localeCompare(b.timeframe)).forEach(group => {
+    const groupRow = document.createElement("div");
+    groupRow.className = "result-item";
+    groupRow.textContent = `${group.strategy.toUpperCase()} ${group.timeframe.toUpperCase()} | Total ${group.total} | Open ${group.open} | Wins ${group.wins} | Losses ${group.losses} | Review ${group.review} | Avg planned RR ${group.averagePlannedRR == null ? "--" : group.averagePlannedRR.toFixed(2)}`;
+    box.appendChild(groupRow);
+  });
   if (!tradingState.signalHistory.length) {
     box.textContent = "No signals recorded yet. Start the scanner to build signal history.";
     return;
   }
-  tradingState.signalHistory.slice(0, 50).forEach(record => {
+  tradingState.signalHistory.slice().sort(compareOpportunityPriority).slice(0, 50).forEach(record => {
     const row = document.createElement("div");
     row.className = "result-item";
     const date = new Date(record.createdAt).toLocaleString();
@@ -2259,9 +2969,26 @@ function renderSignalHistory() {
         : `Entry ${formatPrice(record.entry)} | SL ${formatPrice(record.sl)} | TP ${formatPrice(record.tp)}\nResult: ${outcome}`;
     row.textContent =
       `${date} | ${record.symbol} | ${String(record.strategy || "APA").toUpperCase()} ${String(record.timeframe || "").toUpperCase()} | ${record.direction}\n` +
-      details;
+      details+"\nOpportunity rank: "+(Number.isFinite(Number(record.opportunityRank))?record.opportunityRank+"/100":"not scored");
     box.appendChild(row);
   });
+}
+
+function getSignalExpiryBars(timeframe) {
+  const limits={"1m":30,"M1":30,"5m":24,"M5":24,"15m":16,"M15":16,
+    "30m":12,"M30":12,"1h":10,"H1":10,"4h":8,"H4":8,"1d":5,"D1":5};
+  return limits[String(timeframe||"")]||12;
+}
+function getTimeframeSeconds(timeframe) {
+  const values={"1m":60,"M1":60,"5m":300,"M5":300,"15m":900,"M15":900,
+    "30m":1800,"M30":1800,"1h":3600,"H1":3600,"4h":14400,"H4":14400,"1d":86400,"D1":86400};
+  return values[String(timeframe||"")]||60;
+}
+function isClosedOutcomeCandle(candle,timeframe,nowEpoch=Math.floor(Date.now()/1000)) {
+  const epoch=Number(candle?.epoch);
+  const seconds=getTimeframeSeconds(timeframe);
+  return Number.isFinite(epoch) && Number.isFinite(seconds) && seconds>0 &&
+    Number.isFinite(Number(nowEpoch)) && Number(nowEpoch)>=epoch+seconds;
 }
 
 function evaluateSignalHistory(symbol, timeframe, candles) {
@@ -2270,16 +2997,19 @@ function evaluateSignalHistory(symbol, timeframe, candles) {
 
   tradingState.signalHistory.forEach(record => {
     if (record.status !== "OPEN" || record.symbol !== symbol || record.timeframe !== timeframe) return;
-    // Scalp baskets exit from market-data ticks at the first positive
-    // combined price move. Fixed SL and TP are not used in Scalping for now.
+    // Scalp baskets follow their separate all-positions-profitable exit rule.
+    // Never expire or force-close a scalp basket through this intraday timer.
     if (record.mode === "scalping") return;
 
     // Recheck every later candle on each OHLC update. Deriv updates the
     // current candle repeatedly, so checking an epoch only once can miss
     // a TP/SL touched later while that same candle is still forming.
     const signalEpoch = Number(record.signalCandleEpoch ?? record.lastCheckedCandleEpoch ?? 0);
+    // Finalize demo outcomes only after the candle has closed; live OHLC can reverse.
     const laterCandles = candles.filter(candle =>
-      Number.isFinite(Number(candle.epoch)) && Number(candle.epoch) > signalEpoch
+      Number.isFinite(Number(candle.epoch)) &&
+      Number(candle.epoch) > signalEpoch &&
+      isClosedOutcomeCandle(candle,timeframe)
     ).sort((x, y) => Number(x.epoch) - Number(y.epoch));
 
     for (const candle of laterCandles) {
@@ -2314,20 +3044,119 @@ function evaluateSignalHistory(symbol, timeframe, candles) {
         break;
       }
     }
+    if (record.status === "OPEN" && laterCandles.length) {
+      const lastEpoch=Number(laterCandles[laterCandles.length-1].epoch);
+      const expiryEpoch=signalEpoch+getTimeframeSeconds(timeframe)*getSignalExpiryBars(timeframe);
+      if (lastEpoch>=expiryEpoch) {
+        record.status="REVIEW — signal expired without TP or SL";
+        record.closedAt=Date.now();
+        record.outcomeCandleEpoch=lastEpoch;
+        record.expired=true;
+        changed=true;
+      }
+    }
   });
 
   if (changed) saveSignalHistory();
+}
+
+function buildCandidateSignalKey(symbol,strategy,mode,timeframe,direction,candleEpoch) {
+  return [symbol,strategy,mode,timeframe,direction,Number(candleEpoch)||0].join("|");
+}
+function compareOpportunityPriority(a,b) {
+  const openA=a?.status==="OPEN"?1:0;
+  const openB=b?.status==="OPEN"?1:0;
+  if(openA!==openB)return openB-openA;
+  const rankA=Number.isFinite(Number(a?.opportunityRank))?Number(a.opportunityRank):0;
+  const rankB=Number.isFinite(Number(b?.opportunityRank))?Number(b.opportunityRank):0;
+  if(rankA!==rankB)return rankB-rankA;
+  const scoreA=Number.isFinite(Number(a?.opportunityScore))?Number(a.opportunityScore):0;
+  const scoreB=Number.isFinite(Number(b?.opportunityScore))?Number(b.opportunityScore):0;
+  if(scoreA!==scoreB)return scoreB-scoreA;
+  const createdA=Number.isFinite(Number(a?.createdAt))?Number(a.createdAt):0;
+  const createdB=Number.isFinite(Number(b?.createdAt))?Number(b.createdAt):0;
+  return createdB-createdA;
+}
+function hasDuplicateCandidateSignal(history, candidate) {
+  const records=Array.isArray(history)?history:[];
+  return records.some(record =>
+    record && (
+      record.signalKey === candidate.signalKey ||
+      (!record.signalKey && record.symbol === candidate.symbol &&
+        record.strategy === candidate.strategy && record.mode === candidate.mode &&
+        record.timeframe === candidate.timeframe && record.direction === candidate.direction &&
+        Number(record.signalCandleEpoch) === Number(candidate.candleEpoch))
+    )
+  );
+}
+function rankCandidateOpportunity(result) {
+  const rawScore=Number(result?.score);
+  const score=Number.isFinite(rawScore)?Math.max(0,Math.min(100,rawScore)):0;
+  const confirmations=Number.isFinite(Number(result?.count))
+    ? Math.max(0,Number(result.count))
+    : Object.values(result?.confirmations||{}).filter(Boolean).length;
+  const models=Array.isArray(result?.entryModels)?result.entryModels.length:0;
+  return {
+    score,
+    confirmations,
+    models,
+    rank: Math.round(Math.max(0,Math.min(100,score+Math.min(12,confirmations*2)+Math.min(6,models*2))))
+  };
+}
+function hasOpposingOpenSignal(history,symbol,direction) {
+  return (Array.isArray(history)?history:[]).some(record =>
+    record && record.status==="OPEN" && record.symbol===symbol &&
+    record.direction && record.direction!==direction
+  );
+}
+function authorizeFinalEntry({strategy,mode,timeframe,direction,entry,sl,tp,symbol,selectedSymbols,availableSymbols,selectedStrategy,demo,liveLocked}) {
+  const blocked = reason => ({authorized:false,reason});
+  if (demo !== true || liveLocked !== true)
+    return blocked("Demo-only safety state is not confirmed; live execution remains locked.");
+  const isSelected = selectedSymbols && typeof selectedSymbols.has === "function" && selectedSymbols.has(symbol);
+  const isAvailableIntraday = mode === "intraday" && Array.isArray(availableSymbols) && availableSymbols.includes(symbol);
+  if (!symbol || (!isSelected && !isAvailableIntraday))
+    return blocked(mode === "intraday" ? "Pair is not in the broker market universe." : "Pair is not selected by the user.");
+  if (!["apa","smc"].includes(strategy))
+    return blocked("Only APA and SMC engines may publish entries.");
+  if (selectedStrategy && selectedStrategy !== "both" && selectedStrategy !== strategy)
+    return blocked("This strategy is not enabled in the user's selection.");
+  const scalp = strategy === "smc" && mode === "scalping";
+  const tf = String(timeframe || "").toLowerCase();
+  const allowed = mode === "scalping" ? ["1m","m1","5m","m5"] :
+    mode === "intraday" ? ["1m","m1","5m","m5","15m","m15","30m","m30","1h","h1"] : [];
+  if (!allowed.includes(tf)) return blocked("Timeframe is not enabled for this strategy mode.");
+  if (strategy === "apa" && mode !== "intraday") return blocked("APA is Intraday-only.");
+  if (strategy === "apa" && !["5m","m5","15m","m15"].includes(tf)) return blocked("APA entries are authorized only on M5 or M15.");
+  if (mode === "scalping" && !scalp) return blocked("Only SMC may publish Scalping entries.");
+  if (scalp) return {authorized:true,reason:"SMC Scalping uses its separate basket exit policy.",rr:null};
+  const e=Number(entry), stop=Number(sl), target=Number(tp);
+  if (![e,stop,target].every(Number.isFinite) || e<=0 || stop<=0 || target<=0)
+    return blocked("Entry, SL and TP must be valid positive prices.");
+  const buy=direction==="BUY", sell=direction==="SELL";
+  if ((!buy&&!sell) || (buy && !(stop<e && target>e)) || (sell && !(target<e && stop>e)))
+    return blocked("SL and TP must be on the correct sides of entry.");
+  const risk=Math.abs(e-stop), reward=Math.abs(target-e), rr=reward/risk;
+  if (!Number.isFinite(rr) || rr<2)
+    return {authorized:false,reason:"Structural target must offer at least 2R; otherwise WAIT.",rr};
+  return {authorized:true,reason:"Final entry checks passed; signal only, no order execution.",rr};
+}
+
+function isMarketDataFresh(candles,timeframe,nowEpoch=Math.floor(Date.now()/1000)) {
+  const granularity=GRANULARITY[timeframe];
+  if (!Array.isArray(candles) || !candles.length || !Number.isFinite(granularity) || granularity<=0) return false;
+  const latest=candles.reduce((max,c)=>Math.max(max,Number(c?.epoch)||0),0);
+  if (!latest || !Number.isFinite(Number(nowEpoch))) return false;
+  // Allow up to two candle intervals of lag, with a 2-minute floor for sparse feeds.
+  const tolerance=Math.max(granularity*2,120);
+  return Number(nowEpoch)<=latest+granularity+tolerance;
 }
 
 function recordCandidateSignal(symbol, timeframe, result, candles) {
   if (!result || !result.signal) return;
   // APA is multi-timeframe for context, but only the user's selected timeframe
   // is allowed to create an entry signal or signal-history record.
-  if (result.strategy === "apa") {
-    const frames = TIMEFRAMES[tradingState.mode] || TIMEFRAMES.scalping;
-    const selectedEntryTimeframe = valueOf("timeframe") || frames[0];
-    if (timeframe !== selectedEntryTimeframe) return;
-  }
+  if (result.strategy === "apa" && !["5m","m5","15m","m15"].includes(String(timeframe).toLowerCase())) return;
   const signalText = String(result.signal);
   const direction = /\bBUY\b/i.test(signalText) ? "BUY" :
     /\bSELL\b/i.test(signalText) ? "SELL" : "";
@@ -2335,7 +3164,28 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
   // Keep a live scan trace even when analysis says WAIT. A WAIT is
   // an observation, never an opened or simulated trade.
   const activeStrategy = result.strategy || tradingState.strategy;
-  const isScalp = activeStrategy !== "smc" && tradingState.mode === "scalping";
+  if (activeStrategy === "apa" && tradingState.mode === "intraday") {
+    const board = buildGlobalAPAOpportunityBoard(tradingState.apaOpportunityBoard, symbol, result);
+    tradingState.apaOpportunityBoard = board.candidates;
+    const best = board.best;
+    const bestKey = best ? [best.symbol, best.timeframe, best.direction, best.setupId].join("|") : "";
+    tradingState.apaBestCandidateKey = bestKey;
+    if (best?.status === "ENTRY_READY") {
+      const notification = shouldNotifyAPAEntry(best.setupId, tradingState.apaNotifiedSetupIds);
+      tradingState.apaNotifiedSetupIds = notification.seenSetupIds;
+      if (notification.notify) {
+        addResult("APA ENTRY READY — NEW SETUP: " + best.symbol + " " + best.direction + " " +
+          best.timeframe.toUpperCase() + " • score " + best.score.toFixed(1) +
+          " • " + best.rr.toFixed(2) + "R. Setup ID: " + best.setupId +
+          ". This setup is notified once only; other valid candidates remain available.");
+      }
+    }
+  }
+  // APA is Intraday-only. SMC alone owns the Scalping mode.
+  if (tradingState.mode === "scalping" && activeStrategy === "apa") return;
+  const isScalp = activeStrategy === "smc" && tradingState.mode === "scalping";
+  // A scalp candidate must belong to a pair explicitly selected by the user.
+  if (isScalp && (!tradingState.selectedSymbols || !tradingState.selectedSymbols.has(symbol))) return;
 
   if (isScalp) {
     const observation = {
@@ -2354,6 +3204,10 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
     renderScalpActivity();
   }
   if (!direction) return;
+  if (!isMarketDataFresh(candles,timeframe)) {
+    addResult("ENTRY BLOCKED: "+symbol+" "+timeframe.toUpperCase()+" — market data is stale or unavailable; waiting for fresh candles.");
+    return;
+  }
 
   const entry = Number(result.entry);
   const sl = isScalp ? null : Number(result.sl);
@@ -2363,14 +3217,44 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
     return;
   }
   if (!isScalp && (![sl, tp].every(Number.isFinite) || sl <= 0 || tp <= 0)) {
-    console.warn("Signal not saved: valid SL and TP are required for Intraday/Swing.", { symbol, timeframe, signal: signalText, entry, sl, tp });
+    console.warn("Signal not saved: valid SL and TP are required for Intraday.", { symbol, timeframe, signal: signalText, entry, sl, tp });
+    return;
+  }
+  const authorization=authorizeFinalEntry({
+    strategy:activeStrategy,mode:tradingState.mode,timeframe,direction,entry,sl,tp,
+    symbol,selectedSymbols:tradingState.selectedSymbols,availableSymbols:tradingState.availableSymbols.map(item => item.symbol),selectedStrategy:tradingState.strategy,
+    demo:tradingState.demo,liveLocked:tradingState.liveLocked
+  });
+  if (!authorization.authorized) {
+    addResult("ENTRY BLOCKED: "+symbol+" "+direction+" — "+authorization.reason,"scannerResults");
     return;
   }
 
   const lastCandle = candles[candles.length - 1];
   const candleEpoch = Number(lastCandle?.epoch) || Math.floor(Date.now() / 1000);
   const strategy = activeStrategy;
+  const signalKey = buildCandidateSignalKey(symbol,strategy,tradingState.mode,timeframe,direction,candleEpoch);
+  // A signal is recorded at most once for this strategy, symbol, timeframe,
+  // direction and candle, even if a later scan or another renderer sees it again.
+  // Keep APA, SMC and News Trading records independent from one another.
+  if (hasDuplicateCandidateSignal(tradingState.signalHistory,{
+    signalKey,symbol,strategy,mode:tradingState.mode,timeframe,direction,candleEpoch
+  })) return;
   const openEntries = tradingState.signalHistory.filter(record => record.status === "OPEN");
+
+  // Never keep opposing open candidates on the same market, even when
+  // they came from different independent engines or different timeframes.
+  // This is a signal-ledger conflict guard only; it never sends broker orders.
+  if (hasOpposingOpenSignal(openEntries,symbol,direction)) {
+    addResult("CONFLICT BLOCKED: "+symbol+" "+direction+" opposes an existing open demo candidate. Review the existing setup before accepting another direction.","scannerResults");
+    return;
+  }
+
+  // SMC Scalping is locked to the user's active pair until its basket closes.
+  if (isScalp && openEntries.some(record =>
+    record.strategy === "smc" && record.mode === "scalping" && record.symbol !== symbol
+  )) return;
+
   const maxEntries = Math.max(1, Math.min(20, Number(valueOf("maxTrades")) || 2));
   if (openEntries.length >= maxEntries) return;
   if (!checked("multipleEntries") && openEntries.length > 0) return;
@@ -2388,12 +3272,24 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
   );
   if (alreadyOpen) return;
 
+  const riskGuard = calculateDemoRiskGuard(tradingState.signalHistory, tradingState.settings);
+  if (riskGuard.locked) {
+    addResult("DEMO RISK PAUSE: " + riskGuard.lockReasons.join("; ") + ". New signals blocked.", "scannerResults");
+    return;
+  }
+
+  const opportunityRank=rankCandidateOpportunity(result);
   const record = {
     id: `${symbol}-${strategy}-${timeframe}-${direction}-${Date.now()}`,
+    signalKey,
+    opportunityScore: opportunityRank.score,
+    confirmationCount: opportunityRank.confirmations,
+    modelCount: opportunityRank.models,
+    opportunityRank: opportunityRank.rank,
     symbol, strategy, timeframe, direction, entry, sl, tp,
     lotSize: Number(valueOf("lotSize")) || null,
-    mode: strategy === "smc" ? "intraday" : tradingState.mode,
-    exitPolicy: isScalp ? "basket-first-positive" : "individual-tp-sl",
+    mode: isScalp ? "scalping" : "intraday",
+    exitPolicy: isScalp ? "all-positions-positive-basket" : "individual-tp-sl",
     createdAt: Date.now(),
     signalCandleEpoch: candleEpoch,
     lastCheckedCandleEpoch: candleEpoch,
@@ -2421,49 +3317,222 @@ function updateMarketPrice(symbol, quote) {
 }
 
 function manageScalpingBasketSimulation(symbol, quote) {
-  const open = tradingState.signalHistory.filter(record =>
-    record.status === "OPEN" && record.mode === "scalping" && record.symbol === symbol
-  );
-  if (!open.length) return;
+  const price = Number(quote);
+  if (!Number.isFinite(price) || price <= 0) return;
 
-  // Separate basket per strategy and direction. Fixed SL/TP are not used in
-  // Scalping for now; each basket exits on its first positive price movement.
-  let changed = false;
-  const strategies = [...new Set(open.map(record => record.strategy))];
-  strategies.forEach(strategy => {
-    const entries = open.filter(record => record.strategy === strategy);
-    const directions = [...new Set(entries.map(record => record.direction))];
-    directions.forEach(direction => {
-      const basket = entries.filter(record => record.direction === direction);
-      const netMove = basket.reduce((sum, record) => sum + (
-        direction === "BUY" ? Number(quote) - Number(record.entry)
-                            : Number(record.entry) - Number(quote)
-      ), 0);
-      if (netMove > 0) {
-        const closedAt = Date.now();
-        basket.forEach(record => {
-          record.status = "SCALP BASKET CLOSED — FIRST POSITIVE MOVE";
-          record.closedAt = closedAt;
-          record.exitPrice = Number(quote);
-        });
-        changed = true;
-        addResult(`Scalp ${strategy.toUpperCase()} basket simulation closed at first positive price move: ${symbol} ${direction}. Fixed SL/TP not used.`, "tradeHistory");
-      }
-    });
+  // Only SMC scalp positions on this exact symbol belong to this basket.
+  const basket = tradingState.signalHistory.filter(record =>
+    record.status === "OPEN" &&
+    record.strategy === "smc" &&
+    record.mode === "scalping" &&
+    record.symbol === symbol
+  );
+  if (!basket.length) return;
+
+  // Every position must be individually profitable at this same quote.
+  const allIndividuallyProfitable = basket.every(record => {
+    const entry = Number(record.entry);
+    if (!Number.isFinite(entry) || entry <= 0) return false;
+    return record.direction === "BUY" ? price > entry :
+      record.direction === "SELL" ? price < entry : false;
   });
-  if (changed) saveSignalHistory();
+  if (!allIndividuallyProfitable) return;
+
+  const closedAt = Date.now();
+  basket.forEach(record => {
+    record.status = "SCALP BASKET CLOSED — ALL POSITIONS PROFITABLE";
+    record.closedAt = closedAt;
+    record.exitPrice = price;
+  });
+  saveSignalHistory();
+  addResult(
+    `SMC scalp basket simulation closed: every position on user-selected pair ${symbol} was individually profitable at the same quote. Fixed SL/TP not used.`,
+    "tradeHistory"
+  );
 }
 
 /* =========================================================
    SCANNER
 ========================================================= */
 
+function recordMT5FeedHealth(symbol,timeframe,status,details={}) {
+  const key=candleKey(symbol,timeframe);
+  tradingState.mt5FeedHealth[key]={
+    symbol,timeframe,status,checkedAt:Date.now(),
+    ageSeconds:Number.isFinite(Number(details.ageSeconds))?Number(details.ageSeconds):null,
+    candles:Number(details.candles)||0,
+    reason:String(details.reason||"")
+  };
+}
+function renderMT5FeedHealth(symbols,frames,batch) {
+  const records=[];
+  for(const symbol of symbols)for(const timeframe of frames){
+    const item=tradingState.mt5FeedHealth[candleKey(symbol,timeframe)];
+    records.push(item||{symbol,timeframe,status:"NOT CHECKED",reason:"Waiting for first scan"});
+  }
+  const healthy=records.filter(x=>x.status==="FRESH").length;
+  const stale=records.filter(x=>x.status==="STALE").length;
+  const missing=records.filter(x=>x.status==="MISSING"||x.status==="ERROR").length;
+  const unchecked=records.filter(x=>x.status==="NOT CHECKED").length;
+  const lines=records.map(x=>x.symbol+" "+x.timeframe.toUpperCase()+": "+x.status+
+    (x.ageSeconds!==null&&x.ageSeconds!==undefined?" ("+x.ageSeconds+"s old)":"")+
+    (x.candles?" • "+x.candles+" candles":"")+
+    (x.reason?" — "+x.reason:""));
+  setText("scannerStatus","MT5 feed health: "+healthy+"/"+records.length+" fresh • "+stale+" stale • "+missing+" missing/error • "+unchecked+" not checked. Batch "+(batch.total?batch.start+1+"–"+(batch.start+batch.symbols.length):"0")+"/"+batch.total+". Read-only demo analysis.");
+  setText("derivConnectionStatus","MT5 read-only feed health updated "+new Date(tradingState.mt5LastScanAt).toLocaleTimeString()+".");
+  setText("mt5FeedHealthStatus",lines.join("\n"));
+}
+async function fetchMT5MarketDataWithRetry(url,options={},attempts=3){
+  let lastError=null;
+  for(let attempt=0;attempt<attempts;attempt++){
+    try{
+      const response=await fetch(url,{...options,cache:"no-store"});
+      if(response.ok)return response;
+      // Retry only transient server/rate-limit responses. Permanent client
+      // errors should be surfaced immediately instead of hammering the bridge.
+      if(response.status!==408&&response.status!==425&&response.status!==429&&response.status<500){
+        return response;
+      }
+      lastError=new Error("HTTP "+response.status);
+    }catch(error){
+      lastError=error;
+    }
+    if(attempt<attempts-1){
+      await new Promise(resolve=>setTimeout(resolve,500*Math.pow(2,attempt)));
+    }
+  }
+  throw lastError||new Error("MT5 market-data request failed after retries");
+}
+async function fetchMT5DiscoveredSymbols(){
+  const token=valueOf("bridgeToken").trim();
+  if(token.length<24)throw new Error("Enter the private bridge token locally to read discovered symbols.");
+  const response=await fetch(MT5_SYMBOLS_URL,{headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("Symbol discovery HTTP "+response.status));
+  if(data.status!=="FRESH"||!Array.isArray(data.symbols)||!data.symbols.length)throw new Error("No fresh MT5 Market Watch symbols yet. Keep the EA connected and Market Watch populated.");
+  return [...new Set(data.symbols.map(x=>String(x||"").trim()).filter(Boolean))];
+}
+async function scanMT5MarketData(){
+  if(!tradingState.running||tradingState.broker!=="mt5"||tradingState.mt5ScanInProgress)return;
+  tradingState.mt5ScanInProgress=true;
+  try {
+    const mode=valueOf("bridgeMode")||tradingState.mode||"scalping";
+    const strategy=valueOf("bridgeStrategy")||tradingState.strategy||"apa";
+    const rawSymbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
+    const autoDiscover=(typeof checked==="function"&&checked("bridgeAutoDiscover"))&&mode==="intraday";
+    const symbols=getScanSymbolsForMode(autoDiscover?await fetchMT5DiscoveredSymbols():rawSymbols,mode,strategy);
+    if(mode==="scalping"&&(strategy==="smc"||strategy==="both")&&symbols.length!==1){
+      setText("scannerStatus","SMC Scalping requires exactly one user-selected MT5 pair. Enter one symbol only.");
+      return;
+    }
+    const allowed=getBridgeFrames(mode,strategy);
+    const checkedFrames=Array.from(document.querySelectorAll('[data-bridge-tf="1"]:checked')).map(x=>x.value);
+    const required=(mode==="intraday"&&(strategy==="apa"||strategy==="both"))?APA_REQUIRED_FRAMES:[];
+    const frames=[...new Set([...required,...(checkedFrames.length?checkedFrames.filter(tf=>allowed.includes(tf)):allowed)])];
+    if(!symbols.length){setText("scannerStatus","MT5 scanner: enter symbols in the MT5 bridge settings first.");return;}
+    const batch=getRotatingFeedTaskBatch(symbols,frames,tradingState.mt5ScanPairCursor||0,10);
+    const scanGeneration=tradingState.scanGeneration;
+    for(const task of batch.tasks){
+        const {symbol,timeframe}=task;
+        if(!tradingState.running||tradingState.scanGeneration!==scanGeneration){
+          return;
+        }
+        try{
+          const url=MT5_MARKET_DATA_URL+"?symbol="+encodeURIComponent(symbol)+"&timeframe="+encodeURIComponent(timeframe);
+          const response=await fetchMT5MarketDataWithRetry(url,{},3);
+          if(!tradingState.running||tradingState.scanGeneration!==scanGeneration){
+            return;
+          }
+          if(!response.ok){
+            recordMT5FeedHealth(symbol,timeframe,"MISSING",{reason:"HTTP "+response.status});
+            continue;
+          }
+          const packet=await response.json();
+          const age=Number(packet.ageSeconds);
+          if(packet.status!=="FRESH"||!Number.isFinite(age)||age>90){
+            recordMT5FeedHealth(symbol,timeframe,"STALE",{ageSeconds:age,reason:packet.status!=="FRESH"?"Bridge reports "+String(packet.status):"Packet older than 90 seconds"});
+            continue;
+          }
+          const seconds=GRANULARITY[timeframe]||60;
+          const nowSeconds=Math.floor(Date.now()/1000);
+          // MT5 CopyRates includes the currently forming candle at the end.
+          // Never let that unfinished bar influence APA/SMC confirmation.
+          const bars=(packet.candles||[]).map(c=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}))
+            .filter(isValidCandle).filter(c=>c.epoch+seconds<=nowSeconds).slice(-150);
+          if(bars.length<30){
+            recordMT5FeedHealth(symbol,timeframe,"MISSING",{ageSeconds:age,candles:bars.length,reason:"Fewer than 30 completed valid candles"});
+            continue;
+          }
+          const lastBar=bars[bars.length-1];
+          const candleAge=nowSeconds-(lastBar.epoch+seconds);
+          if(!Number.isFinite(candleAge)||candleAge<0||candleAge>Math.max(180,seconds*2)){
+            recordMT5FeedHealth(symbol,timeframe,"STALE",{ageSeconds:Math.max(age,candleAge),candles:bars.length,reason:"Latest candle is stale or not closed"});
+            continue;
+          }
+          const key=candleKey(symbol,timeframe);
+          tradingState.candles[key]=bars;
+          tradingState.lastMarketDataAt=Date.now();
+          tradingState.lastAnalysisAt=tradingState.lastMarketDataAt;
+          recordMT5FeedHealth(symbol,timeframe,"FRESH",{ageSeconds:Math.max(age,candleAge),candles:bars.length});
+          if(timeframe==="1m") manageScalpingBasketSimulation(symbol,lastBar.close);
+          renderTimeframeAnalysis(symbol,timeframe);
+          if((tradingState.strategy==="smc"||tradingState.strategy==="both")&&window.SMCIntradayEngine){
+            const record=window.SMCIntradayEngine.evaluate(symbol,timeframe,bars,tradingState.mode);
+            publishSMCSignal(symbol,timeframe,record,bars);
+            renderSMCMultiFrame(symbol);
+          }
+          analyseMainSelection(symbol);
+          addResult("MT5 DATA "+symbol+" "+timeframe.toUpperCase()+" • "+bars.length+" candles • feed age "+Math.max(age,candleAge)+"s","scannerResults");
+        }catch(error){
+          recordMT5FeedHealth(symbol,timeframe,"ERROR",{reason:error?.message||"Network or parsing error"});
+        }
+    }
+    if(!tradingState.running||tradingState.scanGeneration!==scanGeneration){
+      return;
+    }
+    tradingState.mt5ScanPairCursor=batch.nextCursor;
+    tradingState.mt5ScanCursor=Math.floor(batch.nextCursor/Math.max(1,frames.length))%Math.max(1,symbols.length);
+    tradingState.mt5LastScanAt=Date.now();
+    tradingState.lastScanAt=tradingState.mt5LastScanAt;
+    renderMT5FeedHealth(batch.symbols,frames,{...batch,total:symbols.length,start:Math.floor(batch.start/Math.max(1,frames.length))});
+  } finally {
+    tradingState.mt5ScanInProgress=false;
+  }
+}
+function startMT5Scanner(){
+  const mode=valueOf("bridgeMode")||"scalping";
+  const strategy=valueOf("bridgeStrategy")||"apa";
+  const rawSymbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
+  const autoDiscover=(typeof checked==="function"&&checked("bridgeAutoDiscover"))&&mode==="intraday";
+  const symbols=getScanSymbolsForMode(rawSymbols,mode,strategy);
+  if(!symbols.length&&!autoDiscover){
+    const message=mode==="scalping"&&(strategy==="smc"||strategy==="both")
+      ?"SMC Scalping requires exactly one user-selected MT5 pair. Enter one symbol only."
+      :"MT5 scanner requires at least one symbol in bridge settings.";
+    addResult(message);setText("scannerStatus",message);return;
+  }
+  stopScanner(false);
+  tradingState.scannerDesired=true;tradingState.running=true;tradingState.scanGeneration++;
+  tradingState.mt5ScanCursor=0;
+  tradingState.mt5ScanPairCursor=0;
+  tradingState.mode=mode;
+  tradingState.strategy=strategy;
+  tradingState.selectedSymbols=new Set(symbols);
+  setText("scannerResults",autoDiscover?"MT5 Market Watch discovery enabled. Waiting for terminal symbol list and fresh candles.":"MT5 market-data scanner started. Waiting for fresh candles.");
+  setText("scannerStatus","MT5 data scanner starting — read-only.");
+  scanMT5MarketData();
+  tradingState.mt5ScannerTimer=setInterval(scanMT5MarketData,15000);
+}
 function startScanner(resume = false) {
-  if (tradingState.broker === "mt5") {
-    addResult("MT5 scanning is not active yet. Use Deriv API for market scanning until the Windows VPS and secure MT5 bridge are installed.");
-    setText("scannerStatus", "MT5 bridge not installed — use Deriv API for now");
+  const persistedRisk = calculateDemoRiskGuard(tradingState.signalHistory, tradingState.settings);
+  if (persistedRisk.locked) {
+    tradingState.scannerDesired = false;
+    tradingState.running = false;
+    setText("scannerStatus", "DEMO RISK PAUSED — " + persistedRisk.lockReasons.join("; "));
+    addResult("Scanner start blocked by persisted demo risk lock: " + persistedRisk.lockReasons.join("; "), "scannerResults");
     return;
   }
+  if (tradingState.broker === "mt5") { startMT5Scanner(); return; }
 
   if (!tradingState.derivConnected || !isSocketOpen()) {
     addResult("Connect Deriv first.");
@@ -2471,8 +3540,15 @@ function startScanner(resume = false) {
     return;
   }
 
-  if (!tradingState.selectedSymbols.size) {
-    addResult("Select at least one market first.");
+  if (tradingState.mode === "scalping" && !tradingState.selectedSymbols.size) {
+    addResult("Select one market first for Scalping.");
+    return;
+  }
+  if (tradingState.mode === "scalping" &&
+      (tradingState.strategy === "smc" || tradingState.strategy === "both") &&
+      tradingState.selectedSymbols.size !== 1) {
+    addResult("SMC Scalping requires exactly one user-selected pair. Clear other pairs and select one.");
+    setText("scannerStatus", "SMC Scalping paused — select exactly one pair.");
     return;
   }
 
@@ -2495,11 +3571,32 @@ function startScanner(resume = false) {
 
 function scanSelectedMarkets() {
   if (!tradingState.running || !isSocketOpen()) return;
-
-  const symbols = [...tradingState.selectedSymbols];
-  const frames = TIMEFRAMES[tradingState.mode] || TIMEFRAMES.scalping;
-
+  const selected = [...tradingState.selectedSymbols];
+  if (tradingState.mode === "scalping" &&
+      (tradingState.strategy === "smc" || tradingState.strategy === "both") &&
+      selected.length !== 1) {
+    tradingState.running = false;
+    setText("scannerStatus", "SMC Scalping paused — exactly one user-selected pair is required.");
+    return;
+  }
+  // Do not advance the market cursor while a previous batch is still queued.
   if (tradingState.scanInProgress || tradingState.scanQueue.length) return;
+
+  const universe = tradingState.mode === "intraday"
+    ? tradingState.availableSymbols.map(item => item.symbol)
+    : selected;
+  const batch = getScannerUniverseBatch(universe, tradingState.mode, tradingState.strategy,
+    tradingState.scanUniverseCursor, 10);
+  const symbols = batch.symbols;
+  // Commit cursor only after every request in this batch has drained.
+  // If scanning stops or disconnects mid-batch, retry this same market slice.
+  tradingState.pendingScanCursor = batch.nextCursor;
+  const modeFrames = TIMEFRAMES[tradingState.mode] || TIMEFRAMES.scalping;
+  const frames = tradingState.strategy === "apa"
+    ? [...APA_REQUIRED_FRAMES]
+    : tradingState.strategy === "both"
+      ? [...new Set([...modeFrames, ...APA_REQUIRED_FRAMES])]
+      : modeFrames;
 
   tradingState.scanInProgress = true;
   symbols.forEach(symbol => {
@@ -2510,14 +3607,21 @@ function scanSelectedMarkets() {
 
   setText(
     "scannerStatus",
-    `Scanner active: ${symbols.length} markets / ${frames.length} timeframes`
+    `APA all-market rotation: ${symbols.length}/${batch.total} markets in this batch / ${frames.length} timeframes`
   );
 }
 
 function stopScanner(showMessage = true) {
   tradingState.running = false;
   tradingState.scannerDesired = false;
+  if(tradingState.mt5ScannerTimer){clearInterval(tradingState.mt5ScannerTimer);tradingState.mt5ScannerTimer=null;}
+  // Keep the in-flight MT5 request lock until its finally block runs. This
+  // prevents a rapid stop/restart from overlapping two feed scans.
   clearScanQueue();
+  for (const subscriptionId of tradingState.candleSubscriptions.keys()) {
+    if (isSocketOpen()) sendRequest({ forget: subscriptionId });
+  }
+  tradingState.candleSubscriptions.clear();
 
   if (tradingState.scanTimer) {
     clearInterval(tradingState.scanTimer);
@@ -2550,7 +3654,10 @@ function collectSettings() {
   const settings = {};
 
   ids.forEach(id => {
-    settings[id] = valueOf(id);
+    const element = $(id);
+    settings[id] = element?.type === "checkbox"
+      ? Boolean(element.checked)
+      : valueOf(id);
   });
 
   settings.mode = valueOf("tradingStyle") || "scalping";
@@ -2653,6 +3760,10 @@ function initApp() {
   $("selectAllPairs")?.addEventListener("click", selectAllPairs);
   $("clearPairs")?.addEventListener("click", clearPairs);
 
+  // Unified website-to-Worker control (MT5 only; order execution remains disabled).
+  $("startBotButton")?.addEventListener("click", () => sendMT5BotCommand(true));
+  $("stopBotButton")?.addEventListener("click", () => sendMT5BotCommand(false));
+
   // Scanner buttons
   $("startScanner")?.addEventListener("click", startScanner);
   $("stopScanner")?.addEventListener("click", () => stopScanner(true));
@@ -2661,7 +3772,10 @@ function initApp() {
 
   // Modes
   $("tradingStyle")?.addEventListener("change", updateMode);
-  $("timeframe")?.addEventListener("change", updateActiveTimeframes);
+  $("timeframe")?.addEventListener("change", () => {
+    updateActiveTimeframes();
+    refreshTimeframeResults();
+  });
 
   // Strategies
   ["strategySelect", "scannerStrategy", "strategySettings"].forEach(id => {
@@ -2675,6 +3789,20 @@ function initApp() {
   $("scannerBroker")?.addEventListener("change", () => updateBrokerPanels("scannerBroker"));
   $("connectMT5")?.addEventListener("click", prepareMT5Connection);
   $("refreshMT5Bridge")?.addEventListener("click", refreshMT5BridgeStatus);
+  $("bridgeMode")?.addEventListener("change", () => {
+    renderBridgeTimeframes();
+    if(valueOf("bridgeMode")==="scalping"&&valueOf("bridgeStrategy")==="apa")
+      setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Choose Intraday or SMC/BOTH Scalping.");
+    else if(valueOf("bridgeMode")==="scalping"&&valueOf("bridgeStrategy")==="both")
+      setText("bridgeConfigStatus","BOTH Scalping runs SMC M1/M5; APA remains paused until Intraday.");
+  });
+  $("bridgeStrategy")?.addEventListener("change", () => {
+    renderBridgeTimeframes();
+    if(valueOf("bridgeMode")==="scalping"&&valueOf("bridgeStrategy")==="apa")
+      setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Choose Intraday before syncing.");
+  });
+  $("syncBridgeConfig")?.addEventListener("click", syncMT5BridgeConfig);
+  $("refreshBridgeConfig")?.addEventListener("click", refreshMT5BridgeConfig);
   $("mt5Broker")?.addEventListener("change", () => {
     setText("mt5ConnectionStatus", "Broker selected. The VPS and secure MT5 bridge are still required.");
   });
@@ -2705,7 +3833,13 @@ function initApp() {
   updateBrokerPanels("brokerType");
   updatePairCount();
 
+  renderBridgeTimeframes();
   refreshMT5BridgeStatus();
+  updateRuntimeHealth();
+  tradingState.healthMonitorTimer = setInterval(() => {
+    updateRuntimeHealth();
+    if (tradingState.broker === "mt5") refreshMT5BridgeStatus();
+  }, 60000);
   setConnectionStatus("Not connected");
   setText("scannerStatus", "Scanner stopped");
   setText("cloudStatus", "Cloud engine status: Not verified");

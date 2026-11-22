@@ -42,8 +42,9 @@ async function terminalKey(company,server){
 }
 function validateConfig(body){
   if(!body||body.version!==1||!FRAMES[body.mode]||
-    !["apa","smc","both"].includes(body.strategy)||(body.strategy==="apa"&&body.mode!=="intraday")||!Array.isArray(body.symbols)||
-    body.symbols.length<1||body.symbols.length>50||
+    !["apa","smc","both"].includes(body.strategy)||(body.strategy==="apa"&&body.mode!=="intraday")||
+    typeof body.autoDiscoverSymbols!=="boolean"||(body.autoDiscoverSymbols&&body.mode!=="intraday")||
+    !Array.isArray(body.symbols)||body.symbols.length>50||(!body.autoDiscoverSymbols&&body.symbols.length<1)||
     !body.symbols.every(s=>validText(s,32)&&/^[A-Za-z0-9._/ -]+$/.test(s))||
     !Array.isArray(body.timeframes)||body.timeframes.length<1||
     !body.timeframes.every(tf=>ALL_MARKET_FRAMES.includes(tf))||
@@ -58,7 +59,7 @@ function validateConfig(body){
   if(body.timeframes.some(tf=>!expected.includes(tf)))return {ok:false,error:"Timeframe is not permitted for the selected style."};
   if(expected.some(tf=>!body.timeframes.includes(tf)))return {ok:false,error:"Required strategy timeframes are missing from the MT5 feed configuration."};
   return {ok:true,value:{
-    version:1,mode:body.mode,strategy:body.strategy,symbols:Array.from(new Set(body.symbols)),
+    version:1,mode:body.mode,strategy:body.strategy,autoDiscoverSymbols:body.autoDiscoverSymbols,symbols:Array.from(new Set(body.symbols)),
     timeframes:Array.from(new Set(body.timeframes)),riskPercent:body.riskPercent,
     maxOpenTrades:body.maxOpenTrades,dailyLossLimitPercent:body.dailyLossLimitPercent,
     maxConsecutiveLosses:body.maxConsecutiveLosses,demoOnly:true,liveLocked:true,
@@ -103,7 +104,7 @@ export default {
     const ageSeconds=Math.floor((Date.now()-receivedMs)/1000);
     return json({status:ageSeconds<=90?"FRESH":"STALE",ageSeconds,...packet});
   }
-  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data","/mt5/control"]
+  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data","/mt5/control","/mt5/symbols"]
   if(!protectedPaths.includes(url.pathname))return json({error:"Not found"},404);
   if(request.method!=="POST"&&request.method!=="GET")return json({error:"Method not allowed"},405);
   if(!env.MT5_BRIDGE_TOKEN||env.MT5_BRIDGE_TOKEN.length<24||!env.MT5_HEARTBEATS)return json({error:"Bridge server is not configured"},503);
@@ -117,6 +118,13 @@ export default {
     const config=await env.MT5_HEARTBEATS.get("configuration","json");
     const control=await env.MT5_HEARTBEATS.get("bot-control","json");
     return json({status:config?"CONFIGURED":"NO_CONFIGURATION",configuration:config?{...config,running:control?.running===true}:null});
+  }
+  if(url.pathname==="/mt5/symbols"&&request.method==="GET"){
+    const universe=await env.MT5_HEARTBEATS.get("market-universe","json");
+    const receivedMs=universe?Date.parse(universe.receivedAt):NaN;
+    const ageSeconds=Number.isFinite(receivedMs)?Math.floor((Date.now()-receivedMs)/1000):null;
+    const fresh=ageSeconds!==null&&ageSeconds>=0&&ageSeconds<=180;
+    return json({status:fresh?"FRESH":"STALE",symbols:fresh?universe.symbols:[],receivedAt:universe?.receivedAt||null,ageSeconds});
   }
   if(url.pathname==="/mt5/control"&&request.method==="GET"){
     const control=await env.MT5_HEARTBEATS.get("bot-control","json");
@@ -165,6 +173,15 @@ export default {
     const packet={symbol,timeframe,candles:bars.slice(-150),receivedAt:new Date().toISOString(),source:"MT5"};
     await env.MT5_HEARTBEATS.put("market:"+encodeURIComponent(symbol)+"|"+timeframe,JSON.stringify(packet),{expirationTtl:MARKET_DATA_TTL_SECONDS});
     return json({accepted:true,status:"MARKET_DATA_SAVED",symbol,timeframe,candleCount:packet.candles.length,receivedAt:packet.receivedAt});
+  }
+  if(url.pathname==="/mt5/symbols"){
+    const symbols=body?.symbols;
+    if(!Array.isArray(symbols)||symbols.length<1||symbols.length>500||
+      !symbols.every(s=>validText(s,32)&&/^[A-Za-z0-9._/ -]+$/.test(s)))
+      return json({error:"Invalid Market Watch universe. Send 1–500 valid MT5 symbols."},400);
+    const universe={symbols:Array.from(new Set(symbols)),receivedAt:new Date().toISOString(),source:"MT5_MARKET_WATCH"};
+    await env.MT5_HEARTBEATS.put("market-universe",JSON.stringify(universe),{expirationTtl:300});
+    return json({accepted:true,status:"SYMBOL_UNIVERSE_SAVED",symbolCount:universe.symbols.length,receivedAt:universe.receivedAt});
   }
   if(url.pathname==="/mt5/config"){
     const validated=validateConfig(body);

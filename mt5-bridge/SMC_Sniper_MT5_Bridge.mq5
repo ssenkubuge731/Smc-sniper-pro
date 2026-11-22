@@ -6,6 +6,7 @@ input string InpBridgeURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.wor
 input string InpConfigURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/config";
 input string InpMarketDataURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/market-data";
 input string InpControlURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/control";
+input string InpSymbolsURL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/symbols";
 input int InpCandlesToSend = 80;
 input string InpBridgeToken = ""; // Enter locally in MT5; never commit a real token.
 input int    InpHeartbeatSeconds = 30;
@@ -15,6 +16,7 @@ input int    InpMarketDataTimeoutMs = 3000;
 
 int g_pairCursor = 0;
 bool g_lastCommandRunning = false;
+datetime g_lastUniversePublish = 0;
 
 string JsonEscape(const string value)
 {
@@ -122,6 +124,31 @@ string GetJsonArray(const string json,const string key)
    int end=StringFind(json,"]",pos);if(end<0)return "";
    return StringSubstr(json,pos,end-pos+1);
 }
+bool PublishMarketWatchUniverse()
+{
+   int total=SymbolsTotal(true);
+   if(total<1)return false;
+   string payload="{\"symbols\":[";
+   int added=0;
+   for(int i=0;i<total&&added<500;i++)
+   {
+      string symbol=SymbolName(i,true);
+      if(StringLen(symbol)<1)continue;
+      if(added>0)payload+=",";
+      payload+="\""+JsonEscape(symbol)+"\"";
+      added++;
+   }
+   if(added<1)return false;
+   payload+="]}";
+   char data[],result[];int n=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);if(n>0)ArrayResize(data,n-1);
+   string resultHeaders,headers="Content-Type: application/json\\r\\nAuthorization: Bearer "+InpBridgeToken+"\\r\\n";
+   ResetLastError();
+   int status=WebRequest("POST",InpSymbolsURL,headers,InpRequestTimeoutMs,data,result,resultHeaders);
+   if(status<200||status>=300){Print("MT5 Market Watch discovery failed. HTTP ",status," error=",GetLastError());return false;}
+   g_lastUniversePublish=TimeCurrent();
+   Print("MT5 Market Watch discovery published ",added," symbols to cloud.");
+   return true;
+}
 void ParseStringArray(const string raw,string &items[])
 {
    ArrayResize(items,0);int pos=0;
@@ -192,6 +219,17 @@ void PublishConfiguredMarketData()
    string response;if(!FetchConfigurationRaw(response))return;
    string symbolsRaw=GetJsonArray(response,"symbols"),framesRaw=GetJsonArray(response,"timeframes");
    string symbols[],frames[];ParseStringArray(symbolsRaw,symbols);ParseStringArray(framesRaw,frames);
+   bool autoDiscover=(StringFind(response,"\"autoDiscoverSymbols\":true")>=0);
+   if(autoDiscover)
+   {
+      if(g_lastUniversePublish==0||TimeCurrent()-g_lastUniversePublish>=60)PublishMarketWatchUniverse();
+      int total=SymbolsTotal(true),count=0;ArrayResize(symbols,0);
+      for(int i=0;i<total&&count<500;i++)
+      {
+         string symbol=SymbolName(i,true);if(StringLen(symbol)<1)continue;
+         ArrayResize(symbols,count+1);symbols[count]=symbol;count++;
+      }
+   }
    int symbolCount=ArraySize(symbols),frameCount=ArraySize(frames);
    if(symbolCount==0||frameCount==0)return;
 

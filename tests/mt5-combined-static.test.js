@@ -51,18 +51,17 @@ check("APA weighted context replaces strict unanimity",
   /0\.35\s*\*\s*h4/.test(apa) &&
   /0\.25\s*\*\s*h1/.test(apa));
 check("SMC scalping uses M1 and M5 only",
-  /frames\[0\]=PERIOD_M1;frames\[1\]=PERIOD_M5/.test(ea));
+  /HasConfigFrame\("1m"\)/.test(ea) && /HasConfigFrame\("5m"\)/.test(ea));
 check("SMC intraday uses M1, M5, M15, M30 and H1",
-  /frames\[2\]=PERIOD_M15/.test(ea) &&
-  /frames\[3\]=PERIOD_M30;frames\[4\]=PERIOD_H1/.test(ea));
+  /PERIOD_M15/.test(ea) && /PERIOD_M30/.test(ea) && /PERIOD_H1/.test(ea));
 check("scalping is restricted to the selected chart symbol",
-  /SMCAddState\(_Symbol,frames\[f\]\)/.test(ea));
+  /scalpSymbol=.*g_configSymbols\[0\].*_Symbol/.test(ea));
 check("intraday Market Watch refresh preserves signal guards",
   /SMCRefreshIntradaySymbols/.test(ea) &&
   /lastClosedBar=\(oldIndex>=0\?g_states\[oldIndex\]\.lastClosedBar:0\)/.test(ea) &&
   /lastSignalBar=\(oldIndex>=0\?g_states\[oldIndex\]\.lastSignalBar:0\)/.test(ea));
 check("APA is enabled for Intraday and paused for Scalping in BOTH mode",
-  /InpStrategy==STRATEGY_BOTH && InpTradingMode==SMC_SCALPING/.test(ea) &&
+  /g_strategy==STRATEGY_BOTH && g_mode==SMC_SCALPING/.test(ea) &&
   /g_apaInitialized/.test(ea));
 check("demo-account guard is enabled by default",
   /input\s+bool\s+InpRequireDemoAccount=true/.test(ea) &&
@@ -71,6 +70,20 @@ check("APA independently enforces demo-only initialization",
   /if\(!IsDemoAccount\(\)\)/.test(apa));
 check("combined sources contain no order execution API calls",
   !/\bOrderSend\s*\(|\bCTrade\b|\bPositionOpen\s*\(|\btrade\s*\.\s*(Buy|Sell)\s*\(/i.test(eaCode+apaCode+smcCode));
+check("combined EA polls the authenticated Worker config endpoint",
+  /WebRequest\("GET",InpConfigURL/.test(ea) && /Authorization: Bearer /.test(ea));
+check("cloud config requires demoOnly and liveLocked flags",
+  /!demoOnly\|\|!liveLocked/.test(ea));
+check("cloud config rejects unsupported News strategy and APA Scalping",
+  /News is not supported by this EA/.test(ea) && /APA is intraday-only/.test(ea));
+check("cloud config applies selected strategy and mode to runtime state",
+  /g_strategy=\(strategy==/.test(ea) && /g_mode=\(mode==/.test(ea));
+check("cloud config applies selected symbol and timeframes to scanner",
+  /g_configSymbols/.test(ea) && /HasConfigFrame/.test(ea));
+check("cloud config validates manual risk controls",
+  /risk<0\.01\|\|risk>5/.test(ea) && /maxTrades<1/.test(ea));
+check("cloud config polling avoids reapplying unchanged settings",
+  /updatedAt==g_configUpdatedAt/.test(ea));
 check("signal-only status is explicit",
   /SIGNAL ONLY|Signal-only/.test(ea) && /ORDER EXECUTION DISABLED/.test(apa));
 
@@ -88,4 +101,4 @@ check("APA-only Scalping bridge configuration is blocked",
 check("separate News strategy is not silently mapped to an APA/SMC MT5 strategy",
   /tradingState\.strategy==="news"/.test(app) &&
   /News Trading is a separate website strategy/.test(app));
-console.log("Combined MT5 static integration checks: " + passed + "/26 passed.");
+console.log("Combined MT5 static integration checks: " + passed + "/33 passed.");

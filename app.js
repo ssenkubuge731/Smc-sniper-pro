@@ -1855,6 +1855,7 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
       const geometryValid = direction === "BUY"
         ? sl < entry && entry < tp
         : direction === "SELL" && tp < entry && entry < sl;
+      const actualRR = geometryValid ? Math.abs(tp - entry) / Math.abs(entry - sl) : 0;
       const candleAge = nowSeconds - (candleEpoch + (seconds || 0));
       if (!candidate || candidate.valid !== true || !seconds ||
           !Number.isFinite(candleEpoch) || candleEpoch <= 0 || candleEpoch > nowSeconds ||
@@ -1862,10 +1863,11 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
           !["BUY", "SELL"].includes(direction) ||
           !Number.isFinite(Number(candidate.score)) ||
           ![entry, sl, tp, rr].every(Number.isFinite) ||
-          entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid) continue;
+          entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid ||
+          !Number.isFinite(actualRR) || actualRR < 2) continue;
       live.push({
         symbol, strategy: "apa", timeframe, direction,
-        score: Number(candidate.score), rr, entry, sl, tp, candleEpoch,
+        score: Number(candidate.score), rr: actualRR, entry, sl, tp, candleEpoch,
         expiresAt: (candleEpoch + seconds * 4) * 1000
       });
     }

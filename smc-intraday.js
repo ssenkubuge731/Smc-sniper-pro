@@ -237,7 +237,7 @@
   function best(symbol,allowedFrames=FRAMES){
     const list=allowedFrames.map(tf=>state.latest.get(symbol+"|"+tf)).filter(x=>x&&x.tradeReady);
     const rank={ "1m":1,"5m":2,"15m":3,"30m":4,"1h":5,"4h":6,"1d":7 };
-    return list.sort((a,b)=>b.score-a.score||(rank[b.timeframe]||0)-(rank[a.timeframe]||0))[0]||null;
+    return list.sort((a,b)=>{const scoreDiff=(Number(b.score)||0)-(Number(a.score)||0);if(scoreDiff)return scoreDiff;const rrDiff=(Number(b.tradePlan?.rr)||0)-(Number(a.tradePlan?.rr)||0);return rrDiff||(rank[b.timeframe]||0)-(rank[a.timeframe]||0);})[0]||null;
   }
   window.SMCIntradayEngine={frames:FRAMES.slice(),modeFrames:MODE_FRAMES,framesForMode,detect,hasConflict,evaluate,best,makeEntryPlan,backtest,state};
 })();

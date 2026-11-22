@@ -157,7 +157,7 @@ const buildGlobalAPAOpportunityBoard = extract(
   "function buildGlobalAPAOpportunityBoard(",
   "\nfunction analyseAPATopDown(",
   "buildGlobalAPAOpportunityBoard",
-  { Array, Number, Math, String }
+  { Array, Number, Math, String, evaluateAPAEntryTiming }
 );
 const globalBoard = buildGlobalAPAOpportunityBoard([
   {symbol:"OLD",strategy:"apa",timeframe:"5m",direction:"BUY",score:99,rr:3,entry:10,sl:9,tp:13,candleEpoch:8000,lastClosedHigh:12,lastClosedLow:10,expiresAt:9999000},

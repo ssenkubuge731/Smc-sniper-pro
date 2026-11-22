@@ -57,7 +57,8 @@ string JsonValueStart(const string json,const string key)
    string needle=CharToString(34)+key+CharToString(34)+":";
    int p=StringFind(json,needle); if(p<0)return "";
    p+=StringLen(needle);
-   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '\n'))p++;
+   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '
+'))p++;
    return StringSubstr(json,p);
 }
 string ConfigString(const string json,const string key)
@@ -116,9 +117,10 @@ bool HasConfigFrame(const string tf)
 }
 bool FetchAndApplyCloudConfig()
 {
-   g_lastConfigPoll=TimeCurrent();\n   if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
+   g_lastConfigPoll=TimeCurrent();
+   if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
    char data[],result[]; string responseHeaders;
-   string headers="Authorization: Bearer "+InpBridgeToken+"\\r\n";
+   string headers="Authorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
    int status=WebRequest("GET",InpConfigURL,headers,8000,data,result,responseHeaders);
    if(status==-1){Print("Cloud config request failed. WebRequest error ",GetLastError());return false;}
@@ -405,9 +407,16 @@ int SMCFrames(ENUM_TIMEFRAMES &frames[])
    ArrayResize(frames,0);
    if(g_mode==SMC_SCALPING)
    {
-      ArrayResize(frames,0);\n      if(!g_cloudConfigLoaded || HasConfigFrame("1m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M1;}\n      if(!g_cloudConfigLoaded || HasConfigFrame("5m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M5;}\n      return ArraySize(frames);
+      ArrayResize(frames,0);
+      if(!g_cloudConfigLoaded || HasConfigFrame("1m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M1;}
+      if(!g_cloudConfigLoaded || HasConfigFrame("5m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M5;}
+      return ArraySize(frames);
    }
-   ArrayResize(frames,0);\n   ENUM_TIMEFRAMES all[5]={PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_M30,PERIOD_H1};\n   string names[5]={"1m","5m","15m","30m","1h"};\n   for(int i=0;i<5;i++)if(!g_cloudConfigLoaded || HasConfigFrame(names[i])){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=all[i];}\n   return ArraySize(frames);
+   ArrayResize(frames,0);
+   ENUM_TIMEFRAMES all[5]={PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_M30,PERIOD_H1};
+   string names[5]={"1m","5m","15m","30m","1h"};
+   for(int i=0;i<5;i++)if(!g_cloudConfigLoaded || HasConfigFrame(names[i])){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=all[i];}
+   return ArraySize(frames);
 }
 string SMCFrameName(const ENUM_TIMEFRAMES tf)
 {
@@ -441,7 +450,8 @@ void SMCBuildState()
    if(g_mode==SMC_SCALPING)
    {
       string scalpSymbol=(g_cloudConfigLoaded&&ArraySize(g_configSymbols)>0?g_configSymbols[0]:_Symbol);
-      if(!SymbolSelect(scalpSymbol,true)){Print("Selected scalp symbol unavailable: ",scalpSymbol);return;}\n      for(int f=0;f<frameCount;f++)SMCAddState(scalpSymbol,frames[f]);
+      if(!SymbolSelect(scalpSymbol,true)){Print("Selected scalp symbol unavailable: ",scalpSymbol);return;}
+      for(int f=0;f<frameCount;f++)SMCAddState(scalpSymbol,frames[f]);
       return;
    }
    int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));
@@ -464,7 +474,9 @@ void SMCRefreshIntradaySymbols()
    SMCScanState refreshed[];
    int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));
 
-   for(int s=0;s<total;s++)\n   {\n      string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
+   for(int s=0;s<total;s++)
+   {
+      string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
       if(symbol=="")continue;
 
       for(int f=0;f<frameCount;f++)
@@ -587,7 +599,17 @@ void OnTick()
 }
 void OnTimer()
 {
-   if(TimeCurrent()-g_lastConfigPoll>=InpConfigPollSeconds)\n   {\n      if(FetchAndApplyCloudConfig())\n      {\n         if(g_apaInitialized){APADeinitialize();g_apaInitialized=false;}\n         if((g_strategy==STRATEGY_APA||g_strategy==STRATEGY_BOTH)&&g_mode==SMC_INTRADAY)g_apaInitialized=APAInitialize();\n         SMCBuildState();\n         g_lastSymbolRefresh=TimeCurrent();\n      }\n   }\n   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
+   if(TimeCurrent()-g_lastConfigPoll>=InpConfigPollSeconds)
+   {
+      if(FetchAndApplyCloudConfig())
+      {
+         if(g_apaInitialized){APADeinitialize();g_apaInitialized=false;}
+         if((g_strategy==STRATEGY_APA||g_strategy==STRATEGY_BOTH)&&g_mode==SMC_INTRADAY)g_apaInitialized=APAInitialize();
+         SMCBuildState();
+         g_lastSymbolRefresh=TimeCurrent();
+      }
+   }
+   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
 
    if(g_apaInitialized)
    {

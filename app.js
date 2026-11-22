@@ -221,6 +221,7 @@ function updateMode() {
   setText("timeframeInfo", `${mode.toUpperCase()} — ${modeInfo}`);
 
   updateActiveTimeframes();
+  refreshTimeframeResults();
 }
 
 function updateActiveTimeframes() {
@@ -231,6 +232,28 @@ function updateActiveTimeframes() {
     "activeTimeframes",
     `Available: ${frames.join(", ").toUpperCase()}. Main display: ${selected.toUpperCase()}`
   );
+}
+
+function clearTimeframeResults() {
+  const box = $("timeframeResults");
+  if (!box) return;
+  box.replaceChildren();
+  const placeholder = document.createElement("div");
+  placeholder.className = "result-item";
+  placeholder.textContent = "No timeframe analysis available.";
+  box.appendChild(placeholder);
+}
+
+function refreshTimeframeResults() {
+  clearTimeframeResults();
+  const symbol = tradingState.lastAnalysedSymbol;
+  if (!symbol) return;
+
+  const frames = TIMEFRAMES[tradingState.mode] || TIMEFRAMES.scalping;
+  frames.forEach(timeframe => {
+    const candles = tradingState.candles[candleKey(symbol, timeframe)] || [];
+    if (candles.length) renderTimeframeAnalysis(symbol, timeframe);
+  });
 }
 
 /* =========================================================
@@ -266,6 +289,7 @@ function syncStrategy(value) {
   if (tradingState.lastAnalysedSymbol) {
     analyseMainSelection(tradingState.lastAnalysedSymbol);
   }
+  refreshTimeframeResults();
 }
 
 /* =========================================================
@@ -1521,11 +1545,11 @@ function analyseSMC(candles) {
 
   if (useTrend && buyReady && trend === "Bearish" && !bullishReversalConfirmed) {
     buyReady = false;
-    blockedDirectionReason = "Bullish candidate blocked: the higher market trend is bearish and there is no bullish structure break plus low-side liquidity sweep to confirm a reversal.";
+    blockedDirectionReason = "Bullish candidate blocked: the current timeframe trend is bearish and there is no bullish structure break plus low-side liquidity sweep to confirm a reversal.";
   }
   if (useTrend && sellReady && trend === "Bullish" && !bearishReversalConfirmed) {
     sellReady = false;
-    blockedDirectionReason = "Bearish candidate blocked: the higher market trend is bullish and there is no bearish structure break plus high-side liquidity sweep to confirm a reversal.";
+    blockedDirectionReason = "Bearish candidate blocked: the current timeframe trend is bullish and there is no bearish structure break plus high-side liquidity sweep to confirm a reversal.";
   }
   if (sellReady && demandSupport && !bearishReversalConfirmed) {
     sellReady = false;
@@ -3729,7 +3753,10 @@ function initApp() {
 
   // Modes
   $("tradingStyle")?.addEventListener("change", updateMode);
-  $("timeframe")?.addEventListener("change", updateActiveTimeframes);
+  $("timeframe")?.addEventListener("change", () => {
+    updateActiveTimeframes();
+    refreshTimeframeResults();
+  });
 
   // Strategies
   ["strategySelect", "scannerStrategy", "strategySettings"].forEach(id => {

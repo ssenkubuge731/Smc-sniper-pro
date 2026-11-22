@@ -1450,7 +1450,7 @@ test("MT5 interrupted runtime scan releases lock without advancing cursor, then 
  const end=app.indexOf("\nfunction startMT5Scanner",start);
  assert.ok(start>=0&&end>start);
  let calls=0,resolveFirst;
- const state={running:true,broker:"mt5",mt5ScanInProgress:false,scanGeneration:4,mt5ScanCursor:0,mode:"intraday",strategy:"apa",mt5LastScanAt:0,lastScanAt:0};
+ const state={running:true,broker:"mt5",mt5ScanInProgress:false,scanGeneration:4,mt5ScanCursor:0,mt5ScanPairCursor:0,mode:"intraday",strategy:"apa",mt5LastScanAt:0,lastScanAt:0};
  const sandbox={
   tradingState:state,
   valueOf:(id)=>({bridgeMode:"intraday",bridgeStrategy:"apa",bridgeSymbols:"EURUSD"}[id]||""),
@@ -1634,7 +1634,7 @@ test("MT5 scanner excludes the currently forming candle before SMC analysis",asy
  const received=Array.from({length:31},(_,i)=>({epoch:60+i*60,open:1,high:2,low:0.5,close:1.5}));
  // At 1900 seconds the final bar (epoch 1860) is still forming;
  // epoch 1800 is the latest fully closed M1 candle.
- const state={running:true,broker:"mt5",mt5ScanInProgress:false,scanGeneration:7,mt5ScanCursor:0,mode:"scalping",strategy:"smc",mt5LastScanAt:0,lastScanAt:0,lastMarketDataAt:0,lastAnalysisAt:0,candles:{}};
+ const state={running:true,broker:"mt5",mt5ScanInProgress:false,scanGeneration:7,mt5ScanCursor:0,mt5ScanPairCursor:0,mode:"scalping",strategy:"smc",mt5LastScanAt:0,lastScanAt:0,lastMarketDataAt:0,lastAnalysisAt:0,candles:{}};
  let analysed=null;
  const sandbox={
   tradingState:state,
@@ -1659,7 +1659,7 @@ test("MT5 scanner excludes the currently forming candle before SMC analysis",asy
  assert.ok(analysed,"completed candle history should reach SMC analysis");
  assert.equal(analysed.length,30,"the unfinished 31st candle must be excluded");
  assert.equal(analysed.at(-1).epoch,1800,"the latest completed candle must be the final analyzed candle");
- assert.equal(state.mt5ScanCursor,1,"completed symbol batch should advance normally");
+ assert.equal(state.mt5ScanPairCursor,1,"completed symbol-timeframe pair should advance normally");
 });
 
 

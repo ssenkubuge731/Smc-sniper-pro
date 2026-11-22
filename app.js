@@ -78,6 +78,7 @@ const tradingState = {
   lastSignals: {},
   apaOpportunityBoard: [],
   apaBestCandidateKey: "",
+  apaNotifiedSetupIds: [],
   signalHistory: [],
   scalpObservations: [],
   settings: {},
@@ -1868,6 +1869,13 @@ function selectAPAEntryCandidate(candidates) {
   const sorted=[...valid].sort((a,b)=>b.score-a.score||a.timeframe.localeCompare(b.timeframe));
   return {candidate:sorted[0],reason:valid.length===2?"Both timeframes qualified; selected the higher-quality candidate.":"Selected the sole independently valid timeframe candidate."};
 }
+function shouldNotifyAPAEntry(setupId, seenSetupIds, maxRemembered = 500) {
+  const seen = Array.isArray(seenSetupIds) ? seenSetupIds.filter(id => typeof id === "string") : [];
+  if (typeof setupId !== "string" || !setupId) return { notify: false, seenSetupIds: seen };
+  if (seen.includes(setupId)) return { notify: false, seenSetupIds: seen };
+  return { notify: true, seenSetupIds: [...seen, setupId].slice(-Math.max(1, maxRemembered)) };
+}
+
 function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.now()) {
   const frames = { "5m": 300, "15m": 900 };
   const nowSeconds = Math.floor(nowMs / 1000);
@@ -3117,14 +3125,17 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
     const board = buildGlobalAPAOpportunityBoard(tradingState.apaOpportunityBoard, symbol, result);
     tradingState.apaOpportunityBoard = board.candidates;
     const best = board.best;
-    const bestKey = best ? [best.symbol, best.timeframe, best.direction, best.score, best.entry].join("|") : "";
-    if (best && bestKey !== tradingState.apaBestCandidateKey) {
-      tradingState.apaBestCandidateKey = bestKey;
-      addResult("APA GLOBAL " + best.status + ": " + best.symbol + " " + best.direction + " " +
-        best.timeframe.toUpperCase() + " • score " + best.score.toFixed(1) +
-        " • " + best.rr.toFixed(2) + "R. Other valid candidates remain available; demo risk limits still apply.");
-    } else if (!best) {
-      tradingState.apaBestCandidateKey = "";
+    const bestKey = best ? [best.symbol, best.timeframe, best.direction, best.setupId].join("|") : "";
+    tradingState.apaBestCandidateKey = bestKey;
+    if (best?.status === "ENTRY_READY") {
+      const notification = shouldNotifyAPAEntry(best.setupId, tradingState.apaNotifiedSetupIds);
+      tradingState.apaNotifiedSetupIds = notification.seenSetupIds;
+      if (notification.notify) {
+        addResult("APA ENTRY READY — NEW SETUP: " + best.symbol + " " + best.direction + " " +
+          best.timeframe.toUpperCase() + " • score " + best.score.toFixed(1) +
+          " • " + best.rr.toFixed(2) + "R. Setup ID: " + best.setupId +
+          ". This setup is notified once only; other valid candidates remain available.");
+      }
     }
   }
   // APA is Intraday-only. SMC alone owns the Scalping mode.

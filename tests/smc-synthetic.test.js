@@ -1714,7 +1714,9 @@ test("MT5 EA bounds feed uploads and protects heartbeat cadence",()=>{
  assert.match(ea,/int FindNextFeedPair\(/);
  assert.match(ea,/g_entryPairCursor/);
  assert.match(ea,/g_contextPairCursor/);
- assert.match(ea,/bool wantEntry=\(slot<2\)/);
+ assert.match(ea,/int g_feedSlotCursor = 0/);
+ assert.match(ea,/bool wantEntry=\(g_feedSlotCursor%3\)!=2/);
+ assert.match(ea,/g_feedSlotCursor\+\+/);
  assert.match(ea,/FindNextFeedPair\(symbolCount,frames,frameCount,wantEntry,selected\)/);
  assert.match(ea,/FindNextFeedPair\(symbolCount,frames,frameCount,!wantEntry,selected\)/);
  assert.match(ea,/int symbolIndex=pair\/frameCount/);

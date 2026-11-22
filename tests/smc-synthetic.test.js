@@ -1640,12 +1640,23 @@ test("MT5 Worker accepts only demo-locked configurations with exact strategy tim
  const sandbox={Array,Set,Number,String,RegExp,Date,TextEncoder,Uint8Array,Math};
  vm.runInNewContext(prefix+";validateConfig",sandbox);
  const validate=sandbox.validateConfig;
- const base={version:1,mode:"intraday",strategy:"apa",symbols:["EURUSD"],timeframes:["1d","4h","1h","15m","5m"],riskPercent:0.5,maxOpenTrades:2,dailyLossLimitPercent:2,maxConsecutiveLosses:3,demoOnly:true,liveLocked:true};
+ const base={version:1,mode:"intraday",strategy:"apa",autoDiscoverSymbols:false,symbols:["EURUSD"],timeframes:["1d","4h","1h","15m","5m"],riskPercent:0.5,maxOpenTrades:2,dailyLossLimitPercent:2,maxConsecutiveLosses:3,demoOnly:true,liveLocked:true};
  assert.equal(validate(base).ok,true,"valid APA Intraday feed configuration should be accepted");
  assert.equal(validate({...base,timeframes:["1m","5m","15m","30m","1h"]}).ok,false,"APA must include its higher-timeframe context and M15/M5 entry frames");
  assert.equal(validate({...base,demoOnly:false}).ok,false,"non-demo configuration must be rejected");
  assert.equal(validate({...base,liveLocked:false}).ok,false,"live-unlocked configuration must be rejected");
  assert.equal(validate({...base,mode:"scalping",strategy:"apa",timeframes:["1m","5m"]}).ok,false,"APA must not be enabled in scalping mode");
+});
+test("MT5 Worker permits empty symbol list only for Intraday Market Watch auto-discovery",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../mt5-bridge/worker.js"),"utf8");
+ const prefix=source.slice(0,source.indexOf("export default"));
+ const sandbox={Array,Set,Number,String,RegExp,Date,TextEncoder,Uint8Array,Math};
+ vm.runInNewContext(prefix+";validateConfig",sandbox);
+ const validate=sandbox.validateConfig;
+ const base={version:1,mode:"intraday",strategy:"smc",autoDiscoverSymbols:true,symbols:[],timeframes:["1m","5m","15m","30m","1h"],riskPercent:0.5,maxOpenTrades:2,dailyLossLimitPercent:2,maxConsecutiveLosses:3,demoOnly:true,liveLocked:true};
+ assert.equal(validate(base).ok,true,"Intraday may discover the Market Watch universe without a manual list");
+ assert.equal(validate({...base,mode:"scalping"}).ok,false,"auto-discovery is not permitted for Scalping");
+ assert.equal(validate({...base,autoDiscoverSymbols:false}).ok,false,"manual symbol mode still requires at least one symbol");
 });
 test("MT5 Worker rejects incomplete SMC Intraday and Scalping timeframe configurations",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../mt5-bridge/worker.js"),"utf8");
@@ -1653,7 +1664,7 @@ test("MT5 Worker rejects incomplete SMC Intraday and Scalping timeframe configur
  const sandbox={Array,Set,Number,String,RegExp,Date,TextEncoder,Uint8Array,Math};
  vm.runInNewContext(prefix+";validateConfig",sandbox);
  const validate=sandbox.validateConfig;
- const base={version:1,mode:"intraday",strategy:"smc",symbols:["EURUSD"],timeframes:["1m","5m","15m","30m","1h"],riskPercent:0.5,maxOpenTrades:2,dailyLossLimitPercent:2,maxConsecutiveLosses:3,demoOnly:true,liveLocked:true};
+ const base={version:1,mode:"intraday",strategy:"smc",autoDiscoverSymbols:false,symbols:["EURUSD"],timeframes:["1m","5m","15m","30m","1h"],riskPercent:0.5,maxOpenTrades:2,dailyLossLimitPercent:2,maxConsecutiveLosses:3,demoOnly:true,liveLocked:true};
  assert.equal(validate(base).ok,true,"SMC Intraday may use only M1/M5/M15/M30/H1");
  assert.equal(validate({...base,timeframes:["1m","5m","15m","30m"]}).ok,false,"all required SMC Intraday frames must be configured");
  const scalp={...base,mode:"scalping",timeframes:["1m","5m"]};

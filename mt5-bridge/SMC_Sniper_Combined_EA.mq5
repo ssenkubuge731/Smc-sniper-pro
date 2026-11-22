@@ -48,6 +48,7 @@ struct SharedSignalRecord
    datetime candleTime;
 };
 SharedSignalRecord g_sharedSignals[];
+bool SMCHasOpposingExposure(const string symbol,const int direction);
 
 bool SharedValidateCandidate(const string symbol,const string strategy,
                              const ENUM_TIMEFRAMES timeframe,const int direction,
@@ -125,6 +126,12 @@ bool SharedValidateCandidate(const string symbol,const string strategy,
    }
 
    int n=ArraySize(g_sharedSignals);
+   if(n>=512)
+   {
+      for(int i=1;i<n;i++)g_sharedSignals[i-1]=g_sharedSignals[i];
+      ArrayResize(g_sharedSignals,n-1);
+      n--;
+   }
    if(ArrayResize(g_sharedSignals,n+1)!=n+1)return false;
    g_sharedSignals[n].symbol=symbol;
    g_sharedSignals[n].strategy=strategy;

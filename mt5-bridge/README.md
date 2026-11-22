@@ -60,3 +60,23 @@ The bridge communicates with the MT5 terminal, not with a broker-specific tradin
 - MT5 terminal must allow the Worker HTTPS origin under Tools > Options > Expert Advisors > WebRequest.
 - Worker deployment, EA compilation, and actual live MT5 candle delivery still require verification. This source upgrade is not a live validated connection.
 - This phase is market-data publishing/analysis only. No trading order execution.
+## Phase 3 — authenticated demo command queue (source added; deployment pending)
+
+The Worker source now defines a `MT5CommandQueue` Durable Object and protected routes:
+- `POST /mt5/commands` validates a candidate against the saved mode/strategy/symbol/timeframe configuration, requires a fresh authenticated DEMO heartbeat and website Start state, then queues a unique expiring command.
+- `GET /mt5/commands/next` leases the next pending command to the authenticated EA.
+- `POST /mt5/commands/ack` records `EXECUTED`, `REJECTED`, or `FAILED` acknowledgement.
+- `GET /mt5/commands/{commandId}` returns the command status.
+
+### Required Cloudflare setup before these routes can run
+1. In the `smc-sniper-mt5-bridge` Worker, add a Durable Object class export binding named **MT5_COMMANDS** targeting **MT5CommandQueue**.
+2. Create and apply the required Durable Object migration for the new class using Cloudflare's current dashboard/deployment workflow. Do not guess or reuse a namespace ID from another environment.
+3. Keep the existing `MT5_HEARTBEATS` KV binding and `MT5_BRIDGE_TOKEN` secret unchanged.
+4. Deploy the updated Worker source, then test the protected routes using a private token locally. A missing `MT5_COMMANDS` binding deliberately returns HTTP 503; a GitHub commit alone does not deploy Cloudflare code.
+
+### Execution status and limitations
+- The EA has **not** yet been upgraded to poll, locally deduplicate, execute, and acknowledge commands. Until that EA work and MT5 demo terminal tests are complete, do not send live or demo orders through this queue.
+- The website has **not** yet been connected to submit candidate signals to `POST /mt5/commands`.
+- The queue leases commands for 30 seconds and expires Scalping commands after 15 seconds and Intraday commands after 60 seconds. EA-side idempotency is mandatory before order execution; a lease retry alone cannot guarantee exactly-once broker execution after a terminal crash.
+- Scalping commands are SMC-only, one selected pair, M1/M5, with no mandatory SL/TP; the EA must enforce configurable emergency exposure and exit protection without delaying entry. Intraday commands require valid directional SL/TP and at least 2R.
+- Demo-only and live-locked flags are included in every queued command. The EA must independently verify the connected account is DEMO immediately before any order request.

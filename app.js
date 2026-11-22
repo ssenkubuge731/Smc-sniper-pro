@@ -333,6 +333,25 @@ function getScannerUniverseBatch(symbols, mode, strategy, cursor = 0, batchSize 
   const batch = clean.slice(start, start + count);
   return { symbols: batch, nextCursor: (start + batch.length) % clean.length, total: clean.length };
 }
+function getRotatingFeedTaskBatch(symbols,frames,cursor=0,requestLimit=10){
+  const cleanSymbols=[...new Set((Array.isArray(symbols)?symbols:[]).map(x=>String(x||"").trim()).filter(Boolean))];
+  const cleanFrames=[...new Set((Array.isArray(frames)?frames:[]).map(x=>String(x||"").trim()).filter(Boolean))];
+  const total=cleanSymbols.length*cleanFrames.length;
+  if(!total)return {tasks:[],symbols:[],nextCursor:0,total:0,start:0};
+  const start=((Math.floor(Number(cursor)||0)%total)+total)%total;
+  const limit=Math.max(1,Math.min(20,Math.floor(Number(requestLimit)||10)));
+  const count=Math.min(limit,total);
+  const tasks=[];
+  const touched=[];
+  for(let offset=0;offset<count;offset++){
+    const pair=(start+offset)%total;
+    const symbol=cleanSymbols[Math.floor(pair/cleanFrames.length)];
+    const timeframe=cleanFrames[pair%cleanFrames.length];
+    tasks.push({symbol,timeframe,pairIndex:pair});
+    if(!touched.includes(symbol))touched.push(symbol);
+  }
+  return {tasks,symbols:touched,nextCursor:(start+count)%total,total,start};
+}
 function getBridgeFrames(mode,strategy){
   if(mode==="scalping") return [...BRIDGE_ALLOWED_FRAMES.scalping];
   if(strategy==="apa") return [...APA_REQUIRED_FRAMES];
@@ -3227,10 +3246,10 @@ async function scanMT5MarketData(){
     const required=(mode==="intraday"&&(strategy==="apa"||strategy==="both"))?APA_REQUIRED_FRAMES:[];
     const frames=[...new Set([...required,...(checkedFrames.length?checkedFrames.filter(tf=>allowed.includes(tf)):allowed)])];
     if(!symbols.length){setText("scannerStatus","MT5 scanner: enter symbols in the MT5 bridge settings first.");return;}
-    const batch=getRotatingSymbolBatch(symbols,tradingState.mt5ScanCursor,10);
+    const batch=getRotatingFeedTaskBatch(symbols,frames,tradingState.mt5ScanPairCursor||0,10);
     const scanGeneration=tradingState.scanGeneration;
-    for(const symbol of batch.symbols){
-      for(const timeframe of frames){
+    for(const task of batch.tasks){
+        const {symbol,timeframe}=task;
         if(!tradingState.running||tradingState.scanGeneration!==scanGeneration){
           return;
         }
@@ -3283,12 +3302,12 @@ async function scanMT5MarketData(){
         }catch(error){
           recordMT5FeedHealth(symbol,timeframe,"ERROR",{reason:error?.message||"Network or parsing error"});
         }
-      }
     }
     if(!tradingState.running||tradingState.scanGeneration!==scanGeneration){
       return;
     }
-    tradingState.mt5ScanCursor=batch.nextCursor;
+    tradingState.mt5ScanPairCursor=batch.nextCursor;
+    tradingState.mt5ScanCursor=Math.floor(batch.nextCursor/Math.max(1,frames.length))%Math.max(1,symbols.length);
     tradingState.mt5LastScanAt=Date.now();
     tradingState.lastScanAt=tradingState.mt5LastScanAt;
     renderMT5FeedHealth(batch.symbols,frames,batch);

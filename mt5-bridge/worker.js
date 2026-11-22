@@ -104,7 +104,7 @@ export default {
     const ageSeconds=Math.floor((Date.now()-receivedMs)/1000);
     return json({status:ageSeconds<=90?"FRESH":"STALE",ageSeconds,...packet});
   }
-  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data","/mt5/control","/mt5/symbols"]
+  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data","/mt5/control","/mt5/symbols","/mt5/commands","/mt5/commands/next","/mt5/commands/ack"]
   if(!protectedPaths.includes(url.pathname))return json({error:"Not found"},404);
   if(request.method!=="POST"&&request.method!=="GET")return json({error:"Method not allowed"},405);
   if(!env.MT5_BRIDGE_TOKEN||env.MT5_BRIDGE_TOKEN.length<24||!env.MT5_HEARTBEATS)return json({error:"Bridge server is not configured"},503);
@@ -139,6 +139,68 @@ export default {
       acknowledged,heartbeatReceivedAt:heartbeat?.receivedAt||null,accountMode:heartbeat?.accountMode||"UNKNOWN",
       terminalConnected:heartbeat?.terminalConnected===true});
   }
+
+  if(url.pathname==="/mt5/commands/next"&&request.method==="GET"){
+    if(!env.MT5_COMMANDS)return json({error:"Atomic command queue is not configured"},503);
+    const stub=env.MT5_COMMANDS.get(env.MT5_COMMANDS.idFromName("active-terminal"));
+    return stub.fetch("https://queue/next");
+  }
+  if(url.pathname==="/mt5/commands/ack"&&request.method==="POST"){
+    if(!env.MT5_COMMANDS)return json({error:"Atomic command queue is not configured"},503);
+    const raw=await request.text();if(new TextEncoder().encode(raw).length>4096)return json({error:"Payload too large"},413);
+    let body;try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+    if(!validText(body?.commandId,80)||!["EXECUTED","REJECTED","FAILED"].includes(body?.status)||
+      (body.message!==undefined&&!validText(body.message,300))||
+      (body.ticket!==undefined&&!validText(String(body.ticket),40))||
+      (body.retcode!==undefined&&!Number.isInteger(body.retcode)))return json({error:"Invalid command acknowledgement"},400);
+    const stub=env.MT5_COMMANDS.get(env.MT5_COMMANDS.idFromName("active-terminal"));
+    return stub.fetch("https://queue/ack",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  }
+  if(url.pathname.startsWith("/mt5/commands/")&&request.method==="GET"){
+    if(!env.MT5_COMMANDS)return json({error:"Atomic command queue is not configured"},503);
+    const commandId=decodeURIComponent(url.pathname.slice("/mt5/commands/".length));
+    if(!validText(commandId,80)||commandId==="next"||commandId==="ack")return json({error:"Invalid command ID"},400);
+    const stub=env.MT5_COMMANDS.get(env.MT5_COMMANDS.idFromName("active-terminal"));
+    return stub.fetch("https://queue/status/"+encodeURIComponent(commandId));
+  }
+  if(url.pathname==="/mt5/commands"&&request.method==="POST"){
+    if(!env.MT5_COMMANDS)return json({error:"Atomic command queue is not configured"},503);
+    const raw=await request.text();if(new TextEncoder().encode(raw).length>8192)return json({error:"Payload too large"},413);
+    let body;try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+    const config=await env.MT5_HEARTBEATS.get("configuration","json");
+    const control=await env.MT5_HEARTBEATS.get("bot-control","json");
+    const heartbeat=await env.MT5_HEARTBEATS.get("latest","json");
+    const age=heartbeat?Math.floor((Date.now()-Date.parse(heartbeat.receivedAt))/1000):Infinity;
+    if(!config||control?.running!==true)return json({error:"Bot is not configured and running"},409);
+    if(!heartbeat||!heartbeat.terminalConnected||heartbeat.accountMode!=="DEMO"||
+      !Number.isFinite(age)||age<0||age>90)return json({error:"Fresh DEMO terminal heartbeat required"},403);
+    const signal=body?.signal;
+    const strategy=signal?.strategy,mode=signal?.mode,tf=signal?.timeframe,symbol=signal?.symbol,side=signal?.side;
+    const aliases={"1m":"1m","m1":"1m","5m":"5m","m5":"5m","15m":"15m","m15":"15m","30m":"30m","m30":"30m","1h":"1h","h1":"1h"};
+    const timeframe=aliases[String(tf||"").toLowerCase()];
+    const allowedStrategy=config.strategy==="both"?["apa","smc"]:[config.strategy];
+    const allowedFrames=allowedConfigFrames(config.mode,strategy);
+    const universe=config.autoDiscoverSymbols?(await env.MT5_HEARTBEATS.get("market-universe","json"))?.symbols||[]:config.symbols;
+    const entry=Number(signal?.entry),sl=signal?.sl===null?null:Number(signal?.sl),tp=signal?.tp===null?null:Number(signal?.tp);
+    const scalp=config.mode==="scalping"&&strategy==="smc",buy=side==="BUY",sell=side==="SELL";
+    if(!allowedStrategy.includes(strategy)||mode!==config.mode||!timeframe||!allowedFrames.includes(timeframe)||
+      !Array.isArray(universe)||!universe.includes(symbol)||!["BUY","SELL"].includes(side)||
+      !Number.isFinite(entry)||entry<=0||
+      (strategy==="apa"&&(mode!=="intraday"||!["5m","15m"].includes(timeframe)))||
+      (scalp?(sl!==null||tp!==null):(!Number.isFinite(sl)||!Number.isFinite(tp)||sl<=0||tp<=0||
+        (buy&&!(sl<entry&&tp>entry))||(sell&&!(tp<entry&&sl>entry))||
+        Math.abs(tp-entry)/Math.abs(entry-sl)<2))){
+      return json({error:"Signal does not match the saved strategy, timeframe, symbol or risk rules"},400);
+    }
+    const command={commandId:crypto.randomUUID(),type:"OPEN_MARKET",symbol,side,strategy,mode,
+      timeframe,entry,sl,tp,riskPercent:config.riskPercent,maxOpenTrades:config.maxOpenTrades,
+      dailyLossLimitPercent:config.dailyLossLimitPercent,maxConsecutiveLosses:config.maxConsecutiveLosses,
+      demoOnly:true,liveLocked:true,createdAt:new Date().toISOString(),
+      expiresAt:new Date(Date.now()+(scalp?15000:60000)).toISOString()};
+    const stub=env.MT5_COMMANDS.get(env.MT5_COMMANDS.idFromName("active-terminal"));
+    return stub.fetch("https://queue/enqueue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});
+  }
+
   const declaredLength=Number(request.headers.get("Content-Length")||0);
   if(declaredLength>MAX_BODY_BYTES)return json({error:"Payload too large"},413);
   let raw;try{raw=await request.text();}catch{return json({error:"Could not read request body"},400);}
@@ -207,3 +269,54 @@ export default {
     brokerCompany:heartbeat.brokerCompany,server:heartbeat.server,receivedAt});
  }
 };
+
+// Durable Object queue serializes enqueues, dispatch leases and acknowledgements.
+export class MT5CommandQueue {
+  constructor(state,env){this.state=state;this.env=env;}
+  async fetch(request){
+    const url=new URL(request.url),now=Date.now();
+    let commands=await this.state.storage.get("commands")||[];
+    if(url.pathname==="/enqueue"&&request.method==="POST"){
+      const command=await request.json();
+      if(!command||!validText(command.commandId,80)||!validText(command.symbol,32)||
+        !["BUY","SELL"].includes(command.side)||command.demoOnly!==true||command.liveLocked!==true||
+        !Number.isFinite(Date.parse(command.expiresAt))||Date.parse(command.expiresAt)<=now)
+        return json({error:"Invalid or expired command"},400);
+      const existing=commands.find(x=>x.commandId===command.commandId);
+      if(existing)return json({accepted:true,duplicate:true,commandId:existing.commandId,status:existing.status});
+      if(commands.filter(x=>["PENDING","DISPATCHED"].includes(x.status)).length>=100)
+        return json({error:"Command queue is full"},429);
+      commands.push({...command,status:"PENDING",attempts:0,leaseUntil:0});
+      commands=commands.slice(-300);await this.state.storage.put("commands",commands);
+      return json({accepted:true,commandId:command.commandId,status:"QUEUED"},202);
+    }
+    if(url.pathname==="/next"&&request.method==="GET"){
+      for(const item of commands)if(["PENDING","DISPATCHED"].includes(item.status)&&Date.parse(item.expiresAt)<=now)item.status="EXPIRED";
+      const item=commands.find(x=>x.status==="PENDING"||(x.status==="DISPATCHED"&&x.leaseUntil<=now));
+      if(!item){await this.state.storage.put("commands",commands);return json({status:"EMPTY"});}
+      item.status="DISPATCHED";item.attempts+=1;item.leaseUntil=now+30000;
+      await this.state.storage.put("commands",commands);
+      return json({status:"COMMAND",command:item});
+    }
+    if(url.pathname==="/ack"&&request.method==="POST"){
+      const body=await request.json(),item=commands.find(x=>x.commandId===body?.commandId);
+      if(!item)return json({error:"Unknown command ID"},404);
+      if(["EXECUTED","REJECTED","FAILED"].includes(item.status))
+        return json({accepted:true,duplicate:true,commandId:item.commandId,status:item.status});
+      if(!["EXECUTED","REJECTED","FAILED"].includes(body.status))return json({error:"Invalid acknowledgement status"},400);
+      item.status=body.status;item.acknowledgedAt=new Date().toISOString();
+      item.message=typeof body.message==="string"?body.message.slice(0,300):"";
+      if(body.ticket!==undefined)item.ticket=String(body.ticket).slice(0,40);
+      if(Number.isInteger(body.retcode))item.retcode=body.retcode;
+      await this.state.storage.put("commands",commands);
+      return json({accepted:true,commandId:item.commandId,status:item.status});
+    }
+    if(url.pathname.startsWith("/status/")&&request.method==="GET"){
+      const id=decodeURIComponent(url.pathname.slice("/status/".length)),item=commands.find(x=>x.commandId===id);
+      return item?json({commandId:item.commandId,status:item.status,createdAt:item.createdAt,
+        acknowledgedAt:item.acknowledgedAt||null,message:item.message||null,ticket:item.ticket||null}):
+        json({error:"Command not found"},404);
+    }
+    return json({error:"Not found"},404);
+  }
+}

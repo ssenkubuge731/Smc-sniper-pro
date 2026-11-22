@@ -85,7 +85,7 @@ bool FindM15Setup(const int direction,double &sweepExtreme,double &poiLow,double
       sweepExtreme=r[2].low;
       poiLow=MathMin(r[2].low,r[2].open);
       poiHigh=MathMax(r[2].open,r[2].close);
-      setupTime=r[1].time;
+      setupTime=r[1].time+PeriodSeconds(PERIOD_M15);
       return true;
    }
    if(direction<0 && bearishSweep && bearishBreak && HasDisplacement(r[1],averageRange) && bearishFVG && bearishOB)
@@ -186,7 +186,7 @@ void OnTick()
       return;
    }
 
-   double sl=(direction>0?sweepExtreme: sweepExtreme);
+   double sl=sweepExtreme;
    double risk=MathAbs(entry-sl);
    if(risk<=0.0)
    {

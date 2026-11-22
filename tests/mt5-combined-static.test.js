@@ -203,7 +203,8 @@ check("MT5 feed rotation has independent cursors for fast, setup and context fra
 check("MT5 feed rotation schedules two fast slots, one setup slot and one context slot",
   bridge.includes("scheduleSlot==0||scheduleSlot==1") && bridge.includes("scheduleSlot==2?1:0"));
 check("Worker timestamps heartbeats on receipt instead of trusting an EA-supplied timestamp",
-  /const receivedAt=new Date\(\)\.toISOString\(\)/.test(worker) && /receivedAt,\s*source/.test(worker));
+  /const receivedAt=new Date\(\)\.toISOString\(\)/.test(worker) &&
+  /terminalBuild:body\.terminalBuild,receivedAt/.test(worker));
 check("Public bridge status requires a fresh heartbeat and a connected terminal",
   /ageSeconds<=90&&latest\.terminalConnected\?"ONLINE":"OFFLINE"/.test(worker));
 check("Bridge heartbeat is sent at startup and on the configured timer",

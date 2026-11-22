@@ -39,7 +39,8 @@ const checks = [
   ["Shared pipeline validates intraday SL/TP direction and minimum 2R", /Intraday candidate requires SL and TP/.test(combinedEA) && /reward\/risk below 2R/.test(combinedEA) && /reward\/risk/.test(combinedEA)],
   ["Shared pipeline retains demo-only and opposing-exposure protections", /if\(!SMCIsDemo\(\)\)/.test(combinedEA) && /SMCHasOpposingExposure\(symbol,direction\)/.test(combinedEA) && /APA and SMC remain independent engines in BOTH mode/.test(combinedEA)],
   ["Combined EA forwards validated candidates through authenticated demo-only Worker POST", /SharedSendCommand\(symbol,strategy,timeframe,direction,entry,sl,tp,candleTime\)/.test(combinedEA) && /WebRequest\("POST",InpCommandURL/.test(combinedEA) && /InpBridgeToken/.test(combinedEA) && /demo-only safeguard/.test(combinedEA) && /signalKey/.test(combinedEA)],
-  ["Command producer preserves scalp null SL/TP", /mode==\"scalping\"\?\"null\"/.test(combinedEA) && /slJson/.test(combinedEA) && /tpJson/.test(combinedEA)]
+  ["Command producer preserves scalp null SL/TP", /mode==\"scalping\"\?\"null\"/.test(combinedEA) && /slJson/.test(combinedEA) && /tpJson/.test(combinedEA)],
+  ["Command queue POST is disabled unless transport test is explicitly enabled", /input bool InpEnableQueueTransportTest=false/.test(combinedEA) && /if\(!InpEnableQueueTransportTest\)[\s\S]*?signal remains local only/.test(combinedEA)]
 ];
 
 let failed = 0;

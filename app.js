@@ -375,7 +375,19 @@ async function sendMT5BotCommand(running){
     const response=await fetch(MT5_CONTROL_URL,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({running}),cache:"no-store"});
     const data=await response.json().catch(()=>({}));
     if(!response.ok){setText("unifiedBotStatus","Command blocked (HTTP "+response.status+"): "+(data.error||"bridge error"));return;}
-    setText("unifiedBotStatus",(running?"START REQUEST ACCEPTED":"STOP REQUEST ACCEPTED")+" at "+(data.control?.updatedAt||"unknown time")+". EA polls this command. This controls MT5 feed publishing only; order execution is not implemented.");
+    const requestedAt=data.control?.updatedAt||"unknown time";
+    setText("unifiedBotStatus",(running?"START REQUEST ACCEPTED":"STOP REQUEST ACCEPTED")+" at "+requestedAt+". Waiting for EA acknowledgement…");
+    for(let attempt=0;attempt<8;attempt++){
+      if(attempt) await new Promise(resolve=>setTimeout(resolve,1500));
+      const check=await fetch(MT5_CONTROL_URL,{method:"GET",headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+      const status=await check.json().catch(()=>({}));
+      if(check.ok&&status.acknowledged&&status.running===running){
+        setText("unifiedBotStatus",(running?"RUNNING — EA ACKNOWLEDGED":"STOPPED — EA ACKNOWLEDGED")+
+          ". MT5 feed publishing "+(running?"enabled":"paused")+". Demo only; order execution is not implemented.");
+        return;
+      }
+    }
+    setText("unifiedBotStatus",(running?"START accepted":"STOP accepted")+", but EA acknowledgement has not arrived. Status remains unconfirmed; check MT5 terminal/EA and bridge heartbeat.");
   }catch(error){setText("unifiedBotStatus","Command failed: "+(error?.message||"network error"));}
 }
 

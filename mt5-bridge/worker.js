@@ -120,7 +120,16 @@ export default {
   }
   if(url.pathname==="/mt5/control"&&request.method==="GET"){
     const control=await env.MT5_HEARTBEATS.get("bot-control","json");
-    return json({status:"OK",running:control?.running===true,updatedAt:control?.updatedAt||null});
+    const heartbeat=await env.MT5_HEARTBEATS.get("latest","json");
+    const receivedMs=heartbeat?Date.parse(heartbeat.receivedAt):NaN;
+    const commandMs=control?Date.parse(control.updatedAt):NaN;
+    const fresh=Number.isFinite(receivedMs)&&receivedMs<=Date.now()+30000&&(Date.now()-receivedMs)<=90000;
+    const acknowledged=!!control&&fresh&&Number.isFinite(commandMs)&&receivedMs>=commandMs&&
+      typeof heartbeat.commandRunning==="boolean"&&heartbeat.commandRunning===control.running;
+    return json({status:"OK",running:control?.running===true,updatedAt:control?.updatedAt||null,
+      eaRunning:typeof heartbeat?.commandRunning==="boolean"?heartbeat.commandRunning:null,
+      acknowledged,heartbeatReceivedAt:heartbeat?.receivedAt||null,accountMode:heartbeat?.accountMode||"UNKNOWN",
+      terminalConnected:heartbeat?.terminalConnected===true});
   }
   const declaredLength=Number(request.headers.get("Content-Length")||0);
   if(declaredLength>MAX_BODY_BYTES)return json({error:"Payload too large"},413);
@@ -165,13 +174,14 @@ export default {
   }
   if(!body||body.service!=="SMC Sniper Pro APA"||!validText(body.agentVersion,20)||
     typeof body.terminalConnected!=="boolean"||typeof body.tradeAllowed!=="boolean"||
+    typeof body.commandRunning!=="boolean"||
     !validText(body.brokerCompany,120)||!validText(body.server,120)||
     !["DEMO","REAL","CONTEST","UNKNOWN"].includes(body.accountMode)||
     !Number.isInteger(body.terminalBuild)||body.terminalBuild<1||body.terminalBuild>1000000)
     return json({error:"Invalid heartbeat fields"},400);
   const receivedAt=new Date().toISOString();
   const heartbeat={service:"SMC Sniper Pro APA",agentVersion:body.agentVersion,
-    terminalConnected:body.terminalConnected,tradeAllowed:body.tradeAllowed,
+    terminalConnected:body.terminalConnected,tradeAllowed:body.tradeAllowed,commandRunning:body.commandRunning,
     brokerCompany:body.brokerCompany,server:body.server,accountMode:body.accountMode,terminalBuild:body.terminalBuild,receivedAt};
   const key=await terminalKey(body.brokerCompany,body.server);
   await Promise.all([env.MT5_HEARTBEATS.put(key,JSON.stringify(heartbeat),{expirationTtl:HEARTBEAT_TTL_SECONDS}),

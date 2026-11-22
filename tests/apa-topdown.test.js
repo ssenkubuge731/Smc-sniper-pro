@@ -198,7 +198,7 @@ assert.equal(globalBoard.best.timeframe, "15m", "global ranking preserves indepe
 assert.equal(globalBoard.candidates[1].symbol, "EURUSD", "valid opportunities from other markets remain visible in the global ranking");
 const sameCandleRefresh = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GBPUSD", {
   strategy:"apa", entryCandidates:[
-    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}}
+    {timeframe:"15m",direction:"SELL",valid:true,score:88,candleEpoch:9000,lastClosedHigh:1.255,lastClosedLow:1.24,currentPrice:1.249,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}}
   ]
 }, 10001000);
 assert.equal(sameCandleRefresh.best.expiresAt, globalBoard.best.expiresAt,

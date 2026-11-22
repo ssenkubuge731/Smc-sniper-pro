@@ -37,7 +37,10 @@ datetime g_lastConfigPoll=0;
 string g_configUpdatedAt="";
 
 input string InpCommandURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands";
+input string InpCommandNextURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands/next";
+input string InpCommandAckURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands/ack";
 input int InpCommandTimeoutMs=5000;
+input int InpCommandPollSeconds=5;
 
 struct SMCScanState
 {
@@ -313,6 +316,71 @@ bool SharedSendCommand(const string symbol,const string strategy,
    }
    Print("COMMAND QUEUE accepted candidate. HTTP ",status,": ",response);
    return true;
+}
+
+// Phase 3 queue transport verification only. This EA intentionally does not execute orders.
+datetime g_lastCommandPoll=0;
+
+bool SharedAcknowledgeCommand(const string commandId,const string status,const string message)
+{
+   if(commandId=="" || (status!="REJECTED" && status!="FAILED"))return false;
+   string payload="{\\"commandId\\":\\""+SharedJsonEscape(commandId)+"\\",\\"status\\":\\""+status+"\\",\\"message\\":\\""+SharedJsonEscape(message)+"\\"}";
+   char data[],result[];
+   int count=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);
+   if(count>0)ArrayResize(data,count-1);
+   string responseHeaders,headers="Content-Type: application/json\\r\\nAuthorization: Bearer "+InpBridgeToken+"\\r\\n";
+   ResetLastError();
+   int http=WebRequest("POST",InpCommandAckURL,headers,InpCommandTimeoutMs,data,result,responseHeaders);
+   if(http<200 || http>=300)
+   {
+      Print("COMMAND ACK failed. HTTP ",http," error=",GetLastError());
+      return false;
+   }
+   Print("COMMAND ACK accepted for ",commandId," status=",status);
+   return true;
+}
+
+void SharedPollAndRejectCommand()
+{
+   if(TimeCurrent()-g_lastCommandPoll<MathMax(1,InpCommandPollSeconds))return;
+   g_lastCommandPoll=TimeCurrent();
+   if(!g_cloudConfigLoaded || !SMCIsDemo() || !InpRequireDemoAccount ||
+      StringLen(InpBridgeToken)<24)return;
+   char data[],result[];
+   string responseHeaders,headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";
+   ResetLastError();
+   int http=WebRequest("GET",InpCommandNextURL,headers,InpCommandTimeoutMs,data,result,responseHeaders);
+   if(http==-1){Print("COMMAND POLL transport failed. WebRequest error ",GetLastError());return;}
+   string response=CharArrayToString(result,0,-1,CP_UTF8);
+   if(http<200 || http>=300)
+   {
+      Print("COMMAND POLL returned HTTP ",http,": ",response);
+      return;
+   }
+   if(ConfigString(response,"status")!="COMMAND")return;
+   string command=GetJsonObject(response,"command");
+   if(command==""){Print("COMMAND POLL rejected malformed command envelope.");return;}
+   string commandId=ConfigString(command,"commandId");
+   if(commandId==""){Print("COMMAND POLL received a command without an ID; no acknowledgement possible.");return;}
+   bool demoOnly=false,liveLocked=false;
+   bool flagsOk=ConfigBool(command,"demoOnly",demoOnly)&&ConfigBool(command,"liveLocked",liveLocked);
+   string symbol=ConfigString(command,"symbol"),side=ConfigString(command,"side");
+   string strategy=ConfigString(command,"strategy"),mode=ConfigString(command,"mode");
+   string timeframe=ConfigString(command,"timeframe"),type=ConfigString(command,"type");
+   bool shapeOk=(type=="OPEN_MARKET" && symbol!="" &&
+      (side=="BUY" || side=="SELL") &&
+      (strategy=="apa" || strategy=="smc") &&
+      (mode=="scalping" || mode=="intraday") &&
+      (timeframe=="1m" || timeframe=="5m" || timeframe=="15m" ||
+       timeframe=="30m" || timeframe=="1h"));
+   if(!flagsOk || !demoOnly || !liveLocked || !shapeOk || !SMCIsDemo())
+   {
+      SharedAcknowledgeCommand(commandId,"REJECTED","Command failed EA demo-only/schema validation.");
+      return;
+   }
+   // Deliberately reject even a valid command until a separately reviewed,
+   // demo-tested order execution module is approved and compiled.
+   SharedAcknowledgeCommand(commandId,"REJECTED","Queue transport verified; order execution is not enabled in this EA build.");
 }
 
 bool SharedValidateCandidate(const string symbol,const string strategy,
@@ -595,7 +663,7 @@ int OnInit()
       return INIT_FAILED;
    }
    FetchAndApplyCloudConfig();
-   if(InpConfigPollSeconds<5||InpConfigPollSeconds>3600||InpSMCLookback<8||InpSMCLookback>80||InpScanSeconds<1||
+   if(InpConfigPollSeconds<5||InpConfigPollSeconds>3600||InpCommandPollSeconds<1||InpCommandPollSeconds>60||InpCommandTimeoutMs<1000||InpCommandTimeoutMs>10000||InpSMCLookback<8||InpSMCLookback>80||InpScanSeconds<1||
       InpMaxSymbolsPerCycle<1||InpMaxSymbolsPerCycle>100)
       return INIT_PARAMETERS_INCORRECT;
    if(g_strategy==STRATEGY_APA && g_mode==SMC_SCALPING)
@@ -633,6 +701,7 @@ void OnTick()
 }
 void OnTimer()
 {
+   SharedPollAndRejectCommand();
    if(TimeCurrent()-g_lastConfigPoll>=InpConfigPollSeconds)
    {
       if(FetchAndApplyCloudConfig())

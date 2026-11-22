@@ -1542,6 +1542,17 @@ test("SMC SELL plan places structural SL above POI and TP at opposing swing with
  assert.ok(plan.sl>105&&plan.entry===104.5,"SELL SL must sit above the selected POI");
  assert.ok(plan.tp<plan.entry&&plan.rr>=2,"SELL TP must be opposing structure and at least 2R");
 });
+test("SMC plan does not enter partially or fully mitigated POIs without a fresh reaction",()=>{
+ const candles=bars(102,80);
+ for(let i=0;i<candles.length;i++)candles[i]={open:101,high:103,low:100,close:102,time:i};
+ candles[70]={open:101,high:102,low:100,close:101,time:70};
+ candles[79]={open:102,high:103,low:98.5,close:102,time:79};
+ for(const status of ["partially_mitigated","fully_mitigated","fresh"]){
+  const plan=engine.makeEntryPlan({confirmed:true,side:"BUY",zones:[{type:"Demand",side:"BUY",low:99,high:100,valid:true,status,score:90,distance:0,age:1}]},candles,2);
+  assert.ok(plan&&plan.blocked,"a "+status+" POI must remain watchlist-only until current price reacts");
+ }
+});
+
 test("SMC plan blocks invalidated POIs and structural targets below 2R",()=>{
  const candles=bars(102,80);
  for(let i=0;i<candles.length;i++)candles[i]={open:101,high:103,low:100,close:102,time:i};

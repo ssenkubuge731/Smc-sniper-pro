@@ -30,7 +30,7 @@ const checks = [
   ["MT5 scanner health has a matching DOM display target", /id="mt5FeedHealthStatus"/.test(html) && /setText\("mt5FeedHealthStatus"/.test(app)],
   ["MT5 bridge heartbeat commandRunning JSON string is properly closed", bridgeEA.split("\n").some(line => line.includes("commandRunning") && line.trimEnd().endsWith('+ ","'))],
   ["News calendar currency filter follows full intraday scanner universe", app.includes("tradingState.availableSymbols.map(item => item.symbol)") && app.includes("[...tradingState.selectedSymbols]")],
-  ["MT5 BOTH intraday feed includes both SMC and APA timeframe sets", /strategy===\"both\"\) return \[\.\.\.new Set\(\[\.\.\.BRIDGE_ALLOWED_FRAMES\.intraday,\.\.\.APA_REQUIRED_FRAMES\]\)\]/.test(app) && /strategy === \"both\"\) return \[\.\.\.new Set\(\[\.\.\.FRAMES\.intraday, \.\.\.APA_FRAMES\]\)\]/.test(worker)]
+  ["MT5 BOTH intraday feed includes both SMC and APA timeframe sets", /strategy===\"both\"\) return \[\.\.\.new Set\(\[\.\.\.BRIDGE_ALLOWED_FRAMES\.intraday,\.\.\.APA_REQUIRED_FRAMES\]\)\]/.test(app) && /strategy === \"both\"\) return \[\.\.\.new Set\(\[\.\.\.FRAMES\.intraday, \.\.\.APA_FRAMES\]\)\]/.test(worker)],
   ["Combined EA checks opposing positions and pending orders before SMC signal acceptance", /bool SMCHasOpposingExposure\(const string symbol,const int direction\)/.test(combinedEA) && /PositionsTotal\(\)/.test(combinedEA) && /OrdersTotal\(\)/.test(combinedEA) && /SMCHasOpposingExposure\(symbol,signal.direction\)/.test(combinedEA)],
 ];
 

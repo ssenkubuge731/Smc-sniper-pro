@@ -232,4 +232,15 @@ check("Heartbeat failure is not treated as success and is retried by the recurri
 check("Market-data HTTP failures remain failures and future timer cycles can retry",
   /if\(status==-1\)\{g_marketDataUnavailable=true;[\s\S]*?return false;\}/.test(bridge) &&
   /void OnTimer\(\)[\s\S]*?PublishConfiguredMarketData\(\);/.test(bridge));
-console.log("Combined MT5 static integration checks: " + passed + "/80 passed.");
+
+check("Public bridge status reports when no MT5 heartbeat has ever arrived",
+  /if\(!latest\)return json\(\{status:"NO_HEARTBEAT_RECEIVED"\}\)/.test(worker));
+check("Public bridge status rejects invalid and future-dated heartbeat receipts",
+  /if\(!Number\.isFinite\(receivedMs\)\)/.test(worker) &&
+  /if\(ageSeconds<0\)return json\(\{status:"INVALID_TIMESTAMP"/.test(worker));
+check("Public bridge status marks a disconnected terminal OFFLINE even with a recent heartbeat",
+  /ageSeconds<=90&&latest\.terminalConnected\?"ONLINE":"OFFLINE"/.test(worker));
+check("Public bridge status uses a 90-second freshness boundary for ONLINE state",
+  /ageSeconds<=90&&latest\.terminalConnected\?"ONLINE":"OFFLINE"/.test(worker));
+
+console.log("Combined MT5 static integration checks: " + passed + "/84 passed.");

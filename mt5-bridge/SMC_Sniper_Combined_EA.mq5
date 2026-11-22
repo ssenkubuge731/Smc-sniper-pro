@@ -57,8 +57,7 @@ string JsonValueStart(const string json,const string key)
    string needle=CharToString(34)+key+CharToString(34)+":";
    int p=StringFind(json,needle); if(p<0)return "";
    p+=StringLen(needle);
-   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '
-'))p++;
+   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '\n'))p++;
    return StringSubstr(json,p);
 }
 string ConfigString(const string json,const string key)

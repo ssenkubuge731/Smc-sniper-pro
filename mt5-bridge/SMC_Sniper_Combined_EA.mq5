@@ -41,6 +41,7 @@ input string InpCommandNextURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.
 input string InpCommandAckURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands/ack";
 input int InpCommandTimeoutMs=5000;
 input int InpCommandPollSeconds=5;
+input bool InpEnableQueueTransportTest=false; // Opt-in; valid queued commands are rejected until execution is separately approved.
 
 struct SMCScanState
 {
@@ -318,6 +319,32 @@ bool SharedSendCommand(const string symbol,const string strategy,
    return true;
 }
 
+// Extract a complete JSON object by balanced braces, respecting quoted strings.
+string SharedJsonObject(const string json,const string key)
+{
+   string needle=CharToString(34)+key+CharToString(34)+":";
+   int pos=StringFind(json,needle);
+   if(pos<0)return "";
+   pos=StringFind(json,"{",pos+StringLen(needle));
+   if(pos<0)return "";
+   int depth=0;bool quoted=false,escaped=false;
+   for(int i=pos;i<StringLen(json);i++)
+   {
+      ushort ch=StringGetCharacter(json,i);
+      if(quoted)
+      {
+         if(escaped)escaped=false;
+         else if(ch==92)escaped=true;
+         else if(ch==34)quoted=false;
+         continue;
+      }
+      if(ch==34){quoted=true;continue;}
+      if(ch==123)depth++;
+      else if(ch==125){depth--;if(depth==0)return StringSubstr(json,pos,i-pos+1);}
+   }
+   return "";
+}
+
 // Phase 3 queue transport verification only. This EA intentionally does not execute orders.
 datetime g_lastCommandPoll=0;
 
@@ -344,7 +371,7 @@ void SharedPollAndRejectCommand()
 {
    if(TimeCurrent()-g_lastCommandPoll<MathMax(1,InpCommandPollSeconds))return;
    g_lastCommandPoll=TimeCurrent();
-   if(!g_cloudConfigLoaded || !SMCIsDemo() || !InpRequireDemoAccount ||
+   if(!InpEnableQueueTransportTest || !g_cloudConfigLoaded || !SMCIsDemo() || !InpRequireDemoAccount ||
       StringLen(InpBridgeToken)<24)return;
    char data[],result[];
    string responseHeaders,headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";
@@ -358,7 +385,7 @@ void SharedPollAndRejectCommand()
       return;
    }
    if(ConfigString(response,"status")!="COMMAND")return;
-   string command=GetJsonObject(response,"command");
+   string command=SharedJsonObject(response,"command");
    if(command==""){Print("COMMAND POLL rejected malformed command envelope.");return;}
    string commandId=ConfigString(command,"commandId");
    if(commandId==""){Print("COMMAND POLL received a command without an ID; no acknowledgement possible.");return;}

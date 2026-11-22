@@ -144,10 +144,12 @@ check("Worker expires pending and dispatched commands before queue delivery",
   /for\(const item of commands\)if\(\["PENDING","DISPATCHED"\]\.includes\(item\.status\)&&Date\.parse\(item\.expiresAt\)<=now\)item\.status="EXPIRED"/.test(worker));
 check("Worker only leases pending commands or dispatched commands whose lease elapsed",
   /x\.status==="PENDING"\|\|\(x\.status==="DISPATCHED"&&x\.leaseUntil<=now\)/.test(worker));
-check("Worker validates demo-only, live-locked and future expiry before enqueue",
+check("Worker validates demo-only, live-locked and bounded future expiry before enqueue",
   /command\.demoOnly!==true/.test(worker) &&
   /command\.liveLocked!==true/.test(worker) &&
-  /Date\.parse\(command\.expiresAt\)<=now/.test(worker));
+  /Number\.isFinite\(expiresMs\)/.test(worker) &&
+  /expiresMs<=now/.test(worker) &&
+  /expiresMs>now\+120000/.test(worker));
 check("Worker acknowledgement endpoint accepts only terminal acknowledgement statuses",
   /\["EXECUTED","REJECTED","FAILED"\]\.includes\(body\?\.status\)/.test(worker));
 check("Worker duplicate terminal acknowledgements are idempotent",

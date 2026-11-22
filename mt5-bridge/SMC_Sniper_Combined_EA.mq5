@@ -13,8 +13,8 @@ enum ENUM_SMC_MODE
    SMC_INTRADAY=1
 };
 enum ENUM_SMC_STRATEGY { STRATEGY_APA=0, STRATEGY_SMC=1, STRATEGY_BOTH=2 };
-input ENUM_SMC_STRATEGY g_strategy=STRATEGY_BOTH;
-input ENUM_SMC_MODE g_mode=SMC_SCALPING;
+input ENUM_SMC_STRATEGY InpStrategy=STRATEGY_BOTH;
+input ENUM_SMC_MODE InpTradingMode=SMC_SCALPING;
 input int InpSMCLookback=20;
 input int InpScanSeconds=2;
 input int InpMaxSymbolsPerCycle=12;
@@ -33,10 +33,10 @@ double g_riskPercent=0.5;
 int g_maxOpenTrades=2;
 double g_dailyLossLimitPercent=2.0;
 int g_maxConsecutiveLosses=3;
-datetime g_lastConfigPoll=0;\nstring g_configUpdatedAt="";
+datetime g_lastConfigPoll=0;
+string g_configUpdatedAt="";
 
 input string InpCommandURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands";
-input string InpBridgeToken="";
 input int InpCommandTimeoutMs=5000;
 
 struct SMCScanState
@@ -114,7 +114,9 @@ bool HasConfigFrame(const string tf)
    for(int i=0;i<ArraySize(g_configFrames);i++)if(g_configFrames[i]==tf)return true;
    return false;
 }
-bool FetchAndApplyCloudConfig()\n{\n   g_lastConfigPoll=TimeCurrent();\n   if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
+bool FetchAndApplyCloudConfig()
+{
+   g_lastConfigPoll=TimeCurrent();\n   if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
    char data[],result[]; string responseHeaders;
    string headers="Authorization: Bearer "+InpBridgeToken+"\\r\n";
    ResetLastError();
@@ -127,7 +129,9 @@ bool FetchAndApplyCloudConfig()\n{\n   g_lastConfigPoll=TimeCurrent();\n   if(St
    int cfg=StringFind(response,"\\"configuration\\":{");
    if(cfg<0){Print("Cloud config payload malformed.");return false;}
    string body=StringSubstr(response,cfg+StringLen("\\"configuration\\":"));
-   string mode=ConfigString(body,"mode"),strategy=ConfigString(body,"strategy");\n   string updatedAt=ConfigString(body,"updatedAt");\n   if(g_cloudConfigLoaded&&updatedAt!=""&&updatedAt==g_configUpdatedAt)return false;
+   string mode=ConfigString(body,"mode"),strategy=ConfigString(body,"strategy");
+   string updatedAt=ConfigString(body,"updatedAt");
+   if(g_cloudConfigLoaded&&updatedAt!=""&&updatedAt==g_configUpdatedAt)return false;
    bool demoOnly=false,liveLocked=false,discover=false;
    if(!ConfigBool(body,"demoOnly",demoOnly)||!ConfigBool(body,"liveLocked",liveLocked)||
       !ConfigBool(body,"autoDiscoverSymbols",discover)||!demoOnly||!liveLocked)
@@ -434,9 +438,10 @@ void SMCBuildState()
 {
    ArrayResize(g_states,0);
    ENUM_TIMEFRAMES frames[];int frameCount=SMCFrames(frames);
-   if(InpTradingMode==SMC_SCALPING)
+   if(g_mode==SMC_SCALPING)
    {
-      string scalpSymbol=(g_cloudConfigLoaded&&ArraySize(g_configSymbols)>0?g_configSymbols[0]:_Symbol);\n      if(!SymbolSelect(scalpSymbol,true)){Print("Selected scalp symbol unavailable: ",scalpSymbol);return;}\n      for(int f=0;f<frameCount;f++)SMCAddState(scalpSymbol,frames[f]);
+      string scalpSymbol=(g_cloudConfigLoaded&&ArraySize(g_configSymbols)>0?g_configSymbols[0]:_Symbol);
+      if(!SymbolSelect(scalpSymbol,true)){Print("Selected scalp symbol unavailable: ",scalpSymbol);return;}\n      for(int f=0;f<frameCount;f++)SMCAddState(scalpSymbol,frames[f]);
       return;
    }
    int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));
@@ -457,7 +462,9 @@ void SMCRefreshIntradaySymbols()
    ENUM_TIMEFRAMES frames[];
    int frameCount=SMCFrames(frames);
    SMCScanState refreshed[];
-   int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));\n\n   for(int s=0;s<total;s++)\n   {\n      string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
+   int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));
+
+   for(int s=0;s<total;s++)\n   {\n      string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
       if(symbol=="")continue;
 
       for(int f=0;f<frameCount;f++)
@@ -578,7 +585,9 @@ void OnTick()
 {
    // Strategy evaluation is centralized on the bounded timer cycle below.
 }
-void OnTimer()\n{\n   if(TimeCurrent()-g_lastConfigPoll>=InpConfigPollSeconds)\n   {\n      if(FetchAndApplyCloudConfig())\n      {\n         if(g_apaInitialized){APADeinitialize();g_apaInitialized=false;}\n         if((g_strategy==STRATEGY_APA||g_strategy==STRATEGY_BOTH)&&g_mode==SMC_INTRADAY)g_apaInitialized=APAInitialize();\n         SMCBuildState();\n         g_lastSymbolRefresh=TimeCurrent();\n      }\n   }\n   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
+void OnTimer()
+{
+   if(TimeCurrent()-g_lastConfigPoll>=InpConfigPollSeconds)\n   {\n      if(FetchAndApplyCloudConfig())\n      {\n         if(g_apaInitialized){APADeinitialize();g_apaInitialized=false;}\n         if((g_strategy==STRATEGY_APA||g_strategy==STRATEGY_BOTH)&&g_mode==SMC_INTRADAY)g_apaInitialized=APAInitialize();\n         SMCBuildState();\n         g_lastSymbolRefresh=TimeCurrent();\n      }\n   }\n   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
 
    if(g_apaInitialized)
    {

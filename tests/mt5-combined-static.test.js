@@ -168,8 +168,8 @@ check("Worker stores expired commands as EXPIRED and does not dispatch them",
   /item\.status="EXPIRED"/.test(worker) &&
   /const item=commands\.find\(x=>x\.status==="PENDING"\|\|\(x\.status==="DISPATCHED"&&x\.leaseUntil<=now\)\)/.test(worker));
 check("command polling and acknowledgement use valid HTTP CRLF header separators",
-  ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";`) &&
-  !ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\\\\r\\\\n";`));
+  ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\r\n";`) &&
+  !ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";`));
 check("command acknowledgement payload uses JSON escaped quotes correctly",
   ea.includes(String.raw`string payload="{\"commandId\":\""+SharedJsonEscape(commandId)+"\",\"status\":\""+status+"\",\"message\":\""+SharedJsonEscape(message)+"\"}";`));
 check("SMC engine calculates a minimum-2R intraday target from structural invalidation",

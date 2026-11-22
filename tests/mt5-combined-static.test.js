@@ -1,0 +1,76 @@
+// Static integration checks for the combined MT5 APA + SMC source.
+// These checks do not replace compilation in MetaEditor or MT5 demo testing.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const ea = fs.readFileSync("mt5-bridge/SMC_Sniper_Combined_EA.mq5", "utf8");
+const apa = fs.readFileSync("mt5-bridge/SMC_Sniper_APA_Module.mqh", "utf8");
+const smc = fs.readFileSync("mt5-bridge/SMC_Sniper_SMC_Engine.mqh", "utf8");
+
+function codeOnly(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "")
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+}
+const eaCode = codeOnly(ea);
+const apaCode = codeOnly(apa);
+const smcCode = codeOnly(smc);
+let passed = 0;
+function check(name, condition) {
+  assert.ok(condition, name);
+  passed++;
+  console.log("PASS " + name);
+}
+function count(source, pattern) {
+  return (source.match(pattern) || []).length;
+}
+
+check("combined EA includes both independent analysis modules",
+  ea.includes('#include "SMC_Sniper_APA_Module.mqh"') &&
+  ea.includes('#include "SMC_Sniper_SMC_Engine.mqh"'));
+check("combined EA exposes APA, SMC and BOTH strategy choices",
+  /STRATEGY_APA/.test(ea) && /STRATEGY_SMC/.test(ea) && /STRATEGY_BOTH/.test(ea));
+check("combined EA has exactly one OnInit", count(eaCode, /\bint\s+OnInit\s*\(/g) === 1);
+check("combined EA has exactly one OnTick", count(eaCode, /\bvoid\s+OnTick\s*\(/g) === 1);
+check("combined EA has exactly one OnTimer", count(eaCode, /\bvoid\s+OnTimer\s*\(/g) === 1);
+check("combined EA has exactly one OnDeinit", count(eaCode, /\bvoid\s+OnDeinit\s*\(/g) === 1);
+check("APA module owns no MT5 event handlers",
+  !/\b(OnInit|OnTick|OnTimer|OnDeinit)\s*\(/.test(apaCode));
+check("APA module exposes controller lifecycle functions",
+  /bool\s+APAInitialize\s*\(/.test(apaCode) &&
+  /void\s+APAProcessTick\s*\(/.test(apaCode) &&
+  /void\s+APADeinitialize\s*\(/.test(apaCode));
+check("APA M5 and M15 candidates are independently evaluated",
+  /EvaluateAPACandidate\(PERIOD_M5/.test(apa) &&
+  /EvaluateAPACandidate\(PERIOD_M15/.test(apa));
+check("APA top-down context uses D1, H4 and H1",
+  /PERIOD_D1/.test(apa) && /PERIOD_H4/.test(apa) && /PERIOD_H1/.test(apa));
+check("APA weighted context replaces strict unanimity",
+  /0\.40\s*\*\s*d1/.test(apa) &&
+  /0\.35\s*\*\s*h4/.test(apa) &&
+  /0\.25\s*\*\s*h1/.test(apa));
+check("SMC scalping uses M1 and M5 only",
+  /frames\[0\]=PERIOD_M1;frames\[1\]=PERIOD_M5/.test(ea));
+check("SMC intraday uses M1, M5, M15, M30 and H1",
+  /frames\[2\]=PERIOD_M15/.test(ea) &&
+  /frames\[3\]=PERIOD_M30;frames\[4\]=PERIOD_H1/.test(ea));
+check("scalping is restricted to the selected chart symbol",
+  /SMCAddState\(_Symbol,frames\[f\]\)/.test(ea));
+check("intraday Market Watch refresh preserves signal guards",
+  /SMCRefreshIntradaySymbols/.test(ea) &&
+  /lastClosedBar=\(oldIndex>=0\?g_states\[oldIndex\]\.lastClosedBar:0\)/.test(ea) &&
+  /lastSignalBar=\(oldIndex>=0\?g_states\[oldIndex\]\.lastSignalBar:0\)/.test(ea));
+check("APA is enabled for Intraday and paused for Scalping in BOTH mode",
+  /InpStrategy==STRATEGY_BOTH && InpTradingMode==SMC_SCALPING/.test(ea) &&
+  /g_apaInitialized/.test(ea));
+check("demo-account guard is enabled by default",
+  /input\s+bool\s+InpRequireDemoAccount=true/.test(ea) &&
+  /InpRequireDemoAccount&&!SMCIsDemo\(\)/.test(ea));
+check("APA independently enforces demo-only initialization",
+  /if\(!IsDemoAccount\(\)\)/.test(apa));
+check("combined sources contain no order execution API calls",
+  !/\bOrderSend\s*\(|\bCTrade\b|\bPositionOpen\s*\(|\btrade\s*\.\s*(Buy|Sell)\s*\(/i.test(eaCode+apaCode+smcCode));
+check("signal-only status is explicit",
+  /SIGNAL ONLY|Signal-only/.test(ea) && /ORDER EXECUTION DISABLED/.test(apa));
+console.log("Combined MT5 static integration checks: " + passed + "/20 passed.");

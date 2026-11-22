@@ -1,0 +1,153 @@
+#property strict
+#property version   "0.10"
+#property description "SMC Sniper Pro - standalone SMC DEMO signal EA; no order execution"
+
+#include "SMC_Sniper_SMC_Engine.mqh"
+
+enum ENUM_SMC_MODE
+{
+   SMC_SCALPING=0,
+   SMC_INTRADAY=1
+};
+input ENUM_SMC_MODE InpTradingMode=SMC_SCALPING;
+input int InpLookback=20;
+input int InpScanSeconds=2;
+input int InpMaxSymbolsPerCycle=12;
+input bool InpRequireDemoAccount=true;
+
+struct SMCScanState
+{
+   string symbol;
+   ENUM_TIMEFRAMES timeframe;
+   datetime lastClosedBar;
+   datetime lastSignalBar;
+};
+SMCScanState g_states[];
+int g_symbolCursor=0;
+
+bool SMCIsDemo()
+{
+   return (ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO;
+}
+int SMCFrames(ENUM_TIMEFRAMES &frames[])
+{
+   ArrayResize(frames,0);
+   if(InpTradingMode==SMC_SCALPING)
+   {
+      ArrayResize(frames,2);frames[0]=PERIOD_M1;frames[1]=PERIOD_M5;
+      return 2;
+   }
+   ArrayResize(frames,5);
+   frames[0]=PERIOD_M1;frames[1]=PERIOD_M5;frames[2]=PERIOD_M15;
+   frames[3]=PERIOD_M30;frames[4]=PERIOD_H1;
+   return 5;
+}
+string SMCFrameName(const ENUM_TIMEFRAMES tf)
+{
+   switch(tf)
+   {
+      case PERIOD_M1:return "M1";
+      case PERIOD_M5:return "M5";
+      case PERIOD_M15:return "M15";
+      case PERIOD_M30:return "M30";
+      case PERIOD_H1:return "H1";
+   }
+   return EnumToString(tf);
+}
+int SMCFindState(const string symbol,const ENUM_TIMEFRAMES tf)
+{
+   for(int i=0;i<ArraySize(g_states);i++)
+      if(g_states[i].symbol==symbol&&g_states[i].timeframe==tf)return i;
+   return -1;
+}
+void SMCAddState(const string symbol,const ENUM_TIMEFRAMES tf)
+{
+   if(SMCFindState(symbol,tf)>=0)return;
+   int n=ArraySize(g_states);ArrayResize(g_states,n+1);
+   g_states[n].symbol=symbol;g_states[n].timeframe=tf;
+   g_states[n].lastClosedBar=0;g_states[n].lastSignalBar=0;
+}
+void SMCBuildState()
+{
+   ArrayResize(g_states,0);
+   ENUM_TIMEFRAMES frames[];int frameCount=SMCFrames(frames);
+   if(InpTradingMode==SMC_SCALPING)
+   {
+      for(int f=0;f<frameCount;f++)SMCAddState(_Symbol,frames[f]);
+      return;
+   }
+   int total=SymbolsTotal(true);
+   for(int s=0;s<total;s++)
+   {
+      string symbol=SymbolName(s,true);
+      if(symbol=="")continue;
+      for(int f=0;f<frameCount;f++)SMCAddState(symbol,frames[f]);
+   }
+}
+void SMCEvaluateState(const int index)
+{
+   if(index<0||index>=ArraySize(g_states))return;
+   string symbol=g_states[index].symbol;
+   ENUM_TIMEFRAMES tf=g_states[index].timeframe;
+   datetime closedBar=iTime(symbol,tf,1);
+   if(closedBar<=0||closedBar==g_states[index].lastClosedBar)return;
+   g_states[index].lastClosedBar=closedBar;
+
+   SMCSignal signal;
+   if(!SMCEvaluate(symbol,tf,InpLookback,signal)||!signal.valid)return;
+   if(signal.candleTime==g_states[index].lastSignalBar)return;
+   g_states[index].lastSignalBar=signal.candleTime;
+
+   int digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
+   Print("SMC ",(signal.direction>0?"BUY":"SELL")," SIGNAL | ",
+         symbol," ",SMCFrameName(tf)," | model=",signal.model,
+         " | score=",DoubleToString(signal.score,1),
+         " | entry=",DoubleToString(signal.entry,digits),
+         " | invalidation=",DoubleToString(signal.invalidation,digits),
+         " | sweep=",signal.sweep,
+         " structure=",signal.structureBreak,
+         " displacement=",signal.displacement,
+         " FVG=",signal.fvg,
+         " OB=",signal.orderBlock,
+         " breaker=",signal.breaker,
+         " | SIGNAL ONLY - NO ORDER SENT");
+}
+void SMCScanCycle()
+{
+   int total=ArraySize(g_states);
+   if(total<1)return;
+   int budget=(InpTradingMode==SMC_SCALPING?total:MathMax(1,MathMin(InpMaxSymbolsPerCycle*5,total)));
+   for(int n=0;n<budget;n++)
+   {
+      int index=(g_symbolCursor+n)%total;
+      SMCEvaluateState(index);
+   }
+   g_symbolCursor=(g_symbolCursor+budget)%total;
+}
+int OnInit()
+{
+   if(InpRequireDemoAccount&&!SMCIsDemo())
+   {
+      Print("SMC EA BLOCKED: DEMO account required. Live trading is locked.");
+      return INIT_FAILED;
+   }
+   if(InpLookback<8||InpLookback>80||InpScanSeconds<1||
+      InpMaxSymbolsPerCycle<1||InpMaxSymbolsPerCycle>100)
+      return INIT_PARAMETERS_INCORRECT;
+   SMCBuildState();
+   if(ArraySize(g_states)<1)
+   {
+      Print("SMC EA BLOCKED: no symbols/timeframes configured.");
+      return INIT_FAILED;
+   }
+   EventSetTimer(InpScanSeconds);
+   Print("SMC Sniper Pro SMC signal EA started. Mode=",
+         (InpTradingMode==SMC_SCALPING?"SCALPING":"INTRADAY"),
+         " states=",ArraySize(g_states),
+         ". Scalping uses chart symbol M1/M5; Intraday rotates Market Watch M1/M5/M15/M30/H1.");
+   Print("This build detects signals only. No OrderSend/CTrade/position execution is implemented; live trading locked.");
+   SMCScanCycle();
+   return INIT_SUCCEEDED;
+}
+void OnTimer(){SMCScanCycle();}
+void OnDeinit(const int reason){EventKillTimer();}

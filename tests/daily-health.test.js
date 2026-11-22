@@ -37,7 +37,9 @@ const checks = [
   ["APA and SMC use the same candidate validation gate", /SharedValidateCandidate\(symbol,"SMC"/.test(combinedEA) && /SharedValidateCandidate\(_Symbol,"APA"/.test(combinedEA)],
   ["Shared pipeline preserves SMC-only M1/M5 scalping and APA M5/M15 intraday entries", /Scalping accepts SMC M1\/M5 only/.test(combinedEA) && /APA entry timeframe must be M5 or M15/.test(combinedEA)],
   ["Shared pipeline validates intraday SL/TP direction and minimum 2R", /Intraday candidate requires SL and TP/.test(combinedEA) && /reward\/risk below 2R/.test(combinedEA) && /reward\/risk/.test(combinedEA)],
-  ["Shared pipeline retains demo-only and opposing-exposure protections", /if\(!SMCIsDemo\(\)\)/.test(combinedEA) && /SMCHasOpposingExposure\(symbol,direction\)/.test(combinedEA) && /APA\/SMC opposing candidates/.test(combinedEA)]
+  ["Shared pipeline retains demo-only and opposing-exposure protections", /if\(!SMCIsDemo\(\)\)/.test(combinedEA) && /SMCHasOpposingExposure\(symbol,direction\)/.test(combinedEA) && /APA\/SMC opposing candidates/.test(combinedEA)],
+  ["Combined EA forwards validated candidates through authenticated demo-only Worker POST", /SharedSendCommand\(symbol,strategy,timeframe,direction,entry,sl,tp,candleTime\)/.test(combinedEA) && /WebRequest\("POST",InpCommandURL/.test(combinedEA) && /InpBridgeToken/.test(combinedEA) && /demo-only safeguard/.test(combinedEA) && /signalKey/.test(combinedEA)],
+  ["Command producer preserves scalp null SL/TP", /mode==\"scalping\"\?\"null\"/.test(combinedEA) && /slJson/.test(combinedEA) && /tpJson/.test(combinedEA)]
 ];
 
 let failed = 0;

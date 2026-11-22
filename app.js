@@ -313,8 +313,10 @@ function getRotatingSymbolBatch(symbols, cursor = 0, batchSize = 10) {
   if (!clean.length) return { symbols: [], nextCursor: 0, total: 0, start: 0 };
   const size = Math.max(1, Math.min(10, Number(batchSize) || 10));
   const start = ((Math.floor(Number(cursor) || 0) % clean.length) + clean.length) % clean.length;
-  const count = Math.min(size, clean.length);
-  const batch = Array.from({ length: count }, (_, i) => clean[(start + i) % clean.length]);
+  // Finish the tail of the universe before wrapping on the next cycle.
+  // This keeps displayed batch ranges accurate and makes coverage auditable.
+  const count = Math.min(size, clean.length - start);
+  const batch = clean.slice(start, start + count);
   return { symbols: batch, nextCursor: (start + count) % clean.length, total: clean.length, start };
 }
 function getScannerUniverseBatch(symbols, mode, strategy, cursor = 0, batchSize = 10) {

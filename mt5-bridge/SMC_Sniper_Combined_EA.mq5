@@ -471,12 +471,9 @@ bool SharedValidateCandidate(const string symbol,const string strategy,
          Print("SHARED PIPELINE BLOCKED: duplicate candidate | ",strategy," ",symbol);
          return false;
       }
-      if(prior.direction!=direction)
-      {
-         Print("SHARED PIPELINE BLOCKED: APA/SMC opposing candidates | ",symbol,
-               " ",EnumToString(timeframe));
-         return false;
-      }
+      // APA and SMC remain independent engines in BOTH mode. Opposing
+      // candidates from different engines are both retained as signal-only
+      // records; existing account exposure is checked separately below.
    }
 
    if(SMCHasOpposingExposure(symbol,direction))

@@ -282,19 +282,41 @@ export class MT5CommandQueue {
     for(const item of commands)if(["PENDING","DISPATCHED"].includes(item.status)&&Date.parse(item.expiresAt)<=now)item.status="EXPIRED";
     if(url.pathname==="/enqueue"&&request.method==="POST"){
       const command=await request.json();
-      if(!command||!validText(command.commandId,80)||!validText(command.symbol,32)||
-        !["BUY","SELL"].includes(command.side)||command.demoOnly!==true||command.liveLocked!==true||
-        !Number.isFinite(Date.parse(command.expiresAt))||Date.parse(command.expiresAt)<=now)
-        return json({error:"Invalid or expired command"},400);
+      const createdMs=Date.parse(command?.createdAt),expiresMs=Date.parse(command?.expiresAt);
+      const scalp=command?.mode==="scalping"&&command?.strategy==="smc";
+      const allowedFrames=command?.strategy==="apa"?["5m","15m"]:
+        command?.mode==="scalping"?["1m","5m"]:["1m","5m","15m","30m","1h"];
+      const buy=command?.side==="BUY",sell=command?.side==="SELL";
+      const entry=command?.entry,sl=command?.sl,tp=command?.tp;
+      const validRisk=scalp?(sl===null&&tp===null):
+        (Number.isFinite(sl)&&Number.isFinite(tp)&&sl>0&&tp>0&&entry>0&&
+          (buy&&sl<entry&&tp>entry||sell&&tp<entry&&sl>entry)&&
+          Math.abs(tp-entry)/Math.abs(entry-sl)>=2);
+      if(!command||!/^sig-[a-f0-9]{48}$/.test(command.commandId||"")||
+        !validText(command.signalKey,240)||command.type!=="OPEN_MARKET"||
+        !validText(command.symbol,32)||!/^[A-Za-z0-9._/ -]+$/.test(command.symbol)||
+        !["apa","smc"].includes(command.strategy)||!["scalping","intraday"].includes(command.mode)||
+        (command.strategy==="apa"&&command.mode!=="intraday")||
+        !allowedFrames.includes(command.timeframe)||!["BUY","SELL"].includes(command.side)||
+        !Number.isFinite(entry)||entry<=0||!validRisk||
+        !Number.isFinite(command.riskPercent)||command.riskPercent<0.01||command.riskPercent>5||
+        !Number.isInteger(command.maxOpenTrades)||command.maxOpenTrades<1||command.maxOpenTrades>10||
+        !Number.isFinite(command.dailyLossLimitPercent)||command.dailyLossLimitPercent<0.1||command.dailyLossLimitPercent>10||
+        !Number.isInteger(command.maxConsecutiveLosses)||command.maxConsecutiveLosses<1||command.maxConsecutiveLosses>10||
+        command.demoOnly!==true||command.liveLocked!==true||
+        !Number.isFinite(createdMs)||createdMs>now+30000||now-createdMs>120000||
+        !Number.isFinite(expiresMs)||expiresMs<=now||expiresMs>now+120000)
+        return json({error:"Invalid, unsafe or expired command"},400);
       const existing=commands.find(x=>x.commandId===command.commandId);
       if(existing)return json({accepted:true,duplicate:true,commandId:existing.commandId,status:existing.status});
-      // Do not queue an opposing entry for a symbol while another strategy/timeframe
-      // already has an uncompleted entry in the same trading mode.
+      // Keep duplicate/opposing protection inside one engine only.
+      // APA and SMC remain independent signal engines in BOTH mode.
       const opposing=commands.find(x=>
         ["PENDING","DISPATCHED"].includes(x.status)&&
+        x.strategy===command.strategy&&
         String(x.symbol).toUpperCase()===String(command.symbol).toUpperCase()&&
         x.mode===command.mode&&x.side!==command.side);
-      if(opposing)return json({error:"Opposing signal blocked: an active command already exists for this symbol",
+      if(opposing)return json({error:"Opposing signal blocked: this strategy already has an active command for this symbol",
         conflictCommandId:opposing.commandId,conflictStrategy:opposing.strategy,
         conflictTimeframe:opposing.timeframe},409);
       if(commands.filter(x=>["PENDING","DISPATCHED"].includes(x.status)).length>=100)
@@ -313,7 +335,11 @@ export class MT5CommandQueue {
     }
     if(url.pathname==="/ack"&&request.method==="POST"){
       const body=await request.json(),item=commands.find(x=>x.commandId===body?.commandId);
-      if(!item)return json({error:"Unknown command ID"},404);
+      if(!item){await this.state.storage.put("commands",commands);return json({error:"Unknown command ID"},404);}
+      if(item.status==="EXPIRED"){
+        await this.state.storage.put("commands",commands);
+        return json({error:"Expired commands cannot be acknowledged"},409);
+      }
       if(["EXECUTED","REJECTED","FAILED"].includes(item.status))
         return json({accepted:true,duplicate:true,commandId:item.commandId,status:item.status});
       if(!["EXECUTED","REJECTED","FAILED"].includes(body.status))return json({error:"Invalid acknowledgement status"},400);

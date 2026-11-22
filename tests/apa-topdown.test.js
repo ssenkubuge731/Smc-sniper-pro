@@ -264,3 +264,20 @@ const replacedBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GB
 assert.equal(replacedBoard.candidates.some(item => item.symbol === "GBPUSD"), false,
   "a symbol's old candidates are removed when its refreshed analysis has no valid setup");
 console.log("APA global opportunity board: 16 assertions passed");
+
+
+// MT5 APA EA regression: M5 and M15 are independent candidates, not a chain.
+const eaSource = fs.readFileSync("mt5-bridge/SMC_Sniper_APA_EA.mq5", "utf8");
+assert.match(eaSource, /EvaluateAPACandidate\(PERIOD_M5,d1,m5\)/,
+  "EA must evaluate M5 independently");
+assert.match(eaSource, /EvaluateAPACandidate\(PERIOD_M15,d1,m15\)/,
+  "EA must evaluate M15 independently");
+assert.match(eaSource, /if\(!validM5 && !validM15\)/,
+  "EA waits only when neither timeframe qualifies");
+assert.doesNotMatch(eaSource, /FindM15Setup|ConfirmM5Entry/,
+  "EA must not require an M15 setup followed by M5 confirmation");
+assert.match(eaSource, /ORDER EXECUTION DISABLED/,
+  "EA remains signal-only");
+assert.match(eaSource, /ACCOUNT_TRADE_MODE_DEMO/,
+  "EA remains demo-only");
+console.log("MT5 APA independent timeframe regression: 6 assertions passed");

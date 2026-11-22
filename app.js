@@ -23,8 +23,6 @@ const TIMEFRAMES = {
 
 // APA is intraday-only. D1/H4 are context frames, not Swing trading sessions.
 const APA_REQUIRED_FRAMES = ["1d", "4h", "1h", "15m", "5m"];
-const APA_SETUP_FRAME = { intraday: "15m" };
-const APA_ENTRY_FRAME = { intraday: "5m" };
 
 const GRANULARITY = {
   "1m": 60,
@@ -216,7 +214,7 @@ function updateMode() {
   timeframeSelect.value = entryFrames.includes(previous) ? previous : "1m";
 
   const modeInfo = mode === "intraday"
-    ? "Intraday — APA: D1/H4/H1 → M15 setup → M5 entry; SMC: M1/M5/M15/M30/H1"
+    ? "Intraday — APA: D1/H4/H1 context; M5 and M15 are independent entry candidates; SMC: M1/M5/M15/M30/H1"
     : "SMC Scalping: M5 setup analysis + M1 entry confirmation";
   setText("timeframeInfo", `${mode.toUpperCase()} — ${modeInfo}`);
 
@@ -1984,7 +1982,7 @@ function analyseAPATopDown(symbol) {
   const context=[d1Trend,h4Trend,h1Trend],contextText="D1 "+d1Trend+" / H4 "+h4Trend+" / H1 "+h1Trend+" / M15 "+m15Trend+" / M5 "+m5Trend;
   const candidates=[];
   for(const timeframe of ["15m","5m"]){
-    const candles=timeframe==="15m"?m15:m5,other=timeframe==="15m"?m5:m15;
+    const candles=timeframe==="15m"?m15:m5;
     const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
     const direction=/\bBUY\b/i.test(base.signal||"")?"BUY":/\bSELL\b/i.test(base.signal||"")?"SELL":"";
     const contextAligned=direction&&isAPATrendStackAligned(direction,context);
@@ -2007,7 +2005,7 @@ function analyseAPATopDown(symbol) {
   const valid=Boolean(enough&&chosen);
   const reason=!enough?"Waiting for enough CLOSED candles on D1/H4/H1/M15/M5":selected.reason;
   const displaySignal=valid?"Potential APA "+chosen.direction+" — "+chosen.timeframe.toUpperCase()+" independently qualified":"APA WAIT — "+reason;
-  return {ready:true,strategy:"apa",setupTimeframe:"15m",entryTimeframe:chosen?.timeframe||"auto",selectedEntryTimeframe:chosen?.timeframe||null,
+  return {ready:true,strategy:"apa",entryTimeframe:chosen?.timeframe||"auto",selectedEntryTimeframe:chosen?.timeframe||null,
     trend:contextText,signal:displaySignal,entry:valid?chosen.levels.entry:null,sl:valid?chosen.levels.sl:null,tp:valid?chosen.levels.tp:null,
     invalidation:valid?chosen.levels.sl:null,riskReward:valid?chosen.levels.rr:null,checks:valid?chosen.checks:[["D1/H4/H1 context aligned",false],["M5 independent APA candidate",candidates[1]?.valid||false],["M15 independent APA candidate",candidates[0]?.valid||false]],
     reasoning:"APA scans M5 and M15 independently, compares valid candidates, and selects the stronger. Combination confirmation is optional. "+contextText+". "+reason+(chosen?" Selected "+chosen.timeframe.toUpperCase()+" score "+chosen.score+". "+chosen.levels.reason+" "+chosen.entryTiming.reason:(candidates.find(x=>x.entryTiming&&!x.entryTiming.valid)?.entryTiming.reason||"")),

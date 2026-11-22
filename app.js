@@ -341,11 +341,11 @@ function getRotatingFeedTaskBatch(symbols,frames,cursor=0,requestLimit=10){
   if(!total)return {tasks:[],symbols:[],nextCursor:0,total:0,start:0};
   const start=((Math.floor(Number(cursor)||0)%total)+total)%total;
   const limit=Math.max(1,Math.min(20,Math.floor(Number(requestLimit)||10)));
-  const count=Math.min(limit,total);
+  const count=Math.min(limit,total-start);
   const tasks=[];
   const touched=[];
   for(let offset=0;offset<count;offset++){
-    const pair=(start+offset)%total;
+    const pair=start+offset;
     const symbol=cleanSymbols[Math.floor(pair/cleanFrames.length)];
     const timeframe=cleanFrames[pair%cleanFrames.length];
     tasks.push({symbol,timeframe,pairIndex:pair});

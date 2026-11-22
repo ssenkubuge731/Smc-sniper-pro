@@ -3039,7 +3039,7 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
     const board = buildGlobalAPAOpportunityBoard(tradingState.apaOpportunityBoard, symbol, result);
     tradingState.apaOpportunityBoard = board.candidates;
     const best = board.best;
-    const bestKey = best ? [best.symbol, best.timeframe, best.direction, best.lastSeenAt].join("|") : "";
+    const bestKey = best ? [best.symbol, best.timeframe, best.direction, best.score, best.entry].join("|") : "";
     if (best && bestKey !== tradingState.apaBestCandidateKey) {
       tradingState.apaBestCandidateKey = bestKey;
       addResult("APA GLOBAL LEADER: " + best.symbol + " " + best.direction + " " +

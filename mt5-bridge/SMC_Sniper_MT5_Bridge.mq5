@@ -41,6 +41,7 @@ bool SendHeartbeat()
       "\"agentVersion\":\"1.00\","
       "\"terminalConnected\":" + (TerminalInfoInteger(TERMINAL_CONNECTED) ? "true" : "false") + ","
       "\"tradeAllowed\":" + (TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "true" : "false") + ","
+      "\"commandRunning\":" + (g_lastCommandRunning ? "true" : "false") + ",
       "\"brokerCompany\":\"" + JsonEscape(company) + "\","
       "\"server\":\"" + JsonEscape(server) + "\","
       "\"accountMode\":\"" + (AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO?"DEMO":AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_REAL?"REAL":AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_CONTEST?"CONTEST":"UNKNOWN") + "\","
@@ -174,8 +175,9 @@ void PollWebsiteControl()
    char data[],result[];string resultHeaders;
    string headers="Authorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
-   int status=WebRequest("GET",InpConfigURL,headers,InpRequestTimeoutMs,data,result,resultHeaders);
-   if(status<200||status>=300)return;
+   int status=WebRequest("GET",InpControlURL,headers,InpRequestTimeoutMs,data,result,resultHeaders);
+   if(status==-1){Print("Website control poll failed. WebRequest error ",GetLastError());return;}
+   if(status<200||status>=300){Print("Website control poll HTTP ",status);return;}
    string response=CharArrayToString(result,0,-1,CP_UTF8);
    bool requested=GetJsonBoolean(response,"running");
    if(requested&&!g_lastCommandRunning)
@@ -242,8 +244,8 @@ int OnInit()
 
 void OnTimer()
 {
-   SendHeartbeat();
    PollWebsiteControl();
+   SendHeartbeat(); // reports the polled website command state for acknowledgement
    if(g_lastCommandRunning) PublishConfiguredMarketData();
 }
 

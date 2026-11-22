@@ -103,3 +103,15 @@ These checks inspect source structure and safety gates only. They are not a subs
 ### Current limitation
 
 The combined source is an integration prototype. Website strategy/mode controls are not yet wired into this EA, and the EA does not yet consume the Worker command queue or execute demo orders. Keep live trading locked. Compile and validate on a Windows VPS before merging the pull request.
+
+
+## Execution-side preflight guard (source upgrade)
+
+The combined EA now includes `SMCHasOpposingExposure(symbol, direction)`. Before accepting an SMC candidate for notification, it checks the MT5 account for an opposite-side open position or opposite-side pending order on that symbol. This is a second guard behind the Worker queue and does not block same-direction entries, preserving the configured multi-entry path.
+
+Important limits:
+- This is a preflight/source safeguard, not an order-execution implementation.
+- The APA module still emits its own signal-only output and is not yet wired into the combined EA's common execution preflight.
+- No command polling, broker order submission, fill acknowledgement, or actual position-management path has been enabled.
+- The EA must repeat the exposure check immediately before a future order request; this scan-time check alone cannot prevent a race with another terminal or EA.
+- Demo-only and live-locked restrictions remain in force.

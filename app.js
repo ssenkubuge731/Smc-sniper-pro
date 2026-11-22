@@ -1834,34 +1834,47 @@ function selectAPAEntryCandidate(candidates) {
 }
 function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.now()) {
   const frames = { "5m": 300, "15m": 900 };
+  const nowSeconds = Math.floor(nowMs / 1000);
   const live = (Array.isArray(existing) ? existing : []).filter(item => {
     const seconds = frames[item?.timeframe];
-    return seconds && Number.isFinite(Number(item.lastSeenAt)) &&
-      nowMs - Number(item.lastSeenAt) <= seconds * 3000;
+    const candleEpoch = Number(item?.candleEpoch);
+    const expiresAt = Number(item?.expiresAt);
+    return item?.strategy === "apa" && typeof item.symbol === "string" &&
+      seconds && Number.isFinite(candleEpoch) && candleEpoch > 0 &&
+      candleEpoch <= nowSeconds && Number.isFinite(expiresAt) &&
+      expiresAt > nowMs && nowSeconds - (candleEpoch + seconds) <= seconds * 3;
   }).filter(item => item.symbol !== symbol);
 
   if (result?.strategy === "apa" && Array.isArray(result.entryCandidates)) {
     for (const candidate of result.entryCandidates) {
       const timeframe = String(candidate?.timeframe || "").toLowerCase();
+      const seconds = frames[timeframe];
+      const candleEpoch = Number(candidate?.candleEpoch);
       const levels = candidate?.levels || {};
-      if (!candidate || candidate.valid !== true || !frames[timeframe] ||
-          !["BUY", "SELL"].includes(candidate.direction) ||
+      const entry = Number(levels.entry), sl = Number(levels.sl), tp = Number(levels.tp), rr = Number(levels.rr);
+      const direction = candidate?.direction;
+      const geometryValid = direction === "BUY"
+        ? sl < entry && entry < tp
+        : direction === "SELL" && tp < entry && entry < sl;
+      const candleAge = nowSeconds - (candleEpoch + (seconds || 0));
+      if (!candidate || candidate.valid !== true || !seconds ||
+          !Number.isFinite(candleEpoch) || candleEpoch <= 0 || candleEpoch > nowSeconds ||
+          candleAge < 0 || candleAge > seconds * 3 ||
+          !["BUY", "SELL"].includes(direction) ||
           !Number.isFinite(Number(candidate.score)) ||
-          ![levels.entry, levels.sl, levels.tp, levels.rr].every(value => Number.isFinite(Number(value))) ||
-          Number(levels.entry) <= 0 || Number(levels.sl) <= 0 || Number(levels.tp) <= 0 ||
-          Number(levels.rr) < 2) continue;
+          ![entry, sl, tp, rr].every(Number.isFinite) ||
+          entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid) continue;
       live.push({
-        symbol, strategy: "apa", timeframe, direction: candidate.direction,
-        score: Number(candidate.score), rr: Number(levels.rr),
-        entry: Number(levels.entry), sl: Number(levels.sl), tp: Number(levels.tp),
-        lastSeenAt: nowMs
+        symbol, strategy: "apa", timeframe, direction,
+        score: Number(candidate.score), rr, entry, sl, tp, candleEpoch,
+        expiresAt: (candleEpoch + seconds * 4) * 1000
       });
     }
   }
 
   const ranked = live.sort((a, b) =>
     b.score - a.score || b.rr - a.rr ||
-    b.lastSeenAt - a.lastSeenAt || a.symbol.localeCompare(b.symbol) ||
+    b.candleEpoch - a.candleEpoch || a.symbol.localeCompare(b.symbol) ||
     a.timeframe.localeCompare(b.timeframe)
   ).slice(0, 50);
   return { candidates: ranked, best: ranked[0] || null };

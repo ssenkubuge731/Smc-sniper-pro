@@ -184,15 +184,22 @@ void OnTick()
    int d1=TrendDirection(hD1Fast,hD1Slow);
    int h4=TrendDirection(hH4Fast,hH4Slow);
    int h1=TrendDirection(hH1Fast,hH1Slow);
-   if(d1==0 || h4==0 || h1==0 || d1!=h4 || h4!=h1)
+
+   // Weighted directional context: D1=40%, H4=35%, H1=25%.
+   // A single timeframe disagreement does not automatically reject a setup.
+   // A weak/neutral aggregate remains a WAIT; context is not a forced unanimity gate.
+   double contextScore=(0.40*d1)+(0.35*h4)+(0.25*h1);
+   if(MathAbs(contextScore)<0.25)
    {
-      Print("APA WAIT: D1/H4/H1 directional context is not aligned.");
+      Print("APA WAIT: directional context is mixed/weak. D1=",d1,
+            " H4=",h4," H1=",h1," weightedScore=",DoubleToString(contextScore,2));
       return;
    }
+   int contextDirection=(contextScore>0.0?1:-1);
 
    APACandidate m5,m15;
-   bool validM5=EvaluateAPACandidate(PERIOD_M5,d1,m5);
-   bool validM15=EvaluateAPACandidate(PERIOD_M15,d1,m15);
+   bool validM5=EvaluateAPACandidate(PERIOD_M5,contextDirection,m5);
+   bool validM15=EvaluateAPACandidate(PERIOD_M15,contextDirection,m15);
 
    // A closed candle may produce only one signal. Each timeframe has its own
    // guard, so a fresh M5 candidate never blocks an independent M15 candidate.

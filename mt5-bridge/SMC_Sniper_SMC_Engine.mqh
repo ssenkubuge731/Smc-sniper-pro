@@ -83,7 +83,7 @@ double SMCLowest(const MqlRates &rates[],const int first,const int count)
 // Closed candle indexing: rates[0] is forming; rates[1] is the latest closed bar.
 // The setup candle is rates[2], and the comparison window begins at rates[3].
 bool SMCEvaluate(const string symbol,const ENUM_TIMEFRAMES tf,
-                 const int lookback,SMCSignal &out)
+                 const int lookback,const bool requireIntradayTarget,SMCSignal &out)
 {
    SMCResetSignal(out,tf);
    if(lookback<8 || lookback>80)return false;
@@ -182,23 +182,28 @@ bool SMCEvaluate(const string symbol,const ENUM_TIMEFRAMES tf,
    else
       out.invalidation=MathMax(r[sweepBar].high,r[signalBar].high);
 
-   // Intraday validation requires a correctly oriented minimum-2R target.
-   // Scalping ignores SL/TP in the queue payload and remains non-blocking.
-   double riskDistance=(direction>0 ? out.entry-out.invalidation :
-                                      out.invalidation-out.entry);
-   if(!MathIsValidNumber(riskDistance) || riskDistance<=0.0)
+   // Intraday requires a correctly oriented minimum-2R target.
+   // Scalping signals do not depend on SL/TP; execution-side safeguards
+   // remain separate and order execution is disabled in this build.
+   out.target=0.0;
+   if(requireIntradayTarget)
    {
-      out.valid=false;
-      return false;
-   }
-   int symbolDigits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
-   out.target=NormalizeDouble(direction>0 ?
-                              out.entry+(2.0*riskDistance) :
-                              out.entry-(2.0*riskDistance),symbolDigits);
-   if(!MathIsValidNumber(out.target) || out.target<=0.0)
-   {
-      out.valid=false;
-      return false;
+      double riskDistance=(direction>0 ? out.entry-out.invalidation :
+                                         out.invalidation-out.entry);
+      if(!MathIsValidNumber(riskDistance) || riskDistance<=0.0)
+      {
+         out.valid=false;
+         return false;
+      }
+      int symbolDigits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
+      out.target=NormalizeDouble(direction>0 ?
+                                 out.entry+(2.0*riskDistance) :
+                                 out.entry-(2.0*riskDistance),symbolDigits);
+      if(!MathIsValidNumber(out.target) || out.target<=0.0)
+      {
+         out.valid=false;
+         return false;
+      }
    }
 
    if(out.sweep && (direction>0?bullMSS:bearMSS))

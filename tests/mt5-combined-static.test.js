@@ -85,4 +85,7 @@ check("SMC Scalping bridge configuration requires exactly one symbol",
   /mode==="scalping"&&\(strategy==="smc"\|\|strategy==="both"\)&&symbols\.length!==1/.test(app));
 check("APA-only Scalping bridge configuration is blocked",
   /mode==="scalping"&&strategy==="apa"/.test(app));
-console.log("Combined MT5 static integration checks: " + passed + "/25 passed.");
+check("separate News strategy is not silently mapped to an APA/SMC MT5 strategy",
+  /tradingState\.strategy==="news"/.test(app) &&
+  /News Trading is a separate website strategy/.test(app));
+console.log("Combined MT5 static integration checks: " + passed + "/26 passed.");

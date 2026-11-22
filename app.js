@@ -1871,6 +1871,7 @@ function selectAPAEntryCandidate(candidates) {
 function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.now()) {
   const frames = { "5m": 300, "15m": 900 };
   const nowSeconds = Math.floor(nowMs / 1000);
+  const priorForSymbol = (Array.isArray(existing) ? existing : []).filter(item => item?.symbol === symbol);
   const live = (Array.isArray(existing) ? existing : []).filter(item => {
     const seconds = frames[item?.timeframe];
     const candleEpoch = Number(item?.candleEpoch);
@@ -1914,7 +1915,7 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
           entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid ||
           !Number.isFinite(actualRR) || actualRR < 2 || boundaryTouched || !setupIntegrity.valid) continue;
       const setupId = [symbol,timeframe,direction,candleEpoch,entry,sl,tp].join("|");
-      const previous = live.find(item => item.setupId === setupId);
+      const previous = priorForSymbol.find(item => item.setupId === setupId);
       const status = entryTiming.valid ? "ENTRY_READY" : "WAITING_RETEST";
       live.push({
         symbol, strategy: "apa", timeframe, direction, setupId, status,

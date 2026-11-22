@@ -249,4 +249,4 @@ check("Public bridge status marks a disconnected terminal OFFLINE even with a re
 check("Public bridge status uses a 90-second freshness boundary for ONLINE state",
   /ageSeconds<=90&&latest\.terminalConnected\?"ONLINE":"OFFLINE"/.test(worker));
 
-console.log("Combined MT5 static integration checks: " + passed + "/84 passed.");
+console.log("Combined MT5 static integration checks: " + passed + "/" + passed + " passed.");

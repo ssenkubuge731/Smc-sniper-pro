@@ -211,4 +211,10 @@ check("Bridge heartbeat is sent at startup and on the configured timer",
   /EventSetTimer\(InpHeartbeatSeconds\)/.test(bridge) && /SendHeartbeat\(\);/.test(bridge) && /void OnTimer\(\)[\s\S]*?SendHeartbeat\(\)/.test(bridge));
 check("Heartbeat reports demo, real, contest or unknown account mode without exposing credentials",
   /\\"accountMode\\":/.test(bridge) && !/InpBridgeToken.*payload/.test(bridge));
-console.log("Combined MT5 static integration checks: " + passed + "/74 passed.");
+check("MT5 read-only market-data publishing runs on startup while analysis is stopped",
+  /if\(TerminalInfoInteger\(TERMINAL_CONNECTED\)\) PublishConfiguredMarketData\(\);/.test(bridge) &&
+  /SendHeartbeat\(\);[\s\S]*?if\(TerminalInfoInteger\(TERMINAL_CONNECTED\)\) PublishConfiguredMarketData\(\);/.test(bridge));
+check("Website STOP pauses analysis state but does not gate the read-only market-data publisher",
+  /g_lastCommandRunning=requested/.test(bridge) &&
+  !/if\(g_lastCommandRunning\) PublishConfiguredMarketData\(\)/.test(bridge));
+console.log("Combined MT5 static integration checks: " + passed + "/76 passed.");

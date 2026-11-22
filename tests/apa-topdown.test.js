@@ -151,11 +151,13 @@ const globalBoard = buildGlobalAPAOpportunityBoard([
     {timeframe:"1m",direction:"BUY",valid:true,score:120,candleEpoch:9600,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
     {timeframe:"5m",direction:"SELL",valid:true,score:130,candleEpoch:9600,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
     {timeframe:"5m",direction:"BUY",valid:true,score:140,candleEpoch:8000,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
-    {timeframe:"5m",direction:"BUY",valid:true,score:150,candleEpoch:10001,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}}
+    {timeframe:"5m",direction:"BUY",valid:true,score:150,candleEpoch:10001,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,score:160,candleEpoch:9600,levels:{entry:1.25,sl:1.24,tp:1.26,rr:9}}
   ]
 }, 10000000);
 assert.equal(globalBoard.candidates.length, 3, "expired, stale, future, invalid geometry and non-APA timeframe candidates are excluded");
 assert.equal(globalBoard.best.symbol, "GBPUSD", "new strongest valid market candidate becomes global leader");
+assert.equal(globalBoard.candidates.some(item => item.score === 160), false, "declared RR cannot override a sub-2R ratio calculated from actual prices");
 assert.equal(globalBoard.best.timeframe, "15m", "global ranking preserves independent M15 candidate");
 assert.equal(globalBoard.candidates[1].symbol, "EURUSD", "valid opportunities from other markets remain visible in the global ranking");
 const sameCandleRefresh = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GBPUSD", {
@@ -175,4 +177,4 @@ const replacedBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GB
 }, 10001000);
 assert.equal(replacedBoard.candidates.some(item => item.symbol === "GBPUSD"), false,
   "a symbol's old candidates are removed when its refreshed analysis has no valid setup");
-console.log("APA global opportunity board: 7 assertions passed");
+console.log("APA global opportunity board: 8 assertions passed");

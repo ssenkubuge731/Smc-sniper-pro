@@ -137,6 +137,27 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
  assert.match(worker,/MARKET_DATA_TTL_SECONDS = 180/);
  assert.match(worker,/ageSeconds<=90\?"FRESH":"STALE"/);
 });
+test("MT5 rotating symbol batches cover every configured market once without crossing the displayed range",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=app.indexOf("function getRotatingSymbolBatch(");
+ const end=app.indexOf("\\nfunction getScannerUniverseBatch(",start);
+ assert.ok(start>=0&&end>start,"MT5 rotating batch helper must exist");
+ const sandbox={Array,Set,String,Math,Number};
+ vm.runInNewContext(app.slice(start,end)+";getRotatingSymbolBatch",sandbox);
+ const batch=sandbox.getRotatingSymbolBatch;
+ const markets=Array.from({length:23},(_,i)=>"PAIR-"+String(i+1).padStart(2,"0"));
+ const seen=[];let cursor=0;const ranges=[];
+ for(let cycle=0;cycle<3;cycle++){
+  const b=batch(markets,cursor,10);
+  seen.push(...b.symbols);ranges.push([b.start,b.start+b.symbols.length,b.total]);
+  assert.ok(b.start+b.symbols.length<=b.total,"a batch must not cross the end of the displayed universe");
+  cursor=b.nextCursor;
+ }
+ assert.deepEqual(seen,markets,"three batches must cover all 23 symbols exactly once in configured order");
+ assert.deepEqual(ranges,[[0,10,23],[10,20,23],[20,23,23]]);
+ assert.equal(cursor,0,"cursor wraps only after the final tail batch");
+});
+
 test("MT5 runtime scanner rejects stale packet without caching candles or refreshing market-data timestamp",async()=>{
  const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=app.indexOf("async function scanMT5MarketData");

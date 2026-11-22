@@ -81,6 +81,7 @@ export default {
       return json({status:"INVALID_TIMESTAMP",receivedAt:latest.receivedAt,ageSeconds:null});
     }
     const ageSeconds=Math.floor((Date.now()-receivedMs)/1000);
+    if(ageSeconds<0)return json({status:"INVALID_TIMESTAMP",receivedAt:latest.receivedAt,ageSeconds:null});
     return json({status:ageSeconds<=90&&latest.terminalConnected?"ONLINE":"OFFLINE",receivedAt:latest.receivedAt,ageSeconds});
   }
   if(url.pathname==="/mt5/public-config"&&request.method==="GET"){
@@ -101,6 +102,7 @@ export default {
       return json({status:"INVALID_TIMESTAMP",ageSeconds:null,symbol,timeframe,receivedAt:packet.receivedAt});
     }
     const ageSeconds=Math.floor((Date.now()-receivedMs)/1000);
+    if(ageSeconds<0)return json({status:"INVALID_TIMESTAMP",ageSeconds:null,symbol,timeframe,receivedAt:packet.receivedAt});
     return json({status:ageSeconds<=90?"FRESH":"STALE",ageSeconds,...packet});
   }
   const commandStatusPath=url.pathname.startsWith("/mt5/commands/")&&!["/mt5/commands/next","/mt5/commands/ack"].includes(url.pathname);

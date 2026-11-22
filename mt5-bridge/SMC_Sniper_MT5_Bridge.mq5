@@ -114,19 +114,62 @@ bool FetchConfiguration()
 {
    string response;
    if(!FetchConfigurationRaw(response))return false;
-   string mode=GetJsonString(response,"mode"),strategy=GetJsonString(response,"strategy"),updated=GetJsonString(response,"updatedAt");
-   if(mode==""){Print("SMC bridge config: no saved configuration yet.");return true;}
+   string config=GetJsonObject(response,"configuration");
+   if(config==""){Print("SMC bridge config: no saved configuration yet.");return true;}
+   string mode=GetJsonString(config,"mode"),strategy=GetJsonString(config,"strategy"),updated=GetJsonString(config,"updatedAt");
+   if(mode==""){Print("SMC bridge config response is missing configuration fields.");return false;}
    Print("SMC bridge config received (read-only): mode=",mode,", strategy=",strategy,", updatedAt=",updated,", demoOnly=true, liveLocked=true.");
    return true;
+}
+string GetJsonObject(const string json,const string key)
+{
+   string needle=CharToString(34)+key+CharToString(34)+":";
+   int pos=StringFind(json,needle);
+   if(pos<0)return "";
+   pos=StringFind(json,"{",pos);
+   if(pos<0)return "";
+   int depth=0;
+   bool inString=false,escaped=false;
+   for(int i=pos;i<StringLen(json);i++)
+   {
+      ushort ch=StringGetCharacter(json,i);
+      if(inString)
+      {
+         if(escaped)escaped=false;
+         else if(ch=='\\\\')escaped=true;
+         else if(ch==34)inString=false;
+         continue;
+      }
+      if(ch==34){inString=true;continue;}
+      if(ch=='{')depth++;
+      else if(ch=='}'){depth--;if(depth==0)return StringSubstr(json,pos,i-pos+1);}
+   }
+   return "";
 }
 string GetJsonArray(const string json,const string key)
 {
    string needle=CharToString(34)+key+CharToString(34)+":";
    int pos=StringFind(json,needle);if(pos<0)return "";
    pos=StringFind(json,"[",pos);if(pos<0)return "";
-   int end=StringFind(json,"]",pos);if(end<0)return "";
-   return StringSubstr(json,pos,end-pos+1);
+   int depth=0;
+   bool inString=false,escaped=false;
+   for(int i=pos;i<StringLen(json);i++)
+   {
+      ushort ch=StringGetCharacter(json,i);
+      if(inString)
+      {
+         if(escaped)escaped=false;
+         else if(ch=='\\\\')escaped=true;
+         else if(ch==34)inString=false;
+         continue;
+      }
+      if(ch==34){inString=true;continue;}
+      if(ch=='[')depth++;
+      else if(ch==']'){depth--;if(depth==0)return StringSubstr(json,pos,i-pos+1);}
+   }
+   return "";
 }
+
 bool PublishMarketWatchUniverse()
 {
    int total=SymbolsTotal(true);
@@ -244,9 +287,11 @@ int FindNextFeedPair(const int symbolCount,string &frames[],const int frameCount
 void PublishConfiguredMarketData()
 {
    string response;if(!FetchConfigurationRaw(response))return;
-   string symbolsRaw=GetJsonArray(response,"symbols"),framesRaw=GetJsonArray(response,"timeframes");
+   string config=GetJsonObject(response,"configuration");
+   if(config==""){Print("MT5 feed: Worker has no saved configuration yet.");return;}
+   string symbolsRaw=GetJsonArray(config,"symbols"),framesRaw=GetJsonArray(config,"timeframes");
    string symbols[],frames[];ParseStringArray(symbolsRaw,symbols);ParseStringArray(framesRaw,frames);
-   bool autoDiscover=(StringFind(response,"\"autoDiscoverSymbols\":true")>=0);
+   bool autoDiscover=(StringFind(config,"\\\"autoDiscoverSymbols\\\":true")>=0);
    if(autoDiscover)
    {
       if(g_lastUniversePublish==0||TimeCurrent()-g_lastUniversePublish>=60)PublishMarketWatchUniverse();

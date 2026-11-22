@@ -140,7 +140,7 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
 test("MT5 feed task scheduler rotates fairly across every symbol-timeframe pair with a hard request cap",()=>{
  const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=app.indexOf("function getRotatingFeedTaskBatch(");
- const end=app.indexOf("\\nfunction getBridgeFrames(",start);
+ const end=app.indexOf("\nfunction getBridgeFrames(",start);
  assert.ok(start>=0&&end>start,"bounded feed-task scheduler must exist");
  const sandbox={Array,Set,String,Math,Number};
  vm.runInNewContext(app.slice(start,end)+";getRotatingFeedTaskBatch",sandbox);

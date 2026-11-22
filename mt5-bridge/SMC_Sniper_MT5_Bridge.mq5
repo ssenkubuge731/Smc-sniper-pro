@@ -14,7 +14,8 @@ input int    InpRequestTimeoutMs = 8000;
 input int    InpRequestsPerCycle = 3;
 input int    InpMarketDataTimeoutMs = 3000;
 
-int g_entryPairCursor = 0;
+int g_highPriorityPairCursor = 0;
+int g_setupPairCursor = 0;
 int g_contextPairCursor = 0;
 int g_feedSlotCursor = 0;
 bool g_lastCommandRunning = false;
@@ -216,23 +217,25 @@ void PollWebsiteControl()
    g_lastCommandRunning=requested;
 }
 
-bool IsEntryFeedFrame(const string frame)
+int FeedPriorityClass(const string frame)
 {
-   return frame=="1m"||frame=="5m"||frame=="15m"||frame=="30m";
+   if(frame=="1m"||frame=="5m")return 2; // fast entry triggers
+   if(frame=="15m"||frame=="30m")return 1; // setup frames
+   return 0; // higher-timeframe context
 }
-int FindNextFeedPair(const int symbolCount,string &frames[],const int frameCount,const bool entryClass,bool &selected[])
+int FindNextFeedPair(const int symbolCount,string &frames[],const int frameCount,const int priorityClass,bool &selected[])
 {
    int totalPairs=symbolCount*frameCount;
    if(totalPairs<1)return -1;
-   int start=entryClass?g_entryPairCursor:g_contextPairCursor;
+   int start=priorityClass==2?g_highPriorityPairCursor:(priorityClass==1?g_setupPairCursor:g_contextPairCursor);
    start=((start%totalPairs)+totalPairs)%totalPairs;
    for(int offset=0;offset<totalPairs;offset++)
    {
       int pair=(start+offset)%totalPairs;
-      if(selected[pair])continue;
-      if(IsEntryFeedFrame(frames[pair%frameCount])!=entryClass)continue;
+      if(selected[pair]||FeedPriorityClass(frames[pair%frameCount])!=priorityClass)continue;
       selected[pair]=true;
-      if(entryClass)g_entryPairCursor=(pair+1)%totalPairs;
+      if(priorityClass==2)g_highPriorityPairCursor=(pair+1)%totalPairs;
+      else if(priorityClass==1)g_setupPairCursor=(pair+1)%totalPairs;
       else g_contextPairCursor=(pair+1)%totalPairs;
       return pair;
    }
@@ -257,18 +260,20 @@ void PublishConfiguredMarketData()
    int symbolCount=ArraySize(symbols),frameCount=ArraySize(frames);
    if(symbolCount==0||frameCount==0)return;
 
-   // Entry frames receive two of three request slots; context frames receive one.
-   // Independent cursors prevent H1/H4/D1 starvation on large symbol lists.
+   // Weighted rotation: two fast-trigger slots, one setup slot, one context slot.
+   // Separate cursors keep every priority class moving without starving context feeds.
    int totalPairs=symbolCount*frameCount;
    int batch=MathMax(1,MathMin(InpRequestsPerCycle,totalPairs));
    bool selected[];ArrayResize(selected,totalPairs);ArrayInitialize(selected,false);
    int attempted=0,accepted=0;
    for(int slot=0;slot<batch;slot++)
    {
-      bool wantEntry=(g_feedSlotCursor%3)!=2;
+      int scheduleSlot=g_feedSlotCursor%4;
       g_feedSlotCursor++;
-      int pair=FindNextFeedPair(symbolCount,frames,frameCount,wantEntry,selected);
-      if(pair<0)pair=FindNextFeedPair(symbolCount,frames,frameCount,!wantEntry,selected);
+      int priorityClass=(scheduleSlot==0||scheduleSlot==1)?2:(scheduleSlot==2?1:0);
+      int pair=FindNextFeedPair(symbolCount,frames,frameCount,priorityClass,selected);
+      if(pair<0)pair=FindNextFeedPair(symbolCount,frames,frameCount,priorityClass==2?1:(priorityClass==1?0:2),selected);
+      if(pair<0)pair=FindNextFeedPair(symbolCount,frames,frameCount,priorityClass==2?0:2,selected);
       if(pair<0)break;
       int symbolIndex=pair/frameCount;
       int frameIndex=pair%frameCount;
@@ -288,7 +293,7 @@ void PublishConfiguredMarketData()
       if(SendMarketData(symbol,frame,tf))accepted++;
    }
    Print("MT5 prioritised read-only feed: attempted ",attempted," pair(s), accepted ",accepted,
-         " of ",totalPairs,"; entry frames receive up to 2/3 slots, context frames 1/3.");
+         " of ",totalPairs,"; weighted rotation prioritises M1/M5, then M15/M30, while refreshing context frames.");
 }
 int OnInit()
 {

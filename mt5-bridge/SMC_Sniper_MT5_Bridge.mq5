@@ -41,7 +41,7 @@ bool SendHeartbeat()
       "\"agentVersion\":\"1.00\","
       "\"terminalConnected\":" + (TerminalInfoInteger(TERMINAL_CONNECTED) ? "true" : "false") + ","
       "\"tradeAllowed\":" + (TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "true" : "false") + ","
-      "\"commandRunning\":" + (g_lastCommandRunning ? "true" : "false") + ",
+      "\"commandRunning\":" + (g_lastCommandRunning ? "true" : "false") + ","
       "\"brokerCompany\":\"" + JsonEscape(company) + "\","
       "\"server\":\"" + JsonEscape(server) + "\","
       "\"accountMode\":\"" + (AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO?"DEMO":AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_REAL?"REAL":AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_CONTEST?"CONTEST":"UNKNOWN") + "\","

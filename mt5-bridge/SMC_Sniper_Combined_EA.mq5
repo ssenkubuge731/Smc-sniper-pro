@@ -33,7 +33,7 @@ double g_riskPercent=0.5;
 int g_maxOpenTrades=2;
 double g_dailyLossLimitPercent=2.0;
 int g_maxConsecutiveLosses=3;
-datetime g_lastConfigPoll=0;
+datetime g_lastConfigPoll=0;\nstring g_configUpdatedAt="";
 
 input string InpCommandURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands";
 input string InpBridgeToken="";
@@ -114,9 +114,7 @@ bool HasConfigFrame(const string tf)
    for(int i=0;i<ArraySize(g_configFrames);i++)if(g_configFrames[i]==tf)return true;
    return false;
 }
-bool FetchAndApplyCloudConfig()
-{
-   if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
+bool FetchAndApplyCloudConfig()\n{\n   g_lastConfigPoll=TimeCurrent();\n   if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
    char data[],result[]; string responseHeaders;
    string headers="Authorization: Bearer "+InpBridgeToken+"\\r\n";
    ResetLastError();
@@ -129,7 +127,7 @@ bool FetchAndApplyCloudConfig()
    int cfg=StringFind(response,"\\"configuration\\":{");
    if(cfg<0){Print("Cloud config payload malformed.");return false;}
    string body=StringSubstr(response,cfg+StringLen("\\"configuration\\":"));
-   string mode=ConfigString(body,"mode"),strategy=ConfigString(body,"strategy");
+   string mode=ConfigString(body,"mode"),strategy=ConfigString(body,"strategy");\n   string updatedAt=ConfigString(body,"updatedAt");\n   if(g_cloudConfigLoaded&&updatedAt!=""&&updatedAt==g_configUpdatedAt)return false;
    bool demoOnly=false,liveLocked=false,discover=false;
    if(!ConfigBool(body,"demoOnly",demoOnly)||!ConfigBool(body,"liveLocked",liveLocked)||
       !ConfigBool(body,"autoDiscoverSymbols",discover)||!demoOnly||!liveLocked)
@@ -145,10 +143,7 @@ bool FetchAndApplyCloudConfig()
    if(!discover&&ArraySize(symbols)<1){Print("Cloud config REJECTED: no selected symbols.");return false;}
    if(mode=="scalping"&&(discover||ArraySize(symbols)!=1))
    {Print("Cloud config REJECTED: Scalping requires exactly one selected symbol.");return false;}
-   if((strategy=="apa"||strategy=="both")&&mode=="intraday")
-      if(!HasConfigFrame("1d")&&!HasConfigFrame("4h")&&!HasConfigFrame("1h"))
-      { /* checked below after frame assignment */ }
-   for(int i=0;i<ArraySize(frames);i++)
+      for(int i=0;i<ArraySize(frames);i++)
    {
       ENUM_TIMEFRAMES tf=ConfigFrame(frames[i]);
       if(tf==PERIOD_CURRENT){Print("Cloud config REJECTED: unknown timeframe ",frames[i]);return false;}
@@ -174,7 +169,7 @@ bool FetchAndApplyCloudConfig()
    ArrayResize(g_configFrames,ArraySize(frames)); for(int i=0;i<ArraySize(frames);i++)g_configFrames[i]=frames[i];
    g_autoDiscoverSymbols=discover; g_riskPercent=risk; g_maxOpenTrades=maxTrades;
    g_dailyLossLimitPercent=daily; g_maxConsecutiveLosses=maxLosses;
-   g_cloudConfigLoaded=true; g_lastConfigPoll=TimeCurrent();
+   g_cloudConfigLoaded=true; g_configUpdatedAt=updatedAt;
    Print("CLOUD CONFIG APPLIED: ",strategy," / ",mode,", symbols=",ArraySize(symbols),
          ", timeframes=",ArraySize(frames),", risk=",DoubleToString(risk,2),
          "%, max trades=",maxTrades,", daily loss=",DoubleToString(daily,2),

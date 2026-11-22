@@ -80,3 +80,26 @@ The Worker source now defines a `MT5CommandQueue` Durable Object and protected r
 - The queue leases commands for 30 seconds and expires Scalping commands after 15 seconds and Intraday commands after 60 seconds. EA-side idempotency is mandatory before order execution; a lease retry alone cannot guarantee exactly-once broker execution after a terminal crash.
 - Scalping commands are SMC-only, one selected pair, M1/M5, with no mandatory SL/TP; the EA must enforce configurable emergency exposure and exit protection without delaying entry. Intraday commands require valid directional SL/TP and at least 2R.
 - Demo-only and live-locked flags are included in every queued command. The EA must independently verify the connected account is DEMO immediately before any order request.
+## Combined APA + SMC EA (source integration prototype)
+
+The current combined controller is `SMC_Sniper_Combined_EA.mq5`. It includes:
+- `SMC_Sniper_APA_Module.mqh`: APA analysis functions, called by the controller.
+- `SMC_Sniper_SMC_Engine.mqh`: independent SMC analysis functions.
+- Strategy input: APA, SMC, or BOTH.
+- Mode input: Scalping or Intraday.
+- Scalping: SMC scans the selected chart symbol on M1/M5. In BOTH mode, APA is paused because APA is currently configured for Intraday only.
+- Intraday: SMC rotates through Market Watch symbols on M1/M5/M15/M30/H1; APA independently evaluates M5 and M15 entry candidates with D1/H4/H1 directional context.
+- Demo-account guard is enabled by default. This build is still signal-only; it does not send, modify, or close orders.
+
+### Static source checks
+
+Run from the repository root with Node.js:
+```sh
+node tests/mt5-combined-static.test.js
+```
+
+These checks inspect source structure and safety gates only. They are not a substitute for compiling the EA in MetaEditor or validating behavior on an MT5 demo account.
+
+### Current limitation
+
+The combined source is an integration prototype. Website strategy/mode controls are not yet wired into this EA, and the EA does not yet consume the Worker command queue or execute demo orders. Keep live trading locked. Compile and validate on a Windows VPS before merging the pull request.

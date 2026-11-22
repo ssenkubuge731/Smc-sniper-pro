@@ -1932,6 +1932,7 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
   }
 
   const ranked = live.sort((a, b) =>
+    (a.status === "ENTRY_READY" ? 0 : 1) - (b.status === "ENTRY_READY" ? 0 : 1) ||
     b.score - a.score || b.rr - a.rr ||
     b.candleEpoch - a.candleEpoch || a.symbol.localeCompare(b.symbol) ||
     a.timeframe.localeCompare(b.timeframe)
@@ -3118,7 +3119,7 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
     const bestKey = best ? [best.symbol, best.timeframe, best.direction, best.score, best.entry].join("|") : "";
     if (best && bestKey !== tradingState.apaBestCandidateKey) {
       tradingState.apaBestCandidateKey = bestKey;
-      addResult("APA GLOBAL LEADER: " + best.symbol + " " + best.direction + " " +
+      addResult("APA GLOBAL " + best.status + ": " + best.symbol + " " + best.direction + " " +
         best.timeframe.toUpperCase() + " • score " + best.score.toFixed(1) +
         " • " + best.rr.toFixed(2) + "R. Other valid candidates remain available; demo risk limits still apply.");
     } else if (!best) {

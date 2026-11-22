@@ -193,6 +193,12 @@ void OnTick()
    APACandidate m5,m15;
    bool validM5=EvaluateAPACandidate(PERIOD_M5,d1,m5);
    bool validM15=EvaluateAPACandidate(PERIOD_M15,d1,m15);
+
+   // A closed candle may produce only one signal. Each timeframe has its own
+   // guard, so a fresh M5 candidate never blocks an independent M15 candidate.
+   if(validM5 && m5.candleTime==lastM5SignalBar) validM5=false;
+   if(validM15 && m15.candleTime==lastM15SignalBar) validM15=false;
+
    if(!validM5 && !validM15)
    {
       Print("APA WAIT: neither independent M5 nor M15 candidate qualified.");
@@ -204,6 +210,9 @@ void OnTick()
       chosen=(m5.score>=m15.score?m5:m15);
    else
       chosen=(validM5?m5:m15);
+
+   if(chosen.timeframe==PERIOD_M5) lastM5SignalBar=chosen.candleTime;
+   else if(chosen.timeframe==PERIOD_M15) lastM15SignalBar=chosen.candleTime;
 
    Print("APA ",(chosen.direction>0?"BUY":"SELL")," SIGNAL ONLY | ",
          EnumToString(chosen.timeframe)," independently qualified | ",

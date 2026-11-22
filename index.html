@@ -338,6 +338,8 @@
     <select id="bridgeStrategy"><option value="apa">APA</option><option value="smc">SMC</option><option value="both">BOTH (separate)</option></select>
     <label for="bridgeSymbols">Symbols (comma separated, exact MT5 Market Watch names)</label>
     <input id="bridgeSymbols" type="text" placeholder="e.g. XAUUSD, EURUSD">
+    <label><input id="bridgeAutoDiscover" type="checkbox"> Automatically discover symbols from MT5 Market Watch (Intraday only)</label>
+    <p>For Intraday, the connected MT5 terminal can publish up to 500 symbols currently visible in Market Watch. Scalping still requires exactly one manually selected pair.</p>
     <label>Timeframes allowed by style</label>
     <div id="bridgeTimeframes" class="result-item">Choose style to display allowed frames.</div>
     <label for="bridgeRisk">Risk per trade (%)</label><input id="bridgeRisk" type="number" min="0.01" max="5" step="0.01" value="0.5">

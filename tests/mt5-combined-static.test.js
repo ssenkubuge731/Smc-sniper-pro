@@ -202,4 +202,12 @@ check("MT5 feed rotation has independent cursors for fast, setup and context fra
   ["g_highPriorityPairCursor","g_setupPairCursor","g_contextPairCursor"].every(name=>bridge.includes(name)));
 check("MT5 feed rotation schedules two fast slots, one setup slot and one context slot",
   bridge.includes("scheduleSlot==0||scheduleSlot==1") && bridge.includes("scheduleSlot==2?1:0"));
-console.log("Combined MT5 static integration checks: " + passed + "/70 passed.");
+check("Worker timestamps heartbeats on receipt instead of trusting an EA-supplied timestamp",
+  /const receivedAt=new Date\(\)\.toISOString\(\)/.test(worker) && /receivedAt,\s*source/.test(worker));
+check("Public bridge status requires a fresh heartbeat and a connected terminal",
+  /ageSeconds<=90&&latest\.terminalConnected\?"ONLINE":"OFFLINE"/.test(worker));
+check("Bridge heartbeat is sent at startup and on the configured timer",
+  /EventSetTimer\(InpHeartbeatSeconds\)/.test(bridge) && /SendHeartbeat\(\);/.test(bridge) && /void OnTimer\(\)[\s\S]*?SendHeartbeat\(\)/.test(bridge));
+check("Heartbeat reports demo, real, contest or unknown account mode without exposing credentials",
+  /\\"accountMode\\":/.test(bridge) && !/InpBridgeToken.*payload/.test(bridge));
+console.log("Combined MT5 static integration checks: " + passed + "/74 passed.");

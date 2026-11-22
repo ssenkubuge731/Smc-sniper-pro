@@ -190,4 +190,6 @@ check("Worker rejects future-dated heartbeat timestamps as invalid",
   /if\\(ageSeconds<0\\)return json\\(\\{status:"INVALID_TIMESTAMP"/.test(worker));
 check("Worker rejects future-dated market-data timestamps as invalid",
   /if\\(ageSeconds<0\\)return json\\(\\{status:"INVALID_TIMESTAMP",ageSeconds:null,symbol,timeframe/.test(worker));
-console.log("Combined MT5 static integration checks: " + passed + "/64 passed.");
+check("MT5 bridge requests candles starting at shift 1 to exclude the forming candle",
+  /CopyRates\\(symbol,tf,1,count,rates\\)/.test(bridge));
+console.log("Combined MT5 static integration checks: " + passed + "/65 passed.");

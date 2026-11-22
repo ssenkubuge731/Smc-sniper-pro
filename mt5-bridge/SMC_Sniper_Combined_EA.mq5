@@ -99,10 +99,12 @@ bool SharedSendCommand(const string symbol,const string strategy,
                     IntegerToString((int)candleTime);
    string slJson=(mode=="scalping"?"null":DoubleToString(sl,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS)));
    string tpJson=(mode=="scalping"?"null":DoubleToString(tp,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS)));
+   string strategyLower=strategy;
+   StringToLower(strategyLower);
    string payload="{\"signal\":{"+
       "\"signalKey\":\""+SharedJsonEscape(signalKey)+"\","+
       "\"symbol\":\""+SharedJsonEscape(symbol)+"\","+
-      "\"strategy\":\""+StringToLower(strategy)+"\","+
+      "\"strategy\":\""+strategyLower+"\","+
       "\"mode\":\""+mode+"\","+
       "\"timeframe\":\""+frame+"\","+
       "\"side\":\""+side+"\","+
@@ -111,8 +113,8 @@ bool SharedSendCommand(const string symbol,const string strategy,
    char data[],result[];
    int count=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);
    if(count>0)ArrayResize(data,count-1);
-   string responseHeaders,headers="Content-Type: application/json\\r\\n"+
-      "Authorization: Bearer "+InpBridgeToken+"\\r\\n";
+   string responseHeaders,headers="Content-Type: application/json\r\n"+
+      "Authorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
    int status=WebRequest("POST",InpCommandURL,headers,InpCommandTimeoutMs,
                          data,result,responseHeaders);

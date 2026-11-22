@@ -543,6 +543,23 @@ test("evaluate attaches per-frame plans and only marks valid plans trade-ready",
  assert.ok(chosen===null||chosen.tradeReady,"best() must only return trade-ready records");
 });
 
+test("SMC Scalping publishes confirmed M1/M5 entries without waiting for SL/TP or RR",()=>{
+  const sym="FAST-SCALP-"+Date.now();emittedEvents.length=0;
+  const record=engine.evaluate(sym,"1m",bullPattern(),"scalping");
+  assert.equal(record.confirmed,true,"synthetic bullish scalp fixture must confirm");
+  assert.equal(record.tradeReady,true,"confirmed scalp must be trade-ready without a structural plan");
+  assert.equal(record.tradePlan.scalp,true);
+  assert.equal(record.tradePlan.entry,record.price);
+  assert.equal(record.tradePlan.sl,null);
+  assert.equal(record.tradePlan.tp,null);
+  assert.equal(record.tradePlan.rr,null);
+  assert.ok(emittedEvents.some(e=>e.type==="smc:signal"&&e.detail.tradePlan.scalp),
+    "fast scalp signal must publish to the existing app listener");
+  const intraday=engine.evaluate(sym+"-INTRA","1m",bullPattern(),"intraday");
+  assert.ok(intraday.tradePlan,"Intraday still builds its structural plan");
+  assert.equal(intraday.tradeReady,!!(intraday.confirmed&&intraday.tradePlan&&!intraday.tradePlan.blocked),
+    "Intraday readiness remains SL/TP-plan gated");
+});
 test("scanner integration requires validated plans and rejects untradeable record",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  assert.match(source,/record\.tradePlan/,"scanner should use engine-attached plan");

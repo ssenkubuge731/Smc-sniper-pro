@@ -15,6 +15,7 @@ int hD1Fast=INVALID_HANDLE, hD1Slow=INVALID_HANDLE;
 int hH4Fast=INVALID_HANDLE, hH4Slow=INVALID_HANDLE;
 int hH1Fast=INVALID_HANDLE, hH1Slow=INVALID_HANDLE;
 datetime lastM5Bar=0, lastM15Bar=0;
+datetime lastM5SignalBar=0, lastM15SignalBar=0;
 
 struct APACandidate
 {

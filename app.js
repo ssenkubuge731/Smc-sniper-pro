@@ -294,6 +294,7 @@ const MT5_PUBLIC_STATUS_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.w
 const MT5_CONFIG_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/config";
 const MT5_CONTROL_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/control";
 const MT5_MARKET_DATA_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/market-data";
+const MT5_SYMBOLS_URL = "https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/symbols";
 const BRIDGE_ALLOWED_FRAMES = {
   scalping: ["1m","5m"],
   intraday: ["1m","5m","15m","30m","1h"]
@@ -354,9 +355,9 @@ async function syncMT5BridgeConfig(){
   const symbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
   const timeframes=Array.from(document.querySelectorAll('[data-bridge-tf="1"]:checked')).map(x=>x.value);
   if(token.length<24){setText("bridgeConfigStatus","Enter the private bridge token (minimum 24 characters) locally.");return;}
-  if(!symbols.length){setText("bridgeConfigStatus","Enter at least one MT5 symbol name.");return;}
+  if(!symbols.length&&!autoDiscoverSymbols){setText("bridgeConfigStatus","Enter MT5 symbols or enable Market Watch auto-discovery for Intraday.");return;}
   if(!timeframes.length){setText("bridgeConfigStatus","Select at least one allowed timeframe.");return;}
-  const payload={version:1,mode,strategy,symbols,timeframes,
+  const payload={version:1,mode,strategy,autoDiscoverSymbols,symbols,timeframes,
     riskPercent:Number(valueOf("bridgeRisk")),maxOpenTrades:Number(valueOf("bridgeMaxTrades")),
     dailyLossLimitPercent:Number(valueOf("bridgeDailyLoss")),maxConsecutiveLosses:Number(valueOf("bridgeLossStreak")),
     demoOnly:true,liveLocked:true};
@@ -3198,6 +3199,15 @@ async function fetchMT5MarketDataWithRetry(url,options={},attempts=3){
   }
   throw lastError||new Error("MT5 market-data request failed after retries");
 }
+async function fetchMT5DiscoveredSymbols(){
+  const token=valueOf("bridgeToken").trim();
+  if(token.length<24)throw new Error("Enter the private bridge token locally to read discovered symbols.");
+  const response=await fetch(MT5_SYMBOLS_URL,{headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("Symbol discovery HTTP "+response.status));
+  if(data.status!=="FRESH"||!Array.isArray(data.symbols)||!data.symbols.length)throw new Error("No fresh MT5 Market Watch symbols yet. Keep the EA connected and Market Watch populated.");
+  return [...new Set(data.symbols.map(x=>String(x||"").trim()).filter(Boolean))];
+}
 async function scanMT5MarketData(){
   if(!tradingState.running||tradingState.broker!=="mt5"||tradingState.mt5ScanInProgress)return;
   tradingState.mt5ScanInProgress=true;
@@ -3205,7 +3215,8 @@ async function scanMT5MarketData(){
     const mode=valueOf("bridgeMode")||tradingState.mode||"scalping";
     const strategy=valueOf("bridgeStrategy")||tradingState.strategy||"apa";
     const rawSymbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
-    const symbols=getScanSymbolsForMode(rawSymbols,mode,strategy);
+    const autoDiscover=valueOf("bridgeAutoDiscover")==="on"&&mode==="intraday";
+    const symbols=getScanSymbolsForMode(autoDiscover?await fetchMT5DiscoveredSymbols():rawSymbols,mode,strategy);
     if(mode==="scalping"&&(strategy==="smc"||strategy==="both")&&symbols.length!==1){
       setText("scannerStatus","SMC Scalping requires exactly one user-selected MT5 pair. Enter one symbol only.");
       return;
@@ -3288,8 +3299,9 @@ function startMT5Scanner(){
   const mode=valueOf("bridgeMode")||"scalping";
   const strategy=valueOf("bridgeStrategy")||"apa";
   const rawSymbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
+  const autoDiscover=valueOf("bridgeAutoDiscover")==="on"&&mode==="intraday";
   const symbols=getScanSymbolsForMode(rawSymbols,mode,strategy);
-  if(!symbols.length){
+  if(!symbols.length&&!autoDiscover){
     const message=mode==="scalping"&&(strategy==="smc"||strategy==="both")
       ?"SMC Scalping requires exactly one user-selected MT5 pair. Enter one symbol only."
       :"MT5 scanner requires at least one symbol in bridge settings.";

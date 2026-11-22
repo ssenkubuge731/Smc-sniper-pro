@@ -279,6 +279,7 @@ export class MT5CommandQueue {
   async fetch(request){
     const url=new URL(request.url),now=Date.now();
     let commands=await this.state.storage.get("commands")||[];
+    for(const item of commands)if(["PENDING","DISPATCHED"].includes(item.status)&&Date.parse(item.expiresAt)<=now)item.status="EXPIRED";
     if(url.pathname==="/enqueue"&&request.method==="POST"){
       const command=await request.json();
       if(!command||!validText(command.commandId,80)||!validText(command.symbol,32)||

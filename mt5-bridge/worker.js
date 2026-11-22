@@ -1,7 +1,6 @@
 /**
- * SMC Sniper Pro APA — authenticated MT5 read-only bridge.
- * Routes: public heartbeat/config status; authenticated heartbeat, status, config read/write.
- * No order/trading command routes are implemented.
+ * SMC Sniper Pro APA — authenticated MT5 bridge with demo-only command queue.
+ * Order commands are queued only; an MT5 EA execution path is not yet deployed.
  */
 const MAX_BODY_BYTES = 32768;
 const MARKET_DATA_TTL_SECONDS = 180;
@@ -193,7 +192,10 @@ export default {
         Math.abs(tp-entry)/Math.abs(entry-sl)<2))){
       return json({error:"Signal does not match the saved strategy, timeframe, symbol or risk rules"},400);
     }
-    const command={commandId:crypto.randomUUID(),type:"OPEN_MARKET",symbol,side,strategy,mode,
+    if(!validText(signal?.signalKey,240))return json({error:"A stable signal key is required for duplicate protection"},400);
+    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(signal.signalKey));
+    const commandId="sig-"+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("").slice(0,48);
+    const command={commandId,signalKey:signal.signalKey,type:"OPEN_MARKET",symbol,side,strategy,mode,
       timeframe,entry,sl,tp,riskPercent:config.riskPercent,maxOpenTrades:config.maxOpenTrades,
       dailyLossLimitPercent:config.dailyLossLimitPercent,maxConsecutiveLosses:config.maxConsecutiveLosses,
       demoOnly:true,liveLocked:true,createdAt:new Date().toISOString(),

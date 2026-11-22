@@ -201,8 +201,8 @@ bool FetchAndApplyCloudConfig()
    {Print("Cloud config REJECTED: risk controls invalid.");return false;}
    if(mode=="scalping"&&!SymbolSelect(symbols[0],true))
    {Print("Cloud config REJECTED: selected scalp symbol unavailable in this MT5 terminal: ",symbols[0]);return false;}
-   if((strategy=="apa"||strategy=="both")&&mode=="intraday"&&ArraySize(symbols)>0&&
-      !discover&&symbols[0]!=_Symbol)
+   if((strategy=="apa"||strategy=="both")&&mode=="intraday"&&
+      (ArraySize(symbols)<1||symbols[0]!=_Symbol))
    {Print("Cloud config REJECTED: APA module currently analyses the chart symbol; attach EA to ",symbols[0]);return false;}
    g_mode=(mode=="scalping"?SMC_SCALPING:SMC_INTRADAY);
    g_strategy=(strategy=="apa"?STRATEGY_APA:strategy=="smc"?STRATEGY_SMC:STRATEGY_BOTH);
@@ -495,7 +495,7 @@ void SMCBuildState()
    for(int s=0;s<total;s++)
    {
       string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
-      if(symbol=="")continue;
+      if(symbol==""||!SymbolSelect(symbol,true))continue;
       for(int f=0;f<frameCount;f++)SMCAddState(symbol,frames[f]);
    }
 }
@@ -514,7 +514,7 @@ void SMCRefreshIntradaySymbols()
    for(int s=0;s<total;s++)
    {
       string symbol=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?g_configSymbols[s]:SymbolName(s,true));
-      if(symbol=="")continue;
+      if(symbol==""||!SymbolSelect(symbol,true))continue;
 
       for(int f=0;f<frameCount;f++)
       {

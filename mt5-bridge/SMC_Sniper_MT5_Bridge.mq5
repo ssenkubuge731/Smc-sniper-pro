@@ -19,6 +19,8 @@ int g_setupPairCursor = 0;
 int g_contextPairCursor = 0;
 int g_feedSlotCursor = 0;
 bool g_lastCommandRunning = false;
+bool g_heartbeatUnavailable = false;
+bool g_marketDataUnavailable = false;
 datetime g_lastUniversePublish = 0;
 
 string JsonEscape(const string value)
@@ -68,6 +70,7 @@ bool SendHeartbeat()
 
    if(status == -1)
    {
+      g_heartbeatUnavailable = true;
       Print("SMC bridge heartbeat failed. WebRequest error: ", GetLastError(),
             ". Allow the bridge HTTPS origin in MT5 Tools > Options > Expert Advisors.");
       return false;
@@ -76,10 +79,13 @@ bool SendHeartbeat()
    string response = CharArrayToString(result, 0, -1, CP_UTF8);
    if(status < 200 || status >= 300)
    {
+      g_heartbeatUnavailable = true;
       Print("SMC bridge rejected heartbeat. HTTP ", status, ": ", response);
       return false;
    }
 
+   if(g_heartbeatUnavailable) Print("SMC bridge heartbeat recovered. HTTP ",status);
+   g_heartbeatUnavailable = false;
    Print("SMC bridge heartbeat accepted. HTTP ", status);
    return true;
 }
@@ -230,8 +236,10 @@ bool SendMarketData(const string symbol,const string timeframe,const ENUM_TIMEFR
    char data[],result[];int n=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);if(n>0)ArrayResize(data,n-1);
    string resultHeaders,headers="Content-Type: application/json\r\nAuthorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();int status=WebRequest("POST",InpMarketDataURL,headers,InpMarketDataTimeoutMs,data,result,resultHeaders);
-   if(status==-1){Print("MT5 candle publish failed ",symbol," ",timeframe," err=",GetLastError());return false;}
-   if(status<200||status>=300){Print("MT5 candle publish HTTP ",status," ",CharArrayToString(result,0,-1,CP_UTF8));return false;}
+   if(status==-1){g_marketDataUnavailable=true;Print("MT5 candle publish failed ",symbol," ",timeframe," err=",GetLastError());return false;}
+   if(status<200||status>=300){g_marketDataUnavailable=true;Print("MT5 candle publish HTTP ",status," ",CharArrayToString(result,0,-1,CP_UTF8));return false;}
+   if(g_marketDataUnavailable) Print("MT5 market-data publishing recovered for ",symbol," ",timeframe);
+   g_marketDataUnavailable=false;
    return true;
 }
 bool GetJsonBoolean(const string json,const string key)

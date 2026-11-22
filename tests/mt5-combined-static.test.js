@@ -160,4 +160,13 @@ check("command polling and acknowledgement use valid HTTP CRLF header separators
   !ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\\\\r\\\\n";`));
 check("command acknowledgement payload uses JSON escaped quotes correctly",
   ea.includes(String.raw`string payload="{\"commandId\":\""+SharedJsonEscape(commandId)+"\",\"status\":\""+status+"\",\"message\":\""+SharedJsonEscape(message)+"\"}";`));
-console.log("Combined MT5 static integration checks: " + passed + "/54 passed.");
+check("SMC engine calculates a minimum-2R intraday target from structural invalidation",
+  /riskDistance=\(direction>0 \? out\.entry-out\.invalidation/.test(smc) &&
+  /out\.entry\+\(2\.0\*riskDistance\)/.test(smc) &&
+  /out\.entry-\(2\.0\*riskDistance\)/.test(smc));
+check("SMC engine rejects zero, negative or invalid structural risk distance",
+  /!MathIsValidNumber\(riskDistance\) \|\| riskDistance<=0\.0/.test(smc));
+check("SMC engine normalizes and validates the calculated target",
+  /out\.target=NormalizeDouble/.test(smc) &&
+  /!MathIsValidNumber\(out\.target\) \|\| out\.target<=0\.0/.test(smc));
+console.log("Combined MT5 static integration checks: " + passed + "/57 passed.");

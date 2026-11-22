@@ -992,6 +992,8 @@ test("MT5 bridge config sync stays authenticated, bounded and demo/live locked",
  assert.match(worker,/MAX_BODY_BYTES = 32768/,"request body size bounded");
  assert.doesNotMatch(worker,/OrderSend|trade-command|\/mt5\/order/,"worker exposes no order execution route");
  assert.match(worker,/public-config/,"public config endpoint is metadata-only");
+ assert.match(worker,/\/mt5\/symbols/,"authenticated Market Watch symbol-list endpoint exists");
+ assert.match(worker,/market-universe/,"Worker stores the discovered Market Watch universe");
 });
 test("website config sync sends selected settings but never persists bridge token",()=>{
  const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
@@ -1003,6 +1005,8 @@ test("website config sync sends selected settings but never persists bridge toke
  const fn=app.slice(start,end);
  assert.match(fn,/Authorization.*Bearer.*token/,"token is sent only in auth header");
  assert.match(fn,/demoOnly:true,liveLocked:true/,"website config forces demo/live lock");
+ assert.match(fn,/autoDiscoverSymbols/,"website config sends the Market Watch discovery selection");
+ assert.match(html,/id="bridgeAutoDiscover"/,"Intraday Market Watch auto-discovery toggle exists");
  assert.match(fn,/MT5_CONFIG_URL/,"config is sent to bridge API");
  assert.doesNotMatch(fn,/localStorage|STORAGE_KEY/,"token/config is not persisted by sync handler");
 });
@@ -1684,6 +1688,11 @@ test("MT5 EA bounds feed uploads and protects heartbeat cadence",()=>{
  assert.match(ea,/g_pairCursor=\(start\+attempted\)%totalPairs/);
  assert.doesNotMatch(ea,/InpSymbolsPerCycle|g_symbolCursor/);
  assert.match(ea,/InpRequestsPerCycle < 1 \|\| InpRequestsPerCycle > 10/);
+ assert.match(ea,/input string InpSymbolsURL/,"EA has the authenticated Market Watch discovery endpoint");
+ assert.match(ea,/SymbolsTotal\(true\)/,"EA enumerates symbols visible in Market Watch");
+ assert.match(ea,/SymbolName\(i,true\)/,"EA publishes actual terminal symbol names");
+ assert.match(ea,/autoDiscoverSymbols/,"EA switches its feed universe when auto-discovery is enabled");
+ assert.match(ea,/InpSymbolsURL/,"EA publishes the discovered universe to the cloud bridge");
  assert.match(ea,/input int\s+InpMarketDataTimeoutMs = 3000/);
  assert.match(ea,/InpMarketDataTimeoutMs < 1000 \|\| InpMarketDataTimeoutMs > 10000/);
  assert.match(ea,/WebRequest\("POST",InpMarketDataURL,headers,InpMarketDataTimeoutMs/);

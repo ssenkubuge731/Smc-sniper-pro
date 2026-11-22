@@ -1,5 +1,5 @@
 #property strict
-#property version "0.12"
+#property version "0.13"
 #property description "SMC Sniper Pro combined APA + SMC DEMO signal EA"
 
 
@@ -19,6 +19,9 @@ input int InpSMCLookback=20;
 input int InpScanSeconds=2;
 input int InpMaxSymbolsPerCycle=12;
 input bool InpRequireDemoAccount=true;
+input string InpCommandURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/commands";
+input string InpBridgeToken="";
+input int InpCommandTimeoutMs=5000;
 
 struct SMCScanState
 {
@@ -49,6 +52,84 @@ struct SharedSignalRecord
 };
 SharedSignalRecord g_sharedSignals[];
 bool SMCHasOpposingExposure(const string symbol,const int direction);
+
+
+string SharedFrameText(const ENUM_TIMEFRAMES timeframe)
+{
+   switch(timeframe)
+   {
+      case PERIOD_M1:return "1m";
+      case PERIOD_M5:return "5m";
+      case PERIOD_M15:return "15m";
+      case PERIOD_M30:return "30m";
+      case PERIOD_H1:return "1h";
+   }
+   return "";
+}
+string SharedJsonEscape(const string value)
+{
+   string out=value;
+   StringReplace(out,"\\","\\\\");
+   StringReplace(out,"\"","\\\"");
+   StringReplace(out,"\r","");
+   StringReplace(out,"\n"," ");
+   return out;
+}
+bool SharedSendCommand(const string symbol,const string strategy,
+                       const ENUM_TIMEFRAMES timeframe,const int direction,
+                       const double entry,const double sl,const double tp,
+                       const datetime candleTime)
+{
+   if(StringLen(InpBridgeToken)<24 || InpCommandTimeoutMs<1000 ||
+      InpCommandTimeoutMs>10000)
+   {
+      Print("COMMAND QUEUE: token/timeout not configured; signal remains local only.");
+      return false;
+   }
+   if(!SMCIsDemo() || !InpRequireDemoAccount)
+   {
+      Print("COMMAND QUEUE BLOCKED: demo-only safeguard.");
+      return false;
+   }
+   string mode=(InpTradingMode==SMC_SCALPING?"scalping":"intraday");
+   string side=(direction>0?"BUY":"SELL");
+   string frame=SharedFrameText(timeframe);
+   if(frame=="")return false;
+   string signalKey=symbol+"|"+strategy+"|"+mode+"|"+frame+"|"+side+"|"+
+                    IntegerToString((int)candleTime);
+   string slJson=(mode=="scalping"?"null":DoubleToString(sl,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS)));
+   string tpJson=(mode=="scalping"?"null":DoubleToString(tp,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS)));
+   string payload="{\"signal\":{"+
+      "\"signalKey\":\""+SharedJsonEscape(signalKey)+"\","+
+      "\"symbol\":\""+SharedJsonEscape(symbol)+"\","+
+      "\"strategy\":\""+StringToLower(strategy)+"\","+
+      "\"mode\":\""+mode+"\","+
+      "\"timeframe\":\""+frame+"\","+
+      "\"side\":\""+side+"\","+
+      "\"entry\":"+DoubleToString(entry,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS))+","+
+      "\"sl\":"+slJson+",\"tp\":"+tpJson+"}}";
+   char data[],result[];
+   int count=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);
+   if(count>0)ArrayResize(data,count-1);
+   string responseHeaders,headers="Content-Type: application/json\\r\\n"+
+      "Authorization: Bearer "+InpBridgeToken+"\\r\\n";
+   ResetLastError();
+   int status=WebRequest("POST",InpCommandURL,headers,InpCommandTimeoutMs,
+                         data,result,responseHeaders);
+   if(status==-1)
+   {
+      Print("COMMAND QUEUE transport failed: WebRequest error ",GetLastError());
+      return false;
+   }
+   string response=CharArrayToString(result,0,-1,CP_UTF8);
+   if(status<200 || status>=300)
+   {
+      Print("COMMAND QUEUE rejected candidate. HTTP ",status,": ",response);
+      return false;
+   }
+   Print("COMMAND QUEUE accepted candidate. HTTP ",status,": ",response);
+   return true;
+}
 
 bool SharedValidateCandidate(const string symbol,const string strategy,
                              const ENUM_TIMEFRAMES timeframe,const int direction,
@@ -139,7 +220,8 @@ bool SharedValidateCandidate(const string symbol,const string strategy,
    g_sharedSignals[n].direction=direction;
    g_sharedSignals[n].candleTime=candleTime;
    Print("SHARED PIPELINE ACCEPTED: ",strategy," ",(direction>0?"BUY":"SELL"),
-         " | ",symbol," ",EnumToString(timeframe)," | signal-only; no order sent.");
+         " | ",symbol," ",EnumToString(timeframe)," | forwarding command; execution disabled.");
+   SharedSendCommand(symbol,strategy,timeframe,direction,entry,sl,tp,candleTime);
    return true;
 }
 

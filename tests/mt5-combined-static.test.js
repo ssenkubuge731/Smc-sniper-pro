@@ -217,4 +217,19 @@ check("MT5 read-only market-data publishing runs on startup while analysis is st
 check("Website STOP pauses analysis state but does not gate the read-only market-data publisher",
   /g_lastCommandRunning=requested/.test(bridge) &&
   !/if\(g_lastCommandRunning\) PublishConfiguredMarketData\(\)/.test(bridge));
-console.log("Combined MT5 static integration checks: " + passed + "/76 passed.");
+
+check("Heartbeat reports recovery after a previously failed WebRequest",
+  bridge.includes("g_heartbeatUnavailable = true;") &&
+  bridge.includes("if(g_heartbeatUnavailable) Print(\"SMC bridge heartbeat recovered. HTTP \",status);") &&
+  bridge.includes("g_heartbeatUnavailable = false;"));
+check("Market-data publisher reports recovery after a previously failed request",
+  bridge.includes("g_marketDataUnavailable=true;") &&
+  bridge.includes("if(g_marketDataUnavailable) Print(\"MT5 market-data publishing recovered for \",symbol,\" \",timeframe);") &&
+  bridge.includes("g_marketDataUnavailable=false;"));
+check("Heartbeat failure is not treated as success and is retried by the recurring timer",
+  /if\(status == -1\)[\s\S]*?g_heartbeatUnavailable = true;[\s\S]*?return false;/.test(bridge) &&
+  /void OnTimer\(\)[\s\S]*?SendHeartbeat\(\);/.test(bridge));
+check("Market-data HTTP failures remain failures and future timer cycles can retry",
+  /if\(status==-1\)\{g_marketDataUnavailable=true;[\s\S]*?return false;\}/.test(bridge) &&
+  /void OnTimer\(\)[\s\S]*?PublishConfiguredMarketData\(\);/.test(bridge));
+console.log("Combined MT5 static integration checks: " + passed + "/80 passed.");

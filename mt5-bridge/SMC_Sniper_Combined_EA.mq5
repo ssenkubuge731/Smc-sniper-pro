@@ -1,5 +1,5 @@
 #property strict
-#property version "0.11"
+#property version "0.12"
 #property description "SMC Sniper Pro combined APA + SMC DEMO signal EA"
 
 
@@ -9,6 +9,103 @@
 
 // Pre-trade guard: reject a candidate if this symbol already has exposure
 // in the opposite direction. This is a safety check only; it does not trade.
+struct SharedSignalRecord
+{
+   string symbol;
+   string strategy;
+   ENUM_TIMEFRAMES timeframe;
+   int direction;
+   datetime candleTime;
+};
+SharedSignalRecord g_sharedSignals[];
+
+bool SharedValidateCandidate(const string symbol,const string strategy,
+                             const ENUM_TIMEFRAMES timeframe,const int direction,
+                             const double entry,const double sl,const double tp,
+                             const datetime candleTime)
+{
+   if(!SMCIsDemo())
+   {
+      Print("SHARED PIPELINE BLOCKED: demo account required.");
+      return false;
+   }
+   if(symbol=="" || direction==0 || candleTime<=0 || entry<=0.0 ||
+      !MathIsValidNumber(entry) || !MathIsValidNumber(sl) || !MathIsValidNumber(tp))
+   {
+      Print("SHARED PIPELINE BLOCKED: malformed candidate | ",strategy," ",symbol);
+      return false;
+   }
+   if(InpTradingMode==SMC_SCALPING)
+   {
+      if(strategy!="SMC" || (timeframe!=PERIOD_M1 && timeframe!=PERIOD_M5))
+      {
+         Print("SHARED PIPELINE BLOCKED: Scalping accepts SMC M1/M5 only.");
+         return false;
+      }
+   }
+   else
+   {
+      if(strategy=="APA" && timeframe!=PERIOD_M5 && timeframe!=PERIOD_M15)
+      {
+         Print("SHARED PIPELINE BLOCKED: APA entry timeframe must be M5 or M15.");
+         return false;
+      }
+      if(sl<=0.0 || tp<=0.0)
+      {
+         Print("SHARED PIPELINE BLOCKED: Intraday candidate requires SL and TP.");
+         return false;
+      }
+      double risk=MathAbs(entry-sl);
+      double reward=MathAbs(tp-entry);
+      if(risk<=0.0 || reward/risk<2.0)
+      {
+         Print("SHARED PIPELINE BLOCKED: Intraday reward/risk below 2R.");
+         return false;
+      }
+      if((direction>0 && !(sl<entry && tp>entry)) ||
+         (direction<0 && !(sl>entry && tp<entry)))
+      {
+         Print("SHARED PIPELINE BLOCKED: Intraday price direction invalid.");
+         return false;
+      }
+   }
+
+   for(int i=0;i<ArraySize(g_sharedSignals);i++)
+   {
+      SharedSignalRecord prior=g_sharedSignals[i];
+      if(prior.symbol!=symbol || prior.timeframe!=timeframe ||
+         prior.candleTime!=candleTime)continue;
+      if(prior.strategy==strategy)
+      {
+         Print("SHARED PIPELINE BLOCKED: duplicate candidate | ",strategy," ",symbol);
+         return false;
+      }
+      if(prior.direction!=direction)
+      {
+         Print("SHARED PIPELINE BLOCKED: APA/SMC opposing candidates | ",symbol,
+               " ",EnumToString(timeframe));
+         return false;
+      }
+   }
+
+   if(SMCHasOpposingExposure(symbol,direction))
+   {
+      Print("SHARED PIPELINE BLOCKED: opposing MT5 position/pending order | ",symbol);
+      return false;
+   }
+
+   int n=ArraySize(g_sharedSignals);
+   if(ArrayResize(g_sharedSignals,n+1)!=n+1)return false;
+   g_sharedSignals[n].symbol=symbol;
+   g_sharedSignals[n].strategy=strategy;
+   g_sharedSignals[n].timeframe=timeframe;
+   g_sharedSignals[n].direction=direction;
+   g_sharedSignals[n].candleTime=candleTime;
+   Print("SHARED PIPELINE ACCEPTED: ",strategy," ",(direction>0?"BUY":"SELL"),
+         " | ",symbol," ",EnumToString(timeframe)," | signal-only; no order sent.");
+   return true;
+}
+
 bool SMCHasOpposingExposure(const string symbol,const int direction)
 {
    for(int i=0;i<PositionsTotal();i++)
@@ -172,10 +269,9 @@ void SMCEvaluateState(const int index)
    SMCSignal signal;
    if(!SMCEvaluate(symbol,tf,InpSMCLookback,signal)||!signal.valid)return;
    if(signal.candleTime==g_states[index].lastSignalBar)return;
-   if(SMCHasOpposingExposure(symbol,signal.direction))
+   if(!SharedValidateCandidate(symbol,"SMC",tf,signal.direction,signal.entry,
+                                signal.invalidation,signal.target,signal.candleTime))
    {
-      Print("SMC ENTRY BLOCKED: opposing position or pending order exists | ",symbol,
-            " ",SMCFrameName(tf));
       g_states[index].lastSignalBar=signal.candleTime;
       return;
    }
@@ -252,11 +348,19 @@ int OnInit()
 }
 void OnTick()
 {
-   if(g_apaInitialized)APAProcessTick();
+   // Strategy evaluation is centralized on the bounded timer cycle below.
 }
 void OnTimer()
 {
    if(InpStrategy==STRATEGY_SMC || InpStrategy==STRATEGY_BOTH)SMCScanCycle();
+
+   if(g_apaInitialized)
+   {
+      APACandidate candidate;
+      if(APAProcessTick(candidate))
+         SharedValidateCandidate(_Symbol,"APA",candidate.timeframe,candidate.direction,
+                                 candidate.entry,candidate.sl,candidate.tp,candidate.candleTime);
+   }
 }
 void OnDeinit(const int reason)
 {

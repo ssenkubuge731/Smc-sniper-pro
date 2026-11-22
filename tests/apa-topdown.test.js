@@ -173,7 +173,7 @@ console.log("APA entry timing: 6 assertions passed");
 
 const shouldNotifyAPAEntry = extract(
   "function shouldNotifyAPAEntry(",
-  "\\nfunction buildGlobalAPAOpportunityBoard(",
+  "\nfunction buildGlobalAPAOpportunityBoard(",
   "shouldNotifyAPAEntry",
   { Array, Math }
 );

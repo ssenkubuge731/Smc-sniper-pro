@@ -197,6 +197,7 @@ function updateMode() {
     : "scalping";
 
   tradingState.mode = mode;
+  syncDashboardToBridge();
 
   const frames = TIMEFRAMES[mode];
   const previous = timeframeSelect.value;
@@ -261,6 +262,7 @@ function refreshTimeframeResults() {
 function syncStrategy(value) {
   if (!["apa", "smc", "both", "news"].includes(value)) value = "apa";
   tradingState.strategy = value;
+  syncDashboardToBridge();
   ["strategySelect", "scannerStrategy", "strategySettings"].forEach(id => {
     if ($(id)) $(id).value = value;
   });
@@ -384,6 +386,19 @@ function getBridgeFrames(mode,strategy){
   if(strategy==="both") return [...new Set([...BRIDGE_ALLOWED_FRAMES.intraday,...APA_REQUIRED_FRAMES])];
   return [...BRIDGE_ALLOWED_FRAMES.intraday];
 }
+function syncDashboardToBridge(){
+  const modeSelect=$("bridgeMode"),strategySelect=$("bridgeStrategy");
+  if(!modeSelect||!strategySelect)return;
+  const mode=tradingState.mode==="intraday"?"intraday":"scalping";
+  const strategy=["apa","smc","both"].includes(tradingState.strategy)?tradingState.strategy:"apa";
+  modeSelect.value=mode;
+  strategySelect.value=strategy;
+  renderBridgeTimeframes();
+  if(mode==="scalping"&&strategy==="apa")
+    setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Change Trading style to Intraday before syncing.");
+  else if(mode==="scalping"&&strategy==="both")
+    setText("bridgeConfigStatus","BOTH selected in Scalping: SMC runs on M1/M5; APA is paused until Intraday mode.");
+}
 function renderBridgeTimeframes(){
   const mode=valueOf("bridgeMode")||"scalping",box=$("bridgeTimeframes");
   if(!box)return;
@@ -402,6 +417,8 @@ async function syncMT5BridgeConfig(){
   const timeframes=Array.from(document.querySelectorAll('[data-bridge-tf="1"]:checked')).map(x=>x.value);
   if(token.length<24){setText("bridgeConfigStatus","Enter the private bridge token (minimum 24 characters) locally.");return;}
   if(!symbols.length&&!autoDiscoverSymbols){setText("bridgeConfigStatus","Enter MT5 symbols or enable Market Watch auto-discovery for Intraday.");return;}
+  if(mode==="scalping"&&strategy==="apa"){setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Select Intraday before syncing.");return;}
+  if(mode==="scalping"&&(strategy==="smc"||strategy==="both")&&symbols.length!==1){setText("bridgeConfigStatus","SMC Scalping requires exactly one selected MT5 symbol.");return;}
   if(!timeframes.length){setText("bridgeConfigStatus","Select at least one allowed timeframe.");return;}
   const payload={version:1,mode,strategy,autoDiscoverSymbols,symbols,timeframes,
     riskPercent:Number(valueOf("bridgeRisk")),maxOpenTrades:Number(valueOf("bridgeMaxTrades")),
@@ -3769,18 +3786,16 @@ function initApp() {
   $("connectMT5")?.addEventListener("click", prepareMT5Connection);
   $("refreshMT5Bridge")?.addEventListener("click", refreshMT5BridgeStatus);
   $("bridgeMode")?.addEventListener("change", () => {
-    if (valueOf("bridgeMode") === "scalping" && ["apa", "both"].includes(valueOf("bridgeStrategy"))) {
-      $("bridgeStrategy").value = "smc";
-      setText("bridgeConfigStatus", "Scalping supports SMC only. APA/BOTH require Intraday; strategy adjusted to SMC.");
-    }
     renderBridgeTimeframes();
+    if(valueOf("bridgeMode")==="scalping"&&valueOf("bridgeStrategy")==="apa")
+      setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Choose Intraday or SMC/BOTH Scalping.");
+    else if(valueOf("bridgeMode")==="scalping"&&valueOf("bridgeStrategy")==="both")
+      setText("bridgeConfigStatus","BOTH Scalping runs SMC M1/M5; APA remains paused until Intraday.");
   });
   $("bridgeStrategy")?.addEventListener("change", () => {
-    if (["apa", "both"].includes(valueOf("bridgeStrategy")) && valueOf("bridgeMode") === "scalping") {
-      $("bridgeMode").value = "intraday";
-      setText("bridgeConfigStatus", "APA is Intraday-only. Trading style adjusted to Intraday.");
-    }
     renderBridgeTimeframes();
+    if(valueOf("bridgeMode")==="scalping"&&valueOf("bridgeStrategy")==="apa")
+      setText("bridgeConfigStatus","APA is Intraday-only in the combined MT5 EA. Choose Intraday before syncing.");
   });
   $("syncBridgeConfig")?.addEventListener("click", syncMT5BridgeConfig);
   $("refreshBridgeConfig")?.addEventListener("click", refreshMT5BridgeConfig);

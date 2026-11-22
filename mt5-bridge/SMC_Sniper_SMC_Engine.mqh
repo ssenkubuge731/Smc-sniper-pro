@@ -182,6 +182,25 @@ bool SMCEvaluate(const string symbol,const ENUM_TIMEFRAMES tf,
    else
       out.invalidation=MathMax(r[sweepBar].high,r[signalBar].high);
 
+   // Intraday validation requires a correctly oriented minimum-2R target.
+   // Scalping ignores SL/TP in the queue payload and remains non-blocking.
+   double riskDistance=(direction>0 ? out.entry-out.invalidation :
+                                      out.invalidation-out.entry);
+   if(!MathIsValidNumber(riskDistance) || riskDistance<=0.0)
+   {
+      out.valid=false;
+      return false;
+   }
+   int symbolDigits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
+   out.target=NormalizeDouble(direction>0 ?
+                              out.entry+(2.0*riskDistance) :
+                              out.entry-(2.0*riskDistance),symbolDigits);
+   if(!MathIsValidNumber(out.target) || out.target<=0.0)
+   {
+      out.valid=false;
+      return false;
+   }
+
    if(out.sweep && (direction>0?bullMSS:bearMSS))
       out.model="Liquidity sweep -> MSS -> displacement";
    else if(out.structureBreak && out.displacement && out.fvg)

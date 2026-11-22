@@ -73,4 +73,16 @@ check("combined sources contain no order execution API calls",
   !/\bOrderSend\s*\(|\bCTrade\b|\bPositionOpen\s*\(|\btrade\s*\.\s*(Buy|Sell)\s*\(/i.test(eaCode+apaCode+smcCode));
 check("signal-only status is explicit",
   /SIGNAL ONLY|Signal-only/.test(ea) && /ORDER EXECUTION DISABLED/.test(apa));
-console.log("Combined MT5 static integration checks: " + passed + "/20 passed.");
+
+const app = fs.readFileSync("app.js", "utf8");
+check("dashboard mode selection synchronizes bridge mode",
+  /tradingState\.mode = mode;\s*syncDashboardToBridge\(\);/.test(app));
+check("dashboard strategy selection synchronizes bridge strategy",
+  /tradingState\.strategy = value;\s*syncDashboardToBridge\(\);/.test(app));
+check("bridge config posts the selected mode and strategy",
+  /const payload=\{version:1,mode,strategy,autoDiscoverSymbols,symbols,timeframes/.test(app));
+check("SMC Scalping bridge configuration requires exactly one symbol",
+  /mode==="scalping"&&\(strategy==="smc"\|\|strategy==="both"\)&&symbols\.length!==1/.test(app));
+check("APA-only Scalping bridge configuration is blocked",
+  /mode==="scalping"&&strategy==="apa"/.test(app));
+console.log("Combined MT5 static integration checks: " + passed + "/25 passed.");

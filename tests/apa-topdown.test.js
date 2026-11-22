@@ -171,6 +171,23 @@ assert.equal(evaluateAPAEntryTiming("BUY", 100, 99, NaN).valid, false,
   "missing live price is rejected");
 console.log("APA entry timing: 6 assertions passed");
 
+const shouldNotifyAPAEntry = extract(
+  "function shouldNotifyAPAEntry(",
+  "\\nfunction buildGlobalAPAOpportunityBoard(",
+  "shouldNotifyAPAEntry",
+  { Array, Math }
+);
+const firstNotice = shouldNotifyAPAEntry("EURUSD|5m|BUY|1000", []);
+assert.equal(firstNotice.notify, true, "new APA setup triggers its first entry notification");
+const repeatedNotice = shouldNotifyAPAEntry("EURUSD|5m|BUY|1000", firstNotice.seenSetupIds);
+assert.equal(repeatedNotice.notify, false, "same setup cannot notify twice");
+const anotherSetup = shouldNotifyAPAEntry("GBPUSD|15m|SELL|2000", repeatedNotice.seenSetupIds);
+assert.equal(anotherSetup.notify, true, "a different setup can notify independently");
+const boundedHistory = shouldNotifyAPAEntry("NEW-SETUP", Array.from({length:500},(_,i)=>"old-"+i), 500);
+assert.equal(boundedHistory.seenSetupIds.length, 500, "notification history remains bounded");
+assert.equal(boundedHistory.seenSetupIds.includes("NEW-SETUP"), true, "new setup remains in bounded history");
+console.log("APA duplicate notification guard: 5 assertions passed");
+
 const buildGlobalAPAOpportunityBoard = extract(
   "function buildGlobalAPAOpportunityBoard(",
   "\nfunction analyseAPATopDown(",

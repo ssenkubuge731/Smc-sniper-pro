@@ -57,7 +57,7 @@ string JsonValueStart(const string json,const string key)
    string needle=CharToString(34)+key+CharToString(34)+":";
    int p=StringFind(json,needle); if(p<0)return "";
    p+=StringLen(needle);
-   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '\\n'))p++;
+   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '\n'))p++;
    return StringSubstr(json,p);
 }
 string ConfigString(const string json,const string key)
@@ -118,7 +118,7 @@ bool FetchAndApplyCloudConfig()
 {
    if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
    char data[],result[]; string responseHeaders;
-   string headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";
+   string headers="Authorization: Bearer "+InpBridgeToken+"\\r\n";
    ResetLastError();
    int status=WebRequest("GET",InpConfigURL,headers,8000,data,result,responseHeaders);
    if(status==-1){Print("Cloud config request failed. WebRequest error ",GetLastError());return false;}
@@ -238,7 +238,7 @@ bool SharedSendCommand(const string symbol,const string strategy,
       Print("COMMAND QUEUE BLOCKED: demo-only safeguard.");
       return false;
    }
-   string mode=(InpTradingMode==SMC_SCALPING?"scalping":"intraday");
+   string mode=(g_mode==SMC_SCALPING?"scalping":"intraday");
    string side=(direction>0?"BUY":"SELL");
    string frame=SharedFrameText(timeframe);
    if(frame=="")return false;
@@ -404,11 +404,11 @@ bool SMCHasOpposingExposure(const string symbol,const int direction)
 int SMCFrames(ENUM_TIMEFRAMES &frames[])
 {
    ArrayResize(frames,0);
-   if(InpTradingMode==SMC_SCALPING)
+   if(g_mode==SMC_SCALPING)
    {
-      ArrayResize(frames,0);\n      if(HasConfigFrame("1m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M1;}\n      if(HasConfigFrame("5m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M5;}\n      return ArraySize(frames);
+      ArrayResize(frames,0);\n      if(!g_cloudConfigLoaded || HasConfigFrame("1m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M1;}\n      if(!g_cloudConfigLoaded || HasConfigFrame("5m")){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=PERIOD_M5;}\n      return ArraySize(frames);
    }
-   ArrayResize(frames,0);\n   ENUM_TIMEFRAMES all[5]={PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_M30,PERIOD_H1};\n   string names[5]={"1m","5m","15m","30m","1h"};\n   for(int i=0;i<5;i++)if(HasConfigFrame(names[i])){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=all[i];}\n   return ArraySize(frames);
+   ArrayResize(frames,0);\n   ENUM_TIMEFRAMES all[5]={PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_M30,PERIOD_H1};\n   string names[5]={"1m","5m","15m","30m","1h"};\n   for(int i=0;i<5;i++)if(!g_cloudConfigLoaded || HasConfigFrame(names[i])){int n=ArraySize(frames);ArrayResize(frames,n+1);frames[n]=all[i];}\n   return ArraySize(frames);
 }
 string SMCFrameName(const ENUM_TIMEFRAMES tf)
 {
@@ -441,7 +441,7 @@ void SMCBuildState()
    ENUM_TIMEFRAMES frames[];int frameCount=SMCFrames(frames);
    if(InpTradingMode==SMC_SCALPING)
    {
-      for(int f=0;f<frameCount;f++)SMCAddState(_Symbol,frames[f]);
+      string scalpSymbol=(g_cloudConfigLoaded&&ArraySize(g_configSymbols)>0?g_configSymbols[0]:_Symbol);\n      if(!SymbolSelect(scalpSymbol,true)){Print("Selected scalp symbol unavailable: ",scalpSymbol);return;}\n      for(int f=0;f<frameCount;f++)SMCAddState(scalpSymbol,frames[f]);
       return;
    }
    int total=(g_cloudConfigLoaded&&!g_autoDiscoverSymbols?ArraySize(g_configSymbols):SymbolsTotal(true));
@@ -455,7 +455,7 @@ void SMCBuildState()
 
 void SMCRefreshIntradaySymbols()
 {
-   if(InpTradingMode!=SMC_INTRADAY)return;
+   if(g_mode!=SMC_INTRADAY)return;
 
    // Rebuild from the current Market Watch list, preserving each existing
    // symbol/timeframe candle guard so refreshing cannot create duplicate signals.
@@ -540,6 +540,8 @@ void SMCScanCycle()
 }
 int OnInit()
 {
+   g_strategy=InpStrategy; g_mode=InpTradingMode;
+   FetchAndApplyCloudConfig();
    if(InpRequireDemoAccount&&!SMCIsDemo())
    {
       Print("SMC EA BLOCKED: DEMO account required. Live trading is locked.");
@@ -581,9 +583,7 @@ void OnTick()
 {
    // Strategy evaluation is centralized on the bounded timer cycle below.
 }
-void OnTimer()
-{
-   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
+void OnTimer()\n{\n   if(TimeCurrent()-g_lastConfigPoll>=InpConfigPollSeconds)\n   {\n      if(FetchAndApplyCloudConfig())\n      {\n         if(g_apaInitialized){APADeinitialize();g_apaInitialized=false;}\n         if((g_strategy==STRATEGY_APA||g_strategy==STRATEGY_BOTH)&&g_mode==SMC_INTRADAY)g_apaInitialized=APAInitialize();\n         SMCBuildState();\n         g_lastSymbolRefresh=TimeCurrent();\n      }\n   }\n   if(g_strategy==STRATEGY_SMC || g_strategy==STRATEGY_BOTH)SMCScanCycle();
 
    if(g_apaInitialized)
    {

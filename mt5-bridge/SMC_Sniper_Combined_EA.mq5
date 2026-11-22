@@ -18,7 +18,6 @@ input ENUM_SMC_MODE InpTradingMode=SMC_SCALPING;
 input int InpSMCLookback=20;
 input int InpScanSeconds=2;
 input int InpMaxSymbolsPerCycle=12;
-input bool InpRequireDemoAccount=true;
 input string InpConfigURL="https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/config";
 input string InpBridgeToken=""; // Set locally in MT5; never commit a real token.
 input int InpConfigPollSeconds=30;
@@ -277,7 +276,7 @@ bool SharedSendCommand(const string symbol,const string strategy,
       Print("COMMAND QUEUE: token/timeout not configured; signal remains local only.");
       return false;
    }
-   if(!SMCIsDemo() || !InpRequireDemoAccount)
+   if(!SMCIsDemo())
    {
       Print("COMMAND QUEUE BLOCKED: demo-only safeguard.");
       return false;
@@ -376,7 +375,7 @@ void SharedPollAndRejectCommand()
 {
    if(TimeCurrent()-g_lastCommandPoll<MathMax(1,InpCommandPollSeconds))return;
    g_lastCommandPoll=TimeCurrent();
-   if(!InpEnableQueueTransportTest || !g_cloudConfigLoaded || !SMCIsDemo() || !InpRequireDemoAccount ||
+   if(!InpEnableQueueTransportTest || !g_cloudConfigLoaded || !SMCIsDemo() ||
       StringLen(InpBridgeToken)<24)return;
    char data[],result[];
    string responseHeaders,headers="Authorization: Bearer "+InpBridgeToken+"\r\n";
@@ -643,7 +642,7 @@ void SMCEvaluateState(const int index)
    g_states[index].lastClosedBar=closedBar;
 
    SMCSignal signal;
-   if(!SMCEvaluate(symbol,tf,InpSMCLookback,signal)||!signal.valid)return;
+   if(!SMCEvaluate(symbol,tf,InpSMCLookback,g_mode==SMC_INTRADAY,signal)||!signal.valid)return;
    if(signal.candleTime==g_states[index].lastSignalBar)return;
    if(!SharedValidateCandidate(symbol,"SMC",tf,signal.direction,signal.entry,
                                 signal.invalidation,signal.target,signal.candleTime))
@@ -686,7 +685,7 @@ void SMCScanCycle()
 int OnInit()
 {
    g_strategy=InpStrategy; g_mode=InpTradingMode;
-   if(InpRequireDemoAccount&&!SMCIsDemo())
+   if(!SMCIsDemo())
    {
       Print("SMC EA BLOCKED: DEMO account required. Live trading is locked.");
       return INIT_FAILED;

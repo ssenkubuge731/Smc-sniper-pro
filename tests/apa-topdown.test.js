@@ -268,10 +268,14 @@ console.log("APA global opportunity board: 16 assertions passed");
 
 // MT5 APA EA regression: M5 and M15 are independent candidates, not a chain.
 const eaSource = fs.readFileSync("mt5-bridge/SMC_Sniper_APA_EA.mq5", "utf8");
-assert.match(eaSource, /EvaluateAPACandidate\(PERIOD_M5,d1,m5\)/,
-  "EA must evaluate M5 independently");
-assert.match(eaSource, /EvaluateAPACandidate\(PERIOD_M15,d1,m15\)/,
-  "EA must evaluate M15 independently");
+assert.match(eaSource, /EvaluateAPACandidate\(PERIOD_M5,contextDirection,m5\)/,
+  "EA must evaluate M5 independently using the weighted D1/H4/H1 context direction");
+assert.match(eaSource, /EvaluateAPACandidate\(PERIOD_M15,contextDirection,m15\)/,
+  "EA must evaluate M15 independently using the weighted D1/H4/H1 context direction");
+assert.match(eaSource, /double contextScore=\(0\.40\*d1\)\+\(0\.35\*h4\)\+\(0\.25\*h1\)/,
+  "EA uses weighted D1/H4/H1 context instead of requiring timeframe unanimity");
+assert.match(eaSource, /int contextDirection=\(contextScore>0\.0\?1:-1\)/,
+  "EA derives a single directional context from the weighted score");
 assert.match(eaSource, /if\(!validM5 && !validM15\)/,
   "EA waits only when neither timeframe qualifies");
 assert.doesNotMatch(eaSource, /FindM15Setup|ConfirmM5Entry/,

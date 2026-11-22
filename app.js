@@ -1904,7 +1904,7 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
       const boundaryTouched = direction === "BUY"
         ? candleLow <= sl || candleHigh >= tp
         : direction === "SELL" && (candleHigh >= sl || candleLow <= tp);
-      if (!candidate || candidate.valid !== true || !seconds ||
+      if (!candidate || candidate.setupValid !== true || !seconds ||
           !Number.isFinite(candleEpoch) || candleEpoch <= 0 || candleEpoch > nowSeconds ||
           candleAge < 0 || candleAge > seconds * 3 ||
           !["BUY", "SELL"].includes(direction) ||
@@ -1912,9 +1912,15 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
           ![entry, sl, tp, rr, candleHigh, candleLow, currentPrice, Number(candidate?.lastClosedClose)].every(Number.isFinite) ||
           candleLow <= 0 || candleHigh < candleLow ||
           entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid ||
-          !Number.isFinite(actualRR) || actualRR < 2 || boundaryTouched || !entryTiming.valid || !setupIntegrity.valid) continue;
+          !Number.isFinite(actualRR) || actualRR < 2 || boundaryTouched || !setupIntegrity.valid) continue;
+      const setupId = [symbol,timeframe,direction,candleEpoch,entry,sl,tp].join("|");
+      const previous = live.find(item => item.setupId === setupId);
+      const status = entryTiming.valid ? "ENTRY_READY" : "WAITING_RETEST";
       live.push({
-        symbol, strategy: "apa", timeframe, direction,
+        symbol, strategy: "apa", timeframe, direction, setupId, status,
+        statusReason: entryTiming.reason,
+        firstSeenAt: previous?.firstSeenAt || nowMs,
+        lastSeenAt: nowMs,
         score: Number(candidate.score), rr: actualRR, entry, sl, tp, candleEpoch,
         lastClosedHigh: candleHigh, lastClosedLow: candleLow, lastClosedClose:Number(candidate.lastClosedClose),
         poiLow:Number(candidate.poiLow), poiHigh:Number(candidate.poiHigh), sequenceConfirmed:true, currentPrice,
@@ -1956,10 +1962,11 @@ function analyseAPATopDown(symbol) {
      const currentPrice=Number(candles[candles.length-1]?.close);
      const entryTiming=evaluateAPAEntryTiming(direction,levels.entry,levels.sl,currentPrice);
      const setupIntegrity=evaluateAPASetupIntegrity(direction,levels.sl,levels.tp,last,poi,Boolean(sequence?.confirmed));
-    const valid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&entryTiming.valid&&setupIntegrity.valid);
+    const setupValid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&setupIntegrity.valid);
+    const valid=Boolean(setupValid&&entryTiming.valid);
     const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)], [timeframe.toUpperCase()+" live price within 0.25R of entry",entryTiming.valid], [timeframe.toUpperCase()+" original POI/structure remains intact",setupIntegrity.valid]];
-    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks,entryTiming,setupIntegrity,currentPrice,poiLow:Number(poi?.low),poiHigh:Number(poi?.high),sequenceConfirmed:Boolean(sequence?.confirmed),candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low),lastClosedClose:Number(last?.close)};
-    candidate.score=scoreAPAEntryCandidate(candidate);
+    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,setupValid,checks,entryTiming,setupIntegrity,currentPrice,poiLow:Number(poi?.low),poiHigh:Number(poi?.high),sequenceConfirmed:Boolean(sequence?.confirmed),candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low),lastClosedClose:Number(last?.close)};
+    candidate.score=scoreAPAEntryCandidate({...candidate,valid:setupValid});
     candidates.push(candidate);
   }
   const selected=selectAPAEntryCandidate(candidates),chosen=selected.candidate;

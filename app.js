@@ -60,6 +60,7 @@ const tradingState = {
   scanTimer: null,
   mt5ScannerTimer: null,
   mt5ScanCursor: 0,
+  mt5ScanPairCursor: 0,
   mt5ScanInProgress: false,
   mt5FeedHealth: {},
   mt5LastScanAt: 0,
@@ -3310,7 +3311,7 @@ async function scanMT5MarketData(){
     tradingState.mt5ScanCursor=Math.floor(batch.nextCursor/Math.max(1,frames.length))%Math.max(1,symbols.length);
     tradingState.mt5LastScanAt=Date.now();
     tradingState.lastScanAt=tradingState.mt5LastScanAt;
-    renderMT5FeedHealth(batch.symbols,frames,batch);
+    renderMT5FeedHealth(batch.symbols,frames,{...batch,total:symbols.length,start:Math.floor(batch.start/Math.max(1,frames.length))});
   } finally {
     tradingState.mt5ScanInProgress=false;
   }
@@ -3330,6 +3331,7 @@ function startMT5Scanner(){
   stopScanner(false);
   tradingState.scannerDesired=true;tradingState.running=true;tradingState.scanGeneration++;
   tradingState.mt5ScanCursor=0;
+  tradingState.mt5ScanPairCursor=0;
   tradingState.mode=mode;
   tradingState.strategy=strategy;
   tradingState.selectedSymbols=new Set(symbols);

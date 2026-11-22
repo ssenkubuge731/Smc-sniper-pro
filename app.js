@@ -1838,11 +1838,10 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
   const live = (Array.isArray(existing) ? existing : []).filter(item => {
     const seconds = frames[item?.timeframe];
     const candleEpoch = Number(item?.candleEpoch);
-    const expiresAt = Number(item?.expiresAt);
+    const candleAge = nowSeconds - (candleEpoch + (seconds || 0));
     return item?.strategy === "apa" && typeof item.symbol === "string" &&
       seconds && Number.isFinite(candleEpoch) && candleEpoch > 0 &&
-      candleEpoch <= nowSeconds && Number.isFinite(expiresAt) &&
-      expiresAt > nowMs && nowSeconds - (candleEpoch + seconds) <= seconds * 3;
+      candleEpoch <= nowSeconds && candleAge >= 0 && candleAge <= seconds * 3;
   }).filter(item => item.symbol !== symbol);
 
   if (result?.strategy === "apa" && Array.isArray(result.entryCandidates)) {

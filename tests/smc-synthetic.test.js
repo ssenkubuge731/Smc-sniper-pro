@@ -137,6 +137,31 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
  assert.match(worker,/MARKET_DATA_TTL_SECONDS = 180/);
  assert.match(worker,/ageSeconds<=90\?"FRESH":"STALE"/);
 });
+test("MT5 feed task scheduler rotates fairly across every symbol-timeframe pair with a hard request cap",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=app.indexOf("function getRotatingFeedTaskBatch(");
+ const end=app.indexOf("\\nfunction getBridgeFrames(",start);
+ assert.ok(start>=0&&end>start,"bounded feed-task scheduler must exist");
+ const sandbox={Array,Set,String,Math,Number};
+ vm.runInNewContext(app.slice(start,end)+";getRotatingFeedTaskBatch",sandbox);
+ const schedule=sandbox.getRotatingFeedTaskBatch;
+ const symbols=["EURUSD","GBPUSD","XAUUSD"],frames=["1m","5m","15m"];
+ const seen=[];let cursor=0;
+ for(let i=0;i<3;i++){
+  const batch=schedule(symbols,frames,cursor,4);
+  assert.ok(batch.tasks.length<=4,"a cycle never exceeds its request budget");
+  seen.push(...batch.tasks.map(x=>x.symbol+"/"+x.timeframe));
+  cursor=batch.nextCursor;
+ }
+ assert.deepEqual(seen,[
+  "EURUSD/1m","EURUSD/5m","EURUSD/15m","GBPUSD/1m",
+  "GBPUSD/5m","GBPUSD/15m","XAUUSD/1m","XAUUSD/5m",
+  "XAUUSD/15m"
+ ],"successive batches must cover the full pair matrix exactly once");
+ assert.equal(cursor,0,"cursor wraps only after every pair has been visited");
+ const next=schedule(symbols,frames,cursor,20);
+ assert.equal(next.tasks.length,9,"configured cap cannot exceed available work");
+});
 test("MT5 rotating symbol batches cover every configured market once without crossing the displayed range",()=>{
  const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=app.indexOf("function getRotatingSymbolBatch(");
@@ -164,7 +189,7 @@ test("MT5 runtime scanner rejects stale packet without caching candles or refres
  const end=app.indexOf("\nfunction startMT5Scanner",start);
  assert.ok(start>=0&&end>start);
  const now=Date.now();
- const state={running:true,broker:"mt5",mt5ScanInProgress:false,scanGeneration:7,mt5ScanCursor:0,mode:"intraday",strategy:"apa",mt5LastScanAt:0,lastScanAt:0,lastMarketDataAt:1234,lastAnalysisAt:5678,candles:{}};
+ const state={running:true,broker:"mt5",mt5ScanInProgress:false,scanGeneration:7,mt5ScanCursor:0,mt5ScanPairCursor:0,mode:"intraday",strategy:"apa",mt5LastScanAt:0,lastScanAt:0,lastMarketDataAt:1234,lastAnalysisAt:5678,candles:{}};
  const health=[];
  const sandbox={
   tradingState:state,
@@ -174,7 +199,7 @@ test("MT5 runtime scanner rejects stale packet without caching candles or refres
   getBridgeFrames:()=>["1m"],
   APA_REQUIRED_FRAMES:["1m"],
   MT5_MARKET_DATA_URL:"https://fake.test/feed",
-  getRotatingSymbolBatch:()=>({symbols:["EURUSD"],nextCursor:1}),
+  getRotatingFeedTaskBatch:()=>({tasks:[{symbol:"EURUSD",timeframe:"1m"}],symbols:["EURUSD"],nextCursor:1,total:1,start:0}),
   fetchMT5MarketDataWithRetry:async()=>({ok:true,json:async()=>({status:"FRESH",ageSeconds:120,candles:[]})}),
   recordMT5FeedHealth:(symbol,timeframe,status,details)=>health.push({symbol,timeframe,status,details}),
   renderMT5FeedHealth:()=>{},
@@ -187,7 +212,7 @@ test("MT5 runtime scanner rejects stale packet without caching candles or refres
  assert.equal(state.lastMarketDataAt,1234,"stale data must not refresh market-data freshness timestamp");
  assert.equal(state.lastAnalysisAt,5678,"stale data must not refresh analysis timestamp");
  assert.equal(health.some(x=>x.status==="STALE"),true,"stale packet must be marked stale");
- assert.equal(state.mt5ScanCursor,1,"scanner advances cursor after the symbol batch is fully attempted");
+ assert.equal(state.mt5ScanPairCursor,1,"scanner advances pair cursor only after the bounded batch is attempted");
  assert.equal(state.mt5ScanInProgress,false,"scan lock must release after stale packet handling");
 });
 test("MT5 scanner reports per-symbol/timeframe feed health and always releases scan lock",()=>{
@@ -1434,7 +1459,7 @@ test("MT5 interrupted runtime scan releases lock without advancing cursor, then 
   getBridgeFrames:()=>["1m"],
   APA_REQUIRED_FRAMES:[],
   MT5_MARKET_DATA_URL:"https://fake.test/feed",
-  getRotatingSymbolBatch:()=>({symbols:["EURUSD"],nextCursor:1}),
+  getRotatingFeedTaskBatch:()=>({tasks:[{symbol:"EURUSD",timeframe:"1m"}],symbols:["EURUSD"],nextCursor:1,total:1,start:0}),
   fetchMT5MarketDataWithRetry:()=>{calls++;if(calls===1)return new Promise(resolve=>{resolveFirst=resolve;});return Promise.resolve({ok:false,status:503});},
   recordMT5FeedHealth:()=>{},
   renderMT5FeedHealth:()=>{},
@@ -1449,11 +1474,11 @@ test("MT5 interrupted runtime scan releases lock without advancing cursor, then 
  resolveFirst({ok:false,status:503});
  await interrupted;
  assert.equal(state.mt5ScanInProgress,false,"finally must release scan lock after interruption");
- assert.equal(state.mt5ScanCursor,0,"an interrupted batch must not commit its cursor");
+ assert.equal(state.mt5ScanPairCursor,0,"an interrupted batch must not commit its pair cursor");
  state.running=true;state.scanGeneration++;
  await sandbox.scanMT5MarketData();
  assert.equal(calls,2,"a new scan should run after interruption rather than remain locked");
- assert.equal(state.mt5ScanCursor,1,"cursor commits only after the resumed batch completes");
+ assert.equal(state.mt5ScanPairCursor,1,"pair cursor commits only after the resumed batch completes");
  assert.equal(state.mt5ScanInProgress,false,"lock remains released after successful batch");
 });
 

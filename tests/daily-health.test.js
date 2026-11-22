@@ -9,6 +9,7 @@ const worker = fs.readFileSync("mt5-bridge/worker.js", "utf8");
 const mt5EA = fs.readFileSync("mt5-bridge/SMC_Sniper_APA_EA.mq5", "utf8");
 const bridgeEA = fs.readFileSync("mt5-bridge/SMC_Sniper_MT5_Bridge.mq5", "utf8");
 const combinedEA = fs.readFileSync("mt5-bridge/SMC_Sniper_Combined_EA.mq5", "utf8");
+const apaModule = fs.readFileSync("mt5-bridge/SMC_Sniper_APA_Module.mqh", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 
 const checks = [
@@ -32,6 +33,11 @@ const checks = [
   ["News calendar currency filter follows full intraday scanner universe", app.includes("tradingState.availableSymbols.map(item => item.symbol)") && app.includes("[...tradingState.selectedSymbols]")],
   ["MT5 BOTH intraday feed includes both SMC and APA timeframe sets", /strategy===\"both\"\) return \[\.\.\.new Set\(\[\.\.\.BRIDGE_ALLOWED_FRAMES\.intraday,\.\.\.APA_REQUIRED_FRAMES\]\)\]/.test(app) && /strategy === \"both\"\) return \[\.\.\.new Set\(\[\.\.\.FRAMES\.intraday, \.\.\.APA_FRAMES\]\)\]/.test(worker)],
   ["Combined EA checks opposing positions and pending orders before SMC signal acceptance", /bool SMCHasOpposingExposure\(const string symbol,const int direction\)/.test(combinedEA) && /PositionsTotal\(\)/.test(combinedEA) && /OrdersTotal\(\)/.test(combinedEA) && /SMCHasOpposingExposure\(symbol,signal.direction\)/.test(combinedEA)],
+  ["APA returns independent candidates to the shared pipeline", /bool APAProcessTick\(APACandidate &chosen\)/.test(apaModule) && /if\(APAProcessTick\(candidate\)\)/.test(combinedEA)],
+  ["APA and SMC use the same candidate validation gate", /SharedValidateCandidate\(symbol,"SMC"/.test(combinedEA) && /SharedValidateCandidate\(_Symbol,"APA"/.test(combinedEA)],
+  ["Shared pipeline preserves SMC-only M1/M5 scalping and APA M5/M15 intraday entries", /Scalping accepts SMC M1\/M5 only/.test(combinedEA) && /APA entry timeframe must be M5 or M15/.test(combinedEA)],
+  ["Shared pipeline validates intraday SL/TP direction and minimum 2R", /Intraday candidate requires SL and TP/.test(combinedEA) && /reward\/risk below 2R/.test(combinedEA) && /reward\/risk/.test(combinedEA)],
+  ["Shared pipeline retains demo-only and opposing-exposure protections", /if\(!SMCIsDemo\(\)\)/.test(combinedEA) && /SMCHasOpposingExposure\(symbol,direction\)/.test(combinedEA) && /APA\/SMC opposing candidates/.test(combinedEA)]
 ];
 
 let failed = 0;

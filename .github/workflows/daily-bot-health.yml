@@ -37,5 +37,7 @@ jobs:
         run: node tests/apa-topdown.test.js
       - name: Run MT5 command queue regression tests
         run: node tests/mt5-command-queue.test.js
+      - name: Run combined MT5 APA + SMC static integration checks
+        run: node tests/mt5-combined-static.test.js
       - name: Run daily strategy and safety checks
         run: node tests/daily-health.test.js

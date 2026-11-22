@@ -158,4 +158,6 @@ check("Worker stores expired commands as EXPIRED and does not dispatch them",
 check("command polling and acknowledgement use valid HTTP CRLF header separators",
   ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";`) &&
   !ea.includes(String.raw`headers="Authorization: Bearer "+InpBridgeToken+"\\\\r\\\\n";`));
-check("command acknowledgement payload uses JSON escaped quotes correctly",\n  ea.includes(String.raw`string payload="{\\\"commandId\\\":\\\""+SharedJsonEscape(commandId)+"\\\",\\\"status\\\":\\\""+status+"\\\",\\\"message\\\":\\\""+SharedJsonEscape(message)+"\\\"}";`));\nconsole.log("Combined MT5 static integration checks: " + passed + "/54 passed.");
+check("command acknowledgement payload uses JSON escaped quotes correctly",
+  ea.includes(String.raw`string payload="{\"commandId\":\""+SharedJsonEscape(commandId)+"\",\"status\":\""+status+"\",\"message\":\""+SharedJsonEscape(message)+"\"}";`));
+console.log("Combined MT5 static integration checks: " + passed + "/54 passed.");

@@ -128,8 +128,8 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
  const ea=fs.readFileSync(path.join(__dirname,"../mt5-bridge/SMC_Sniper_MT5_Bridge.mq5"),"utf8");
  const worker=fs.readFileSync(path.join(__dirname,"../mt5-bridge/worker.js"),"utf8");
  assert.match(app,/function getRotatingSymbolBatch\(symbols, cursor = 0, batchSize = 10\)/);
- assert.match(app,/getRotatingSymbolBatch\(symbols,tradingState\.mt5ScanCursor,10\)/);
- assert.match(app,/tradingState\.mt5ScanCursor=batch\.nextCursor/);
+ assert.match(app,/getRotatingFeedTaskBatch\(symbols,frames,tradingState\.mt5ScanPairCursor\|\|0,10\)/);
+ assert.match(app,/tradingState\.mt5ScanPairCursor=batch\.nextCursor/);
  assert.doesNotMatch(app,/for\(const symbol of symbols\.slice\(0,10\)\)/);
  assert.match(ea,/int g_pairCursor = 0/);
  assert.match(ea,/g_pairCursor=\(start\+attempted\)%totalPairs/);
@@ -1337,13 +1337,13 @@ test("MT5 symbol rotation cursor commits only after the full batch finishes",()=
  const end=app.indexOf("\nfunction startMT5Scanner",start);
  assert.ok(start>=0&&end>start,"MT5 scanner function must exist");
  const fn=app.slice(start,end);
- assert.ok(fn.includes("getRotatingSymbolBatch(symbols,tradingState.mt5ScanCursor,10)"));
+ assert.ok(fn.includes("getRotatingFeedTaskBatch(symbols,frames,tradingState.mt5ScanPairCursor||0,10)"));
  assert.ok(fn.includes("const scanGeneration=tradingState.scanGeneration"));
  assert.ok(fn.includes("tradingState.scanGeneration!==scanGeneration"));
- assert.ok(fn.includes("tradingState.mt5ScanCursor=batch.nextCursor"));
- assert.ok(fn.indexOf("tradingState.mt5ScanCursor=batch.nextCursor")>fn.indexOf("for(const symbol of batch.symbols)"),
+ assert.ok(fn.includes("tradingState.mt5ScanPairCursor=batch.nextCursor"));
+ assert.ok(fn.indexOf("tradingState.mt5ScanPairCursor=batch.nextCursor")>fn.indexOf("for(const task of batch.tasks)"),
    "cursor must commit after all symbol/timeframe requests");
- assert.ok(fn.indexOf("tradingState.mt5ScanCursor=batch.nextCursor")>fn.indexOf("renderTimeframeAnalysis(symbol,timeframe)"),
+ assert.ok(fn.indexOf("tradingState.mt5ScanPairCursor=batch.nextCursor")>fn.indexOf("renderTimeframeAnalysis(symbol,timeframe)"),
    "cursor must commit after processing the batch");
 });
 
@@ -1370,7 +1370,7 @@ test("MT5 interrupted scan path has no undefined batch completion flag",()=>{
  const fn=app.slice(start,end);
  assert.doesNotMatch(fn,/batchCompleted/);
  assert.match(fn,/if\(!tradingState\.running\|\|tradingState\.scanGeneration!==scanGeneration\)\s*\{\s*return;/);
- assert.match(fn,/tradingState\.mt5ScanCursor=batch\.nextCursor/);
+ assert.match(fn,/tradingState\.mt5ScanPairCursor=batch\.nextCursor/);
 });
 
 test("MT5 market-data fetch retries transient failures with bounded backoff",()=>{
@@ -1644,7 +1644,7 @@ test("MT5 scanner excludes the currently forming candle before SMC analysis",asy
   getBridgeFrames:()=>["1m"],
   APA_REQUIRED_FRAMES:[],
   MT5_MARKET_DATA_URL:"https://fake.test/feed",
-  getRotatingSymbolBatch:()=>({symbols:["EURUSD"],nextCursor:1}),
+  getRotatingFeedTaskBatch:()=>({tasks:[{symbol:"EURUSD",timeframe:"1m"}],symbols:["EURUSD"],nextCursor:1,total:1,start:0}),
   fetchMT5MarketDataWithRetry:async()=>({ok:true,json:async()=>({status:"FRESH",ageSeconds:1,candles:received})}),
   recordMT5FeedHealth:()=>{},renderMT5FeedHealth:()=>{},
   GRANULARITY:{"1m":60},Date:{now:()=>1900000},Math,Number,Array,Set,encodeURIComponent,

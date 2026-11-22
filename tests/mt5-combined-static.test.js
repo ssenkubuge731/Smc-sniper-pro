@@ -101,4 +101,12 @@ check("APA-only Scalping bridge configuration is blocked",
 check("separate News strategy is not silently mapped to an APA/SMC MT5 strategy",
   /tradingState\.strategy==="news"/.test(app) &&
   /News Trading is a separate website strategy/.test(app));
-console.log("Combined MT5 static integration checks: " + passed + "/33 passed.");
+const bridge = fs.readFileSync("mt5-bridge/SMC_Sniper_MT5_Bridge.mq5", "utf8");
+check("MT5 bridge extracts the nested Worker configuration object",
+  /GetJsonObject\(response,"configuration"\)/.test(bridge));
+check("MT5 bridge reads configured symbols and timeframes from nested configuration",
+  /GetJsonArray\(config,"symbols"\)/.test(bridge) &&
+  /GetJsonArray\(config,"timeframes"\)/.test(bridge));
+check("MT5 bridge reads auto-discovery setting from nested configuration",
+  /StringFind\(config,.*autoDiscoverSymbols/.test(bridge));
+console.log("Combined MT5 static integration checks: " + passed + "/36 passed.");

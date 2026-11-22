@@ -191,15 +191,15 @@ check("Worker rejects future-dated heartbeat timestamps as invalid",
 check("Worker rejects future-dated market-data timestamps as invalid",
   /if\(ageSeconds<0\)return json\(\{status:"INVALID_TIMESTAMP",ageSeconds:null,symbol,timeframe/.test(worker));
 check("MT5 bridge requests candles starting at shift 1 to exclude the forming candle",
-  /CopyRates\\(symbol,tf,1,count,rates\\)/.test(bridge));
+  bridge.includes("CopyRates(symbol,tf,1,count,rates)"));
 check("MT5 bridge keeps candle array oldest-to-newest after CopyRates",
-  /ArraySetAsSeries\(rates,false\)/.test(bridge) && /CopyRates\(symbol,tf,1,count,rates\)/.test(bridge));
+  bridge.includes("ArraySetAsSeries(rates,false)") && bridge.includes("CopyRates(symbol,tf,1,count,rates)"));
 check("Worker rejects out-of-order or duplicate candle epochs",
   /i===0\|\|c\.epoch>bars\[i-1\]\.epoch/.test(worker));
 check("Worker market-data cache expires within three minutes and marks data stale after 90 seconds",
-  /MARKET_DATA_TTL_SECONDS = 180/.test(worker) && /ageSeconds<=90\?"FRESH":"STALE"/.test(worker));
+  worker.includes("MARKET_DATA_TTL_SECONDS = 180") && worker.includes('ageSeconds<=90?"FRESH":"STALE"'));
 check("MT5 feed rotation has independent cursors for fast, setup and context frames",
-  /g_highPriorityPairCursor/.test(bridge) && /g_setupPairCursor/.test(bridge) && /g_contextPairCursor/.test(bridge));
+  ["g_highPriorityPairCursor","g_setupPairCursor","g_contextPairCursor"].every(name=>bridge.includes(name)));
 check("MT5 feed rotation schedules two fast slots, one setup slot and one context slot",
-  /scheduleSlot==0\|\|scheduleSlot==1/.test(bridge) && /scheduleSlot==2\?1:0/.test(bridge));
+  bridge.includes("scheduleSlot==0||scheduleSlot==1") && bridge.includes("scheduleSlot==2?1:0"));
 console.log("Combined MT5 static integration checks: " + passed + "/70 passed.");

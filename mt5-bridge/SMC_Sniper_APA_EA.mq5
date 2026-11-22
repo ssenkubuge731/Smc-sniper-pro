@@ -1,9 +1,11 @@
 #property strict
-#property version   "0.30"
-#property description "SMC Sniper Pro APA - top-down DEMO-only signal prototype"
+#property version   "0.40"
+#property description "SMC Sniper Pro APA - independent M5/M15 DEMO-only signal prototype"
 
-// APA is Intraday only: D1/H4/H1 context -> M15 setup -> M5 entry.
-// This EA is deliberately signal-only. It contains no order execution APIs.
+// APA Intraday: D1/H4/H1 directional context. M5 and M15 are
+// evaluated as independent entry candidates; neither requires the other.
+// If both qualify, the higher-scoring candidate is selected.
+// Signal-only: no order execution APIs are present.
 input int InpLookback = 12;
 input int InpFastEMA = 9;
 input int InpSlowEMA = 21;
@@ -12,19 +14,26 @@ input double InpMinRewardRisk = 2.0;
 int hD1Fast=INVALID_HANDLE, hD1Slow=INVALID_HANDLE;
 int hH4Fast=INVALID_HANDLE, hH4Slow=INVALID_HANDLE;
 int hH1Fast=INVALID_HANDLE, hH1Slow=INVALID_HANDLE;
-datetime lastM5Bar=0;
+datetime lastM5Bar=0, lastM15Bar=0;
+
+struct APACandidate
+{
+   bool valid;
+   int direction;
+   ENUM_TIMEFRAMES timeframe;
+   double entry;
+   double sl;
+   double tp;
+   double rr;
+   double score;
+   double poiLow;
+   double poiHigh;
+   datetime candleTime;
+};
 
 bool IsDemoAccount()
 {
    return ((ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE)==ACCOUNT_TRADE_MODE_DEMO);
-}
-
-bool NewM5Bar()
-{
-   datetime barTime=iTime(_Symbol,PERIOD_M5,0);
-   if(barTime==0 || barTime==lastM5Bar) return false;
-   lastM5Bar=barTime;
-   return true;
 }
 
 int TrendDirection(const int fastHandle,const int slowHandle)
@@ -51,14 +60,27 @@ bool HasDisplacement(const MqlRates &bar,const double averageRange)
    return (averageRange>0.0 && body>=averageRange*0.60);
 }
 
-// M15 setup: a closed candle sweeps prior liquidity, followed by a
-// directional close through structure with displacement and a 3-candle FVG.
-// The sweep candle also supplies the opposing-candle OB proxy for this prototype.
-bool FindM15Setup(const int direction,double &sweepExtreme,double &poiLow,double &poiHigh,datetime &setupTime)
+bool NewEntryBar()
 {
+   datetime m5=iTime(_Symbol,PERIOD_M5,0);
+   datetime m15=iTime(_Symbol,PERIOD_M15,0);
+   bool fresh=(m5>0 && m5!=lastM5Bar) || (m15>0 && m15!=lastM15Bar);
+   if(m5>0) lastM5Bar=m5;
+   if(m15>0) lastM15Bar=m15;
+   return fresh;
+}
+
+// Evaluates one timeframe entirely on its own. A valid M5 candidate does
+// not need an M15 setup, and a valid M15 candidate does not need M5 confirmation.
+bool EvaluateAPACandidate(const ENUM_TIMEFRAMES timeframe,const int direction,APACandidate &candidate)
+{
+   candidate.valid=false;
+   candidate.direction=direction;
+   candidate.timeframe=timeframe;
+   candidate.score=0.0;
+
    MqlRates r[];
-   int needed=InpLookback+8;
-   if(!LoadRates(PERIOD_M15,needed,r)) return false;
+   if(!LoadRates(timeframe,InpLookback+8,r)) return false;
 
    double priorHigh=r[3].high,priorLow=r[3].low;
    for(int k=4;k<InpLookback+3;k++)
@@ -80,53 +102,41 @@ bool FindM15Setup(const int direction,double &sweepExtreme,double &poiLow,double
    bool bullishOB=(r[2].close<r[2].open);
    bool bearishOB=(r[2].close>r[2].open);
 
-   if(direction>0 && bullishSweep && bullishBreak && HasDisplacement(r[1],averageRange) && bullishFVG && bullishOB)
-   {
-      sweepExtreme=r[2].low;
-      poiLow=MathMin(r[2].low,r[2].open);
-      poiHigh=MathMax(r[2].open,r[2].close);
-      setupTime=r[1].time+PeriodSeconds(PERIOD_M15);
-      return true;
-   }
-   if(direction<0 && bearishSweep && bearishBreak && HasDisplacement(r[1],averageRange) && bearishFVG && bearishOB)
-   {
-      sweepExtreme=r[2].high;
-      poiLow=MathMin(r[2].open,r[2].close);
-      poiHigh=MathMax(r[2].high,r[2].open);
-      setupTime=r[1].time;
-      return true;
-   }
-   return false;
-}
+   bool validBuy=(direction>0 && bullishSweep && bullishBreak &&
+                  HasDisplacement(r[1],averageRange) && bullishFVG && bullishOB);
+   bool validSell=(direction<0 && bearishSweep && bearishBreak &&
+                   HasDisplacement(r[1],averageRange) && bearishFVG && bearishOB);
+   if(!validBuy && !validSell) return false;
 
-// M5 entry: only a completed candle after the M15 setup may trigger.
-// Requires directional structure break plus displacement; otherwise WAIT.
-bool ConfirmM5Entry(const int direction,const datetime setupTime,double &entry)
-{
-   MqlRates r[];
-   if(!LoadRates(PERIOD_M5,12,r)) return false;
-   if(r[1].time<=setupTime) return false;
+   double sweepExtreme=(direction>0?r[2].low:r[2].high);
+   double poiLow=(direction>0?MathMin(r[2].low,r[2].open):MathMin(r[2].open,r[2].close));
+   double poiHigh=(direction>0?MathMax(r[2].open,r[2].close):MathMax(r[2].high,r[2].open));
+   double entry=r[1].close;
+   double buffer=averageRange*0.10;
+   double sl=(direction>0?sweepExtreme-buffer:sweepExtreme+buffer);
+   double risk=(direction>0?entry-sl:sl-entry);
+   if(risk<=0.0) return false;
 
-   double priorHigh=r[2].high,priorLow=r[2].low;
-   for(int k=3;k<10;k++)
-   {
-      priorHigh=MathMax(priorHigh,r[k].high);
-      priorLow=MathMin(priorLow,r[k].low);
-   }
-   double averageRange=0.0;
-   for(int k=2;k<7;k++) averageRange+=(r[k].high-r[k].low);
-   averageRange/=5.0;
+   double rr=InpMinRewardRisk;
+   double tp=(direction>0?entry+risk*rr:entry-risk*rr);
+   if(tp<=0.0) return false;
 
-   bool bullish=(direction>0 && r[1].close>r[1].open && r[1].close>priorHigh && HasDisplacement(r[1],averageRange));
-   bool bearish=(direction<0 && r[1].close<r[1].open && r[1].close<priorLow && HasDisplacement(r[1],averageRange));
-   if(!bullish && !bearish) return false;
-   entry=r[1].close;
+   candidate.valid=true;
+   candidate.entry=entry;
+   candidate.sl=sl;
+   candidate.tp=tp;
+   candidate.rr=rr;
+   candidate.poiLow=poiLow;
+   candidate.poiHigh=poiHigh;
+   candidate.candleTime=r[1].time;
+   // All required APA conditions passed. A small M5 tie-breaker only applies
+   // after validity; it never makes an invalid candidate eligible.
+   candidate.score=100.0+(timeframe==PERIOD_M5?2.0:0.0);
    return true;
 }
 
 int OnInit()
 {
-   // Hard block on every non-demo account. No input can override this check.
    if(!IsDemoAccount())
    {
       Print("APA EA BLOCKED: this build only runs on an MT5 DEMO account.");
@@ -154,50 +164,47 @@ int OnInit()
       return INIT_FAILED;
    }
 
-   Print("SMC Sniper Pro APA top-down signal-only EA initialized on DEMO.");
-   Print("Frames: D1/H4/H1 context -> M15 setup -> M5 entry. ORDER EXECUTION DISABLED.");
+   Print("SMC Sniper Pro APA independent-entry signal EA initialized on DEMO.");
+   Print("D1/H4/H1 context; M5 and M15 evaluated independently; combination optional.");
+   Print("ORDER EXECUTION DISABLED.");
    return INIT_SUCCEEDED;
 }
 
 void OnTick()
 {
-   if(!NewM5Bar()) return;
+   if(!NewEntryBar()) return;
 
    int d1=TrendDirection(hD1Fast,hD1Slow);
    int h4=TrendDirection(hH4Fast,hH4Slow);
    int h1=TrendDirection(hH1Fast,hH1Slow);
    if(d1==0 || h4==0 || h1==0 || d1!=h4 || h4!=h1)
    {
-      Print("APA WAIT: D1/H4/H1 trend stack is not aligned.");
+      Print("APA WAIT: D1/H4/H1 directional context is not aligned.");
       return;
    }
 
-   int direction=d1;
-   double sweepExtreme=0.0,poiLow=0.0,poiHigh=0.0,entry=0.0;
-   datetime setupTime=0;
-   if(!FindM15Setup(direction,sweepExtreme,poiLow,poiHigh,setupTime))
+   APACandidate m5,m15;
+   bool validM5=EvaluateAPACandidate(PERIOD_M5,d1,m5);
+   bool validM15=EvaluateAPACandidate(PERIOD_M15,d1,m15);
+   if(!validM5 && !validM15)
    {
-      Print("APA WAIT: no valid M15 liquidity-sweep/structure/displacement setup.");
-      return;
-   }
-   if(!ConfirmM5Entry(direction,setupTime,entry))
-   {
-      Print("APA WAIT: M15 setup found; waiting for a confirmed M5 entry candle.");
+      Print("APA WAIT: neither independent M5 nor M15 candidate qualified.");
       return;
    }
 
-   double sl=sweepExtreme;
-   double risk=MathAbs(entry-sl);
-   if(risk<=0.0)
-   {
-      Print("APA WAIT: invalid structural stop distance.");
-      return;
-   }
-   double tp=(direction>0?entry+risk*InpMinRewardRisk:entry-risk*InpMinRewardRisk);
-   Print("APA ",(direction>0?"BUY":"SELL")," SIGNAL ONLY | ",
-         "D1/H4/H1 aligned | M15 setup | M5 entry | entry=",DoubleToString(entry,_Digits),
-         " SL=",DoubleToString(sl,_Digits)," TP(min 2R)=",DoubleToString(tp,_Digits),
-         " | POI=",DoubleToString(poiLow,_Digits),"-",DoubleToString(poiHigh,_Digits),
+   APACandidate chosen;
+   if(validM5 && validM15)
+      chosen=(m5.score>=m15.score?m5:m15);
+   else
+      chosen=(validM5?m5:m15);
+
+   Print("APA ",(chosen.direction>0?"BUY":"SELL")," SIGNAL ONLY | ",
+         EnumToString(chosen.timeframe)," independently qualified | ",
+         "M5=", (validM5?"VALID":"WAIT"), " M15=", (validM15?"VALID":"WAIT"),
+         " | entry=",DoubleToString(chosen.entry,_Digits),
+         " SL=",DoubleToString(chosen.sl,_Digits),
+         " TP(min 2R)=",DoubleToString(chosen.tp,_Digits),
+         " | POI=",DoubleToString(chosen.poiLow,_Digits),"-",DoubleToString(chosen.poiHigh,_Digits),
          " | ORDER EXECUTION DISABLED.");
 }
 

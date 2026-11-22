@@ -118,4 +118,25 @@ check("Cloudflare config binds MT5_COMMANDS to MT5CommandQueue",
   /class_name\s*=\s*"MT5CommandQueue"/.test(workerConfig));
 check("Cloudflare config declares MT5CommandQueue as a SQLite Durable Object export",
   /\[exports\.MT5CommandQueue\][\s\S]*?type\s*=\s*"durable-object"[\s\S]*?storage\s*=\s*"sqlite"/.test(workerConfig));
-console.log("Combined MT5 static integration checks: " + passed + "/39 passed.");
+
+check("combined EA has opt-in command queue polling disabled by default",
+  /input\\s+bool\\s+InpEnableQueueTransportTest=false/.test(ea));
+check("combined EA polls the authenticated Worker command-next route",
+  /WebRequest\\("GET",InpCommandNextURL/.test(ea) &&
+  /Authorization: Bearer /.test(ea));
+check("combined EA extracts command objects with balanced JSON braces",
+  /string\\s+SharedJsonObject\\s*\\(/.test(ea) &&
+  /SharedJsonObject\\(response,"command"\\)/.test(ea));
+check("combined EA validates command demoOnly and liveLocked flags",
+  /ConfigBool\\(command,"demoOnly",demoOnly\\)/.test(ea) &&
+  /ConfigBool\\(command,"liveLocked",liveLocked\\)/.test(ea));
+check("combined EA rejects commands until execution is separately approved",
+  /order execution is not enabled in this EA build/.test(ea) &&
+  /SharedAcknowledgeCommand\\(commandId,"REJECTED"/.test(ea));
+check("combined EA posts authenticated command acknowledgements",
+  /WebRequest\\("POST",InpCommandAckURL/.test(ea) &&
+  /status!="REJECTED" && status!="FAILED"/.test(ea));
+check("combined EA command polling runs from the timer only when explicitly enabled",
+  /SharedPollAndRejectCommand\\(\\);/.test(ea) &&
+  /if\\(!InpEnableQueueTransportTest \\|\\|/.test(ea));
+console.log("Combined MT5 static integration checks: " + passed + "/46 passed.");

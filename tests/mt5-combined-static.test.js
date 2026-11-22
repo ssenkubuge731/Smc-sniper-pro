@@ -39,7 +39,7 @@ check("APA module owns no MT5 event handlers",
   !/\b(OnInit|OnTick|OnTimer|OnDeinit)\s*\(/.test(apaCode));
 check("APA module exposes controller lifecycle functions",
   /bool\s+APAInitialize\s*\(/.test(apaCode) &&
-  /void\s+APAProcessTick\s*\(/.test(apaCode) &&
+  /bool\s+APAProcessTick\s*\(/.test(apaCode) &&
   /void\s+APADeinitialize\s*\(/.test(apaCode));
 check("APA M5 and M15 candidates are independently evaluated",
   /EvaluateAPACandidate\(PERIOD_M5/.test(apa) &&

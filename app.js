@@ -76,6 +76,8 @@ const tradingState = {
   reconnectAttempts: 0,
   manualDisconnect: false,
   lastSignals: {},
+  apaOpportunityBoard: [],
+  apaBestCandidateKey: "",
   signalHistory: [],
   scalpObservations: [],
   settings: {},
@@ -1830,6 +1832,41 @@ function selectAPAEntryCandidate(candidates) {
   const sorted=[...valid].sort((a,b)=>b.score-a.score||a.timeframe.localeCompare(b.timeframe));
   return {candidate:sorted[0],reason:valid.length===2?"Both timeframes qualified; selected the higher-quality candidate.":"Selected the sole independently valid timeframe candidate."};
 }
+function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.now()) {
+  const frames = { "5m": 300, "15m": 900 };
+  const live = (Array.isArray(existing) ? existing : []).filter(item => {
+    const seconds = frames[item?.timeframe];
+    return seconds && Number.isFinite(Number(item.lastSeenAt)) &&
+      nowMs - Number(item.lastSeenAt) <= seconds * 3000;
+  }).filter(item => item.symbol !== symbol);
+
+  if (result?.strategy === "apa" && Array.isArray(result.entryCandidates)) {
+    for (const candidate of result.entryCandidates) {
+      const timeframe = String(candidate?.timeframe || "").toLowerCase();
+      const levels = candidate?.levels || {};
+      if (!candidate || candidate.valid !== true || !frames[timeframe] ||
+          !["BUY", "SELL"].includes(candidate.direction) ||
+          !Number.isFinite(Number(candidate.score)) ||
+          ![levels.entry, levels.sl, levels.tp, levels.rr].every(value => Number.isFinite(Number(value))) ||
+          Number(levels.entry) <= 0 || Number(levels.sl) <= 0 || Number(levels.tp) <= 0 ||
+          Number(levels.rr) < 2) continue;
+      live.push({
+        symbol, strategy: "apa", timeframe, direction: candidate.direction,
+        score: Number(candidate.score), rr: Number(levels.rr),
+        entry: Number(levels.entry), sl: Number(levels.sl), tp: Number(levels.tp),
+        lastSeenAt: nowMs
+      });
+    }
+  }
+
+  const ranked = live.sort((a, b) =>
+    b.score - a.score || b.rr - a.rr ||
+    b.lastSeenAt - a.lastSeenAt || a.symbol.localeCompare(b.symbol) ||
+    a.timeframe.localeCompare(b.timeframe)
+  ).slice(0, 50);
+  return { candidates: ranked, best: ranked[0] || null };
+}
+
 function analyseAPATopDown(symbol) {
   if(tradingState.mode!=="intraday")return {ready:false,strategy:"apa",signal:"APA is Intraday-only — select Intraday to analyse APA",entry:null,sl:null,tp:null,reasoning:"APA does not generate Scalping or Swing signals."};
   const daily=tradingState.candles[candleKey(symbol,"1d")]||[],h4=tradingState.candles[candleKey(symbol,"4h")]||[],h1=tradingState.candles[candleKey(symbol,"1h")]||[];
@@ -1852,7 +1889,7 @@ function analyseAPATopDown(symbol) {
     const levels=direction&&sequence&&poi?calculateAPAEntryLevels(candles,direction,sequence,{...poi,opposingTarget:direction==="BUY"?(base.supply?.low):(base.demand?.high)},2):{entry:null,sl:null,tp:null,rr:null,reason:"No valid sweep/POI for structural levels."};
     const valid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2);
     const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)]];
-    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks};
+    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks,candleEpoch:Number(closedBars[closedBars.length-1]?.epoch)||0};
     candidate.score=scoreAPAEntryCandidate(candidate);
     candidates.push(candidate);
   }
@@ -2998,6 +3035,20 @@ function recordCandidateSignal(symbol, timeframe, result, candles) {
   // Keep a live scan trace even when analysis says WAIT. A WAIT is
   // an observation, never an opened or simulated trade.
   const activeStrategy = result.strategy || tradingState.strategy;
+  if (activeStrategy === "apa" && tradingState.mode === "intraday") {
+    const board = buildGlobalAPAOpportunityBoard(tradingState.apaOpportunityBoard, symbol, result);
+    tradingState.apaOpportunityBoard = board.candidates;
+    const best = board.best;
+    const bestKey = best ? [best.symbol, best.timeframe, best.direction, best.lastSeenAt].join("|") : "";
+    if (best && bestKey !== tradingState.apaBestCandidateKey) {
+      tradingState.apaBestCandidateKey = bestKey;
+      addResult("APA GLOBAL LEADER: " + best.symbol + " " + best.direction + " " +
+        best.timeframe.toUpperCase() + " • score " + best.score.toFixed(1) +
+        " • " + best.rr.toFixed(2) + "R. Other valid candidates remain available; demo risk limits still apply.");
+    } else if (!best) {
+      tradingState.apaBestCandidateKey = "";
+    }
+  }
   // APA is Intraday-only. SMC alone owns the Scalping mode.
   if (tradingState.mode === "scalping" && activeStrategy === "apa") return;
   const isScalp = activeStrategy === "smc" && tradingState.mode === "scalping";

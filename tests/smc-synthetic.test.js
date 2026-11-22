@@ -140,7 +140,7 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
 test("MT5 rotating symbol batches cover every configured market once without crossing the displayed range",()=>{
  const app=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=app.indexOf("function getRotatingSymbolBatch(");
- const end=app.indexOf("\\nfunction getScannerUniverseBatch(",start);
+ const end=app.indexOf("\nfunction getScannerUniverseBatch(",start);
  assert.ok(start>=0&&end>start,"MT5 rotating batch helper must exist");
  const sandbox={Array,Set,String,Math,Number};
  vm.runInNewContext(app.slice(start,end)+";getRotatingSymbolBatch",sandbox);

@@ -179,9 +179,9 @@ bool APAInitialize()
    return true;
 }
 
-void APAProcessTick()
+bool APAProcessTick(APACandidate &chosen)
 {
-   if(!NewEntryBar()) return;
+   if(!NewEntryBar()) return false;
 
    int d1=TrendDirection(hD1Fast,hD1Slow);
    int h4=TrendDirection(hH4Fast,hH4Slow);
@@ -195,7 +195,7 @@ void APAProcessTick()
    {
       Print("APA WAIT: directional context is mixed/weak. D1=",d1,
             " H4=",h4," H1=",h1," weightedScore=",DoubleToString(contextScore,2));
-      return;
+      return false;
    }
    int contextDirection=(contextScore>0.0?1:-1);
 
@@ -211,7 +211,7 @@ void APAProcessTick()
    if(!validM5 && !validM15)
    {
       Print("APA WAIT: neither independent M5 nor M15 candidate qualified.");
-      return;
+      return false;
    }
 
    // Consume each newly qualified candle independently before ranking.
@@ -220,7 +220,6 @@ void APAProcessTick()
    if(validM5) lastM5SignalBar=m5.candleTime;
    if(validM15) lastM15SignalBar=m15.candleTime;
 
-   APACandidate chosen;
    if(validM5 && validM15)
       chosen=(m5.score>=m15.score?m5:m15);
    else
@@ -233,7 +232,8 @@ void APAProcessTick()
          " SL=",DoubleToString(chosen.sl,_Digits),
          " TP(min 2R)=",DoubleToString(chosen.tp,_Digits),
          " | POI=",DoubleToString(chosen.poiLow,_Digits),"-",DoubleToString(chosen.poiHigh,_Digits),
-         " | ORDER EXECUTION DISABLED.");
+         " | candidate returned to shared validation pipeline.");
+   return true;
 }
 
 void APADeinitialize()

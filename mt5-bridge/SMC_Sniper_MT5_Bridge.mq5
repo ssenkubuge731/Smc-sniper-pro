@@ -291,7 +291,7 @@ void PublishConfiguredMarketData()
    if(config==""){Print("MT5 feed: Worker has no saved configuration yet.");return;}
    string symbolsRaw=GetJsonArray(config,"symbols"),framesRaw=GetJsonArray(config,"timeframes");
    string symbols[],frames[];ParseStringArray(symbolsRaw,symbols);ParseStringArray(framesRaw,frames);
-   bool autoDiscover=(StringFind(config,"\\\"autoDiscoverSymbols\\\":true")>=0);
+   bool autoDiscover=GetJsonBoolean(config,"autoDiscoverSymbols");
    if(autoDiscover)
    {
       if(g_lastUniversePublish==0||TimeCurrent()-g_lastUniversePublish>=60)PublishMarketWatchUniverse();

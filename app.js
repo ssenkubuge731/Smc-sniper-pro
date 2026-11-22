@@ -1819,7 +1819,7 @@ function analyseAPATopDown(symbol) {
   for(const timeframe of ["15m","5m"]){
     const candles=timeframe==="15m"?m15:m5,other=timeframe==="15m"?m5:m15;
     const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
-    const direction=/\\bBUY\\b/i.test(base.signal||"")?"BUY":/\\bSELL\\b/i.test(base.signal||"")?"SELL":"";
+    const direction=/\bBUY\b/i.test(base.signal||"")?"BUY":/\bSELL\b/i.test(base.signal||"")?"SELL":"";
     const contextAligned=direction&&isAPATrendStackAligned(direction,context);
     const sequence=base.apaSequence;
     const poi=base.orderBlock||(direction==="BUY"?base.demand:base.supply);

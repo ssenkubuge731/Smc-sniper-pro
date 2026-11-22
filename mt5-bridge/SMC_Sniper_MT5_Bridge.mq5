@@ -14,7 +14,8 @@ input int    InpRequestTimeoutMs = 8000;
 input int    InpRequestsPerCycle = 3;
 input int    InpMarketDataTimeoutMs = 3000;
 
-int g_pairCursor = 0;
+int g_entryPairCursor = 0;
+int g_contextPairCursor = 0;
 bool g_lastCommandRunning = false;
 datetime g_lastUniversePublish = 0;
 
@@ -214,6 +215,28 @@ void PollWebsiteControl()
    g_lastCommandRunning=requested;
 }
 
+bool IsEntryFeedFrame(const string frame)
+{
+   return frame=="1m"||frame=="5m"||frame=="15m"||frame=="30m";
+}
+int FindNextFeedPair(const int symbolCount,string &frames[],const int frameCount,const bool entryClass,bool &selected[])
+{
+   int totalPairs=symbolCount*frameCount;
+   if(totalPairs<1)return -1;
+   int start=entryClass?g_entryPairCursor:g_contextPairCursor;
+   start=((start%totalPairs)+totalPairs)%totalPairs;
+   for(int offset=0;offset<totalPairs;offset++)
+   {
+      int pair=(start+offset)%totalPairs;
+      if(selected[pair])continue;
+      if(IsEntryFeedFrame(frames[pair%frameCount])!=entryClass)continue;
+      selected[pair]=true;
+      if(entryClass)g_entryPairCursor=(pair+1)%totalPairs;
+      else g_contextPairCursor=(pair+1)%totalPairs;
+      return pair;
+   }
+   return -1;
+}
 void PublishConfiguredMarketData()
 {
    string response;if(!FetchConfigurationRaw(response))return;
@@ -233,15 +256,18 @@ void PublishConfiguredMarketData()
    int symbolCount=ArraySize(symbols),frameCount=ArraySize(frames);
    if(symbolCount==0||frameCount==0)return;
 
-   // Bound each timer cycle by HTTP request count, not symbol count.
-   // This prevents a large symbol x timeframe config from delaying heartbeats.
+   // Entry frames receive two of three request slots; context frames receive one.
+   // Independent cursors prevent H1/H4/D1 starvation on large symbol lists.
    int totalPairs=symbolCount*frameCount;
    int batch=MathMax(1,MathMin(InpRequestsPerCycle,totalPairs));
-   int start=g_pairCursor%totalPairs;
+   bool selected[];ArrayResize(selected,totalPairs);ArrayInitialize(selected,false);
    int attempted=0,accepted=0;
-   for(int offset=0;offset<batch;offset++)
+   for(int slot=0;slot<batch;slot++)
    {
-      int pair=(start+offset)%totalPairs;
+      bool wantEntry=(slot<2);
+      int pair=FindNextFeedPair(symbolCount,frames,frameCount,wantEntry,selected);
+      if(pair<0)pair=FindNextFeedPair(symbolCount,frames,frameCount,!wantEntry,selected);
+      if(pair<0)break;
       int symbolIndex=pair/frameCount;
       int frameIndex=pair%frameCount;
       string symbol=symbols[symbolIndex],frame=frames[frameIndex];
@@ -259,9 +285,8 @@ void PublishConfiguredMarketData()
       }
       if(SendMarketData(symbol,frame,tf))accepted++;
    }
-   g_pairCursor=(start+attempted)%totalPairs;
-   Print("MT5 read-only feed rotation: attempted ",attempted," pair(s), accepted ",accepted,
-         " of ",totalPairs," configured symbol/timeframe pairs; next pair ",g_pairCursor+1,".");
+   Print("MT5 prioritised read-only feed: attempted ",attempted," pair(s), accepted ",accepted,
+         " of ",totalPairs,"; entry frames receive up to 2/3 slots, context frames 1/3.");
 }
 int OnInit()
 {

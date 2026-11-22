@@ -217,7 +217,7 @@ bool SendMarketData(const string symbol,const string timeframe,const ENUM_TIMEFR
 {
    int count=MathMax(30,MathMin(150,InpCandlesToSend));
    MqlRates rates[];ArraySetAsSeries(rates,false);
-   int copied=CopyRates(symbol,tf,0,count,rates);
+   int copied=CopyRates(symbol,tf,1,count,rates); // shift 1 excludes the still-forming candle
    if(copied<30){Print("MT5 candle publish: insufficient history ",symbol," ",timeframe," count=",copied);return false;}
    int digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
    string payload="{"+CharToString(34)+"symbol"+CharToString(34)+":"+CharToString(34)+JsonEscape(symbol)+CharToString(34)+","+CharToString(34)+"timeframe"+CharToString(34)+":"+CharToString(34)+timeframe+CharToString(34)+","+CharToString(34)+"candles"+CharToString(34)+":[";

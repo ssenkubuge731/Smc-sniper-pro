@@ -187,9 +187,19 @@ check("APA and SMC opposing candidates are not cross-blocked in BOTH mode",
 check("same-engine duplicate candidate guard remains active",
   /if\(prior\.strategy==strategy\)[\s\S]*?duplicate candidate/.test(ea));
 check("Worker rejects future-dated heartbeat timestamps as invalid",
-  /if\\(ageSeconds<0\\)return json\\(\\{status:"INVALID_TIMESTAMP"/.test(worker));
+  /if\(ageSeconds<0\)return json\(\{status:"INVALID_TIMESTAMP"/.test(worker));
 check("Worker rejects future-dated market-data timestamps as invalid",
-  /if\\(ageSeconds<0\\)return json\\(\\{status:"INVALID_TIMESTAMP",ageSeconds:null,symbol,timeframe/.test(worker));
+  /if\(ageSeconds<0\)return json\(\{status:"INVALID_TIMESTAMP",ageSeconds:null,symbol,timeframe/.test(worker));
 check("MT5 bridge requests candles starting at shift 1 to exclude the forming candle",
   /CopyRates\\(symbol,tf,1,count,rates\\)/.test(bridge));
-console.log("Combined MT5 static integration checks: " + passed + "/65 passed.");
+check("MT5 bridge keeps candle array oldest-to-newest after CopyRates",
+  /ArraySetAsSeries\(rates,false\)/.test(bridge) && /CopyRates\(symbol,tf,1,count,rates\)/.test(bridge));
+check("Worker rejects out-of-order or duplicate candle epochs",
+  /i===0\|\|c\.epoch>bars\[i-1\]\.epoch/.test(worker));
+check("Worker market-data cache expires within three minutes and marks data stale after 90 seconds",
+  /MARKET_DATA_TTL_SECONDS = 180/.test(worker) && /ageSeconds<=90\?"FRESH":"STALE"/.test(worker));
+check("MT5 feed rotation has independent cursors for fast, setup and context frames",
+  /g_highPriorityPairCursor/.test(bridge) && /g_setupPairCursor/.test(bridge) && /g_contextPairCursor/.test(bridge));
+check("MT5 feed rotation schedules two fast slots, one setup slot and one context slot",
+  /scheduleSlot==0\|\|scheduleSlot==1/.test(bridge) && /scheduleSlot==2\?1:0/.test(bridge));
+console.log("Combined MT5 static integration checks: " + passed + "/70 passed.");

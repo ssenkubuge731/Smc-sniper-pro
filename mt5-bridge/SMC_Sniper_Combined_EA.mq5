@@ -57,7 +57,8 @@ string JsonValueStart(const string json,const string key)
    string needle=CharToString(34)+key+CharToString(34)+":";
    int p=StringFind(json,needle); if(p<0)return "";
    p+=StringLen(needle);
-   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '\n'))p++;
+   while(p<StringLen(json)&&(StringGetCharacter(json,p)==' '||StringGetCharacter(json,p)== '
+'))p++;
    return StringSubstr(json,p);
 }
 string ConfigString(const string json,const string key)
@@ -114,12 +115,46 @@ bool HasConfigFrame(const string tf)
    for(int i=0;i<ArraySize(g_configFrames);i++)if(g_configFrames[i]==tf)return true;
    return false;
 }
+
+bool ConfigHasFrameInArray(const string &frames[],const string tf)
+{
+   for(int i=0;i<ArraySize(frames);i++)if(frames[i]==tf)return true;
+   return false;
+}
+bool ValidateConfigFrameSet(const string mode,const string strategy,const string &frames[])
+{
+   string expected[];
+   if(mode=="scalping")
+   {
+      ArrayResize(expected,2);expected[0]="1m";expected[1]="5m";
+   }
+   else if(strategy=="apa")
+   {
+      ArrayResize(expected,5);expected[0]="1d";expected[1]="4h";
+      expected[2]="1h";expected[3]="15m";expected[4]="5m";
+   }
+   else if(strategy=="both")
+   {
+      ArrayResize(expected,7);expected[0]="1d";expected[1]="4h";expected[2]="1h";
+      expected[3]="15m";expected[4]="5m";expected[5]="1m";expected[6]="30m";
+   }
+   else
+   {
+      ArrayResize(expected,5);expected[0]="1m";expected[1]="5m";
+      expected[2]="15m";expected[3]="30m";expected[4]="1h";
+   }
+   if(ArraySize(frames)!=ArraySize(expected))return false;
+   for(int i=0;i<ArraySize(expected);i++)
+      if(!ConfigHasFrameInArray(frames,expected[i]))return false;
+   return true;
+}
 bool FetchAndApplyCloudConfig()
 {
    g_lastConfigPoll=TimeCurrent();
    if(StringLen(InpBridgeToken)<24){Print("Cloud config not loaded: set private bridge token in EA inputs.");return false;}
    char data[],result[]; string responseHeaders;
-   string headers="Authorization: Bearer "+InpBridgeToken+"\r\n";
+   string headers="Authorization: Bearer "+InpBridgeToken+"\r
+";
    ResetLastError();
    int status=WebRequest("GET",InpConfigURL,headers,8000,data,result,responseHeaders);
    if(status==-1){Print("Cloud config request failed. WebRequest error ",GetLastError());return false;}
@@ -148,6 +183,8 @@ bool FetchAndApplyCloudConfig()
    if(!discover&&ArraySize(symbols)<1){Print("Cloud config REJECTED: no selected symbols.");return false;}
    if(mode=="scalping"&&(discover||ArraySize(symbols)!=1))
    {Print("Cloud config REJECTED: Scalping requires exactly one selected symbol.");return false;}
+   if(!ValidateConfigFrameSet(mode,strategy,frames))
+   {Print("Cloud config REJECTED: timeframe set does not exactly match selected mode/strategy.");return false;}
       for(int i=0;i<ArraySize(frames);i++)
    {
       ENUM_TIMEFRAMES tf=ConfigFrame(frames[i]);
@@ -219,7 +256,8 @@ string SharedJsonEscape(const string value)
    StringReplace(out,"\\","\\\\");
    StringReplace(out,"\"","\\\"");
    StringReplace(out,"\r","");
-   StringReplace(out,"\n"," ");
+   StringReplace(out,"
+"," ");
    return out;
 }
 bool SharedSendCommand(const string symbol,const string strategy,
@@ -260,8 +298,10 @@ bool SharedSendCommand(const string symbol,const string strategy,
    char data[],result[];
    int count=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);
    if(count>0)ArrayResize(data,count-1);
-   string responseHeaders,headers="Content-Type: application/json\r\n"+
-      "Authorization: Bearer "+InpBridgeToken+"\r\n";
+   string responseHeaders,headers="Content-Type: application/json\r
+"+
+      "Authorization: Bearer "+InpBridgeToken+"\r
+";
    ResetLastError();
    int status=WebRequest("POST",InpCommandURL,headers,InpCommandTimeoutMs,
                          data,result,responseHeaders);

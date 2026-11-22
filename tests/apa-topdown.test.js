@@ -135,7 +135,7 @@ console.log("APA structural SL/TP regression: 4 assertions passed");
 
 const buildGlobalAPAOpportunityBoard = extract(
   "function buildGlobalAPAOpportunityBoard(",
-  "\\nfunction analyseAPATopDown(",
+  "\nfunction analyseAPATopDown(",
   "buildGlobalAPAOpportunityBoard",
   { Array, Number, Math, String }
 );

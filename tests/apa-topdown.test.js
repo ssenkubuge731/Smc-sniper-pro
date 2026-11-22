@@ -131,3 +131,33 @@ const sellLevels=calculateAPAEntryLevels(sellBars,"SELL",{sweepExtreme:103},{low
 assert.ok(sellLevels.sl>sellLevels.entry&&sellLevels.tp<sellLevels.entry,"SELL SL/TP must bracket entry correctly");
 assert.ok(sellLevels.rr>=2,"SELL target must satisfy at least 2R");
 console.log("APA structural SL/TP regression: 4 assertions passed");
+
+
+const buildGlobalAPAOpportunityBoard = extract(
+  "function buildGlobalAPAOpportunityBoard(",
+  "\\nfunction analyseAPATopDown(",
+  "buildGlobalAPAOpportunityBoard",
+  { Array, Number, Math, String }
+);
+const globalBoard = buildGlobalAPAOpportunityBoard([
+  {symbol:"OLD",timeframe:"5m",direction:"BUY",score:99,rr:3,entry:10,sl:9,tp:13,lastSeenAt:1000},
+  {symbol:"EURUSD",timeframe:"5m",direction:"BUY",score:72,rr:2.5,entry:1.1,sl:1.09,tp:1.125,lastSeenAt:9000}
+], "GBPUSD", {
+  strategy:"apa",
+  entryCandidates:[
+    {timeframe:"15m",direction:"SELL",valid:true,score:88,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:false,score:100,levels:{entry:1.25,sl:1.26,tp:1.22,rr:3}},
+    {timeframe:"5m",direction:"BUY",valid:true,score:60,levels:{entry:1.25,sl:1.24,tp:1.27,rr:2}},
+    {timeframe:"1m",direction:"BUY",valid:true,score:120,levels:{entry:1.25,sl:1.24,tp:1.27,rr:3}}
+  ]
+}, 10000);
+assert.equal(globalBoard.candidates.length, 2, "expired and invalid/non-APA timeframe candidates are excluded");
+assert.equal(globalBoard.best.symbol, "GBPUSD", "new strongest valid market candidate becomes global leader");
+assert.equal(globalBoard.best.timeframe, "15m", "global ranking preserves independent M15 candidate");
+assert.equal(globalBoard.candidates[1].symbol, "GBPUSD", "lower-ranked valid opportunities remain visible");
+const replacedBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GBPUSD", {
+  strategy:"apa", entryCandidates:[]
+}, 11000);
+assert.equal(replacedBoard.candidates.some(item => item.symbol === "GBPUSD"), false,
+  "a symbol's old candidates are removed when its refreshed analysis has no valid setup");
+console.log("APA global opportunity board: 5 assertions passed");

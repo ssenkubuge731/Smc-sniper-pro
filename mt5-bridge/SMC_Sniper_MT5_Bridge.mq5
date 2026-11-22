@@ -16,6 +16,7 @@ input int    InpMarketDataTimeoutMs = 3000;
 
 int g_entryPairCursor = 0;
 int g_contextPairCursor = 0;
+int g_feedSlotCursor = 0;
 bool g_lastCommandRunning = false;
 datetime g_lastUniversePublish = 0;
 
@@ -264,7 +265,8 @@ void PublishConfiguredMarketData()
    int attempted=0,accepted=0;
    for(int slot=0;slot<batch;slot++)
    {
-      bool wantEntry=(slot<2);
+      bool wantEntry=(g_feedSlotCursor%3)!=2;
+      g_feedSlotCursor++;
       int pair=FindNextFeedPair(symbolCount,frames,frameCount,wantEntry,selected);
       if(pair<0)pair=FindNextFeedPair(symbolCount,frames,frameCount,!wantEntry,selected);
       if(pair<0)break;

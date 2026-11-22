@@ -104,8 +104,9 @@ export default {
     const ageSeconds=Math.floor((Date.now()-receivedMs)/1000);
     return json({status:ageSeconds<=90?"FRESH":"STALE",ageSeconds,...packet});
   }
-  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data","/mt5/control","/mt5/symbols","/mt5/commands","/mt5/commands/next","/mt5/commands/ack"]
-  if(!protectedPaths.includes(url.pathname))return json({error:"Not found"},404);
+  const commandStatusPath=url.pathname.startsWith("/mt5/commands/")&&!["/mt5/commands/next","/mt5/commands/ack"].includes(url.pathname);
+  const protectedPaths=["/mt5/heartbeat","/mt5/status","/mt5/config","/mt5/market-data","/mt5/control","/mt5/symbols","/mt5/commands","/mt5/commands/next","/mt5/commands/ack"];
+  if(!protectedPaths.includes(url.pathname)&&!commandStatusPath)return json({error:"Not found"},404);
   if(request.method!=="POST"&&request.method!=="GET")return json({error:"Method not allowed"},405);
   if(!env.MT5_BRIDGE_TOKEN||env.MT5_BRIDGE_TOKEN.length<24||!env.MT5_HEARTBEATS)return json({error:"Bridge server is not configured"},503);
   if(!safeEqual(bearerToken(request),env.MT5_BRIDGE_TOKEN))return json({error:"Unauthorized"},401);

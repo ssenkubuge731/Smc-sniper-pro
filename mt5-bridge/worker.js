@@ -287,6 +287,15 @@ export class MT5CommandQueue {
         return json({error:"Invalid or expired command"},400);
       const existing=commands.find(x=>x.commandId===command.commandId);
       if(existing)return json({accepted:true,duplicate:true,commandId:existing.commandId,status:existing.status});
+      // Do not queue an opposing entry for a symbol while another strategy/timeframe
+      // already has an uncompleted entry in the same trading mode.
+      const opposing=commands.find(x=>
+        ["PENDING","DISPATCHED"].includes(x.status)&&
+        String(x.symbol).toUpperCase()===String(command.symbol).toUpperCase()&&
+        x.mode===command.mode&&x.side!==command.side);
+      if(opposing)return json({error:"Opposing signal blocked: an active command already exists for this symbol",
+        conflictCommandId:opposing.commandId,conflictStrategy:opposing.strategy,
+        conflictTimeframe:opposing.timeframe},409);
       if(commands.filter(x=>["PENDING","DISPATCHED"].includes(x.status)).length>=100)
         return json({error:"Command queue is full"},429);
       commands.push({...command,status:"PENDING",attempts:0,leaseUntil:0});

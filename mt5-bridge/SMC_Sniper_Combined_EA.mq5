@@ -543,13 +543,13 @@ void SMCScanCycle()
 int OnInit()
 {
    g_strategy=InpStrategy; g_mode=InpTradingMode;
-   FetchAndApplyCloudConfig();
    if(InpRequireDemoAccount&&!SMCIsDemo())
    {
       Print("SMC EA BLOCKED: DEMO account required. Live trading is locked.");
       return INIT_FAILED;
    }
-   if(InpSMCLookback<8||InpSMCLookback>80||InpScanSeconds<1||
+   FetchAndApplyCloudConfig();
+   if(InpConfigPollSeconds<5||InpConfigPollSeconds>3600||InpSMCLookback<8||InpSMCLookback>80||InpScanSeconds<1||
       InpMaxSymbolsPerCycle<1||InpMaxSymbolsPerCycle>100)
       return INIT_PARAMETERS_INCORRECT;
    if(g_strategy==STRATEGY_APA && g_mode==SMC_SCALPING)

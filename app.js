@@ -352,7 +352,7 @@ function renderBridgeTimeframes(){
 }
 async function syncMT5BridgeConfig(){
   const token=valueOf("bridgeToken").trim(),mode=valueOf("bridgeMode"),strategy=valueOf("bridgeStrategy");
-  const autoDiscoverSymbols=checked("bridgeAutoDiscover")&&mode==="intraday";
+  const autoDiscoverSymbols=(typeof checked==="function"&&checked("bridgeAutoDiscover"))&&mode==="intraday";
   const symbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
   const timeframes=Array.from(document.querySelectorAll('[data-bridge-tf="1"]:checked')).map(x=>x.value);
   if(token.length<24){setText("bridgeConfigStatus","Enter the private bridge token (minimum 24 characters) locally.");return;}
@@ -3216,7 +3216,7 @@ async function scanMT5MarketData(){
     const mode=valueOf("bridgeMode")||tradingState.mode||"scalping";
     const strategy=valueOf("bridgeStrategy")||tradingState.strategy||"apa";
     const rawSymbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
-    const autoDiscover=checked("bridgeAutoDiscover")&&mode==="intraday";
+    const autoDiscover=(typeof checked==="function"&&checked("bridgeAutoDiscover"))&&mode==="intraday";
     const symbols=getScanSymbolsForMode(autoDiscover?await fetchMT5DiscoveredSymbols():rawSymbols,mode,strategy);
     if(mode==="scalping"&&(strategy==="smc"||strategy==="both")&&symbols.length!==1){
       setText("scannerStatus","SMC Scalping requires exactly one user-selected MT5 pair. Enter one symbol only.");
@@ -3300,7 +3300,7 @@ function startMT5Scanner(){
   const mode=valueOf("bridgeMode")||"scalping";
   const strategy=valueOf("bridgeStrategy")||"apa";
   const rawSymbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
-  const autoDiscover=checked("bridgeAutoDiscover")&&mode==="intraday";
+  const autoDiscover=(typeof checked==="function"&&checked("bridgeAutoDiscover"))&&mode==="intraday";
   const symbols=getScanSymbolsForMode(rawSymbols,mode,strategy);
   if(!symbols.length&&!autoDiscover){
     const message=mode==="scalping"&&(strategy==="smc"||strategy==="both")

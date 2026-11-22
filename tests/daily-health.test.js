@@ -13,7 +13,7 @@ const html = fs.readFileSync("index.html", "utf8");
 const checks = [
   ["Scalping is restricted to M1 and M5", /scalping:\s*\["1m",\s*"5m"\]/.test(app)],
   ["Intraday is restricted to M1, M5, M15, M30 and H1", /intraday:\s*\["1m",\s*"5m",\s*"15m",\s*"30m",\s*"1h"\]/.test(app)],
-  ["APA uses D1/H4/H1 context with M15 setup and M5 entry frames", /APA_REQUIRED_FRAMES\s*=\s*\["1d",\s*"4h",\s*"1h",\s*"15m",\s*"5m"\]/.test(app)],
+  ["APA uses D1/H4/H1 context with independent M5 and M15 entry candidates", /APA_REQUIRED_FRAMES\s*=\s*\["1d",\s*"4h",\s*"1h",\s*"15m",\s*"5m"\]/.test(app) && /EvaluateAPACandidate\(PERIOD_M5,d1,m5\)/.test(mt5EA) && /EvaluateAPACandidate\(PERIOD_M15,d1,m15\)/.test(mt5EA) && /if\(!validM5 && !validM15\)/.test(mt5EA)],
   ["Application starts in demo mode with live trading locked", /demo:\s*true,\s*liveLocked:\s*true/.test(app)],
   ["Runtime health monitor reports broker, data, scanner and safety state", /function updateRuntimeHealth\(\)/.test(app) && /runtimeBrokerHealth/.test(app) && /runtimeDataHealth/.test(app) && /runtimeScannerHealth/.test(app)],
   ["Scanner stall detection uses completed cycles, not scan-start timestamps", /SCANNER STALLED/.test(app) && /no completed scan cycle/.test(app) && /scanAge > 180/.test(app) && /if \(!job\)\s*\{[\s\S]*?commitCompletedScanBatch\(tradingState\)[\s\S]*?tradingState\.lastScanAt = Date\.now\(\)/.test(app)],

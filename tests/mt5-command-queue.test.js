@@ -67,7 +67,11 @@ async function call(queue, path, method, body) {
   assert.equal(result.data.command.attempts,1);
 
   result = await call(queue,"/next","GET");
-  assert.equal(result.data.status,"EMPTY","an active lease must not be dispatched twice");
+  assert.equal(result.data.status,"COMMAND","same-direction independent engine command remains dispatchable");
+  assert.equal(result.data.command.commandId,sameSide.commandId);
+
+  result = await call(queue,"/next","GET");
+  assert.equal(result.data.status,"EMPTY","active leases must not be dispatched twice");
 
   result = await call(queue,"/ack","POST",{
     commandId:command.commandId,status:"EXECUTED",ticket:"123456",message:"Demo fill"

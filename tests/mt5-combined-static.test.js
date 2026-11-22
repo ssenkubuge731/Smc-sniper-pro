@@ -169,4 +169,9 @@ check("SMC engine rejects zero, negative or invalid structural risk distance",
 check("SMC engine normalizes and validates the calculated target",
   /out\.target=NormalizeDouble/.test(smc) &&
   /!MathIsValidNumber\(out\.target\) \|\| out\.target<=0\.0/.test(smc));
-console.log("Combined MT5 static integration checks: " + passed + "/57 passed.");
+check("APA and SMC opposing candidates are not cross-blocked in BOTH mode",
+  /APA and SMC remain independent engines in BOTH mode/.test(ea) &&
+  !/prior\.direction!=direction/.test(ea));
+check("same-engine duplicate candidate guard remains active",
+  /if\(prior\.strategy==strategy\)[\s\S]*?duplicate candidate/.test(ea));
+console.log("Combined MT5 static integration checks: " + passed + "/59 passed.");

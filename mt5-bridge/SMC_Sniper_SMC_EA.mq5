@@ -24,6 +24,7 @@ struct SMCScanState
 };
 SMCScanState g_states[];
 int g_symbolCursor=0;
+datetime g_lastSymbolRefresh=0;
 
 bool SMCIsDemo()
 {
@@ -84,6 +85,46 @@ void SMCBuildState()
       for(int f=0;f<frameCount;f++)SMCAddState(symbol,frames[f]);
    }
 }
+
+void SMCRefreshIntradaySymbols()
+{
+   if(InpTradingMode!=SMC_INTRADAY)return;
+
+   // Rebuild from the current Market Watch list, preserving each existing
+   // symbol/timeframe candle guard so refreshing cannot create duplicate signals.
+   ENUM_TIMEFRAMES frames[];
+   int frameCount=SMCFrames(frames);
+   SMCScanState refreshed[];
+   int total=SymbolsTotal(true);
+
+   for(int s=0;s<total;s++)
+   {
+      string symbol=SymbolName(s,true);
+      if(symbol=="")continue;
+
+      for(int f=0;f<frameCount;f++)
+      {
+         int oldIndex=SMCFindState(symbol,frames[f]);
+         int n=ArraySize(refreshed);
+         if(ArrayResize(refreshed,n+1)!=n+1)continue;
+
+         refreshed[n].symbol=symbol;
+         refreshed[n].timeframe=frames[f];
+         refreshed[n].lastClosedBar=(oldIndex>=0?g_states[oldIndex].lastClosedBar:0);
+         refreshed[n].lastSignalBar=(oldIndex>=0?g_states[oldIndex].lastSignalBar:0);
+      }
+   }
+
+   int refreshedCount=ArraySize(refreshed);
+   ArrayResize(g_states,refreshedCount);
+   for(int i=0;i<refreshedCount;i++)g_states[i]=refreshed[i];
+
+   if(refreshedCount>0)g_symbolCursor%=refreshedCount;
+   else g_symbolCursor=0;
+   g_lastSymbolRefresh=TimeCurrent();
+   Print("SMC scanner refreshed Market Watch: ",refreshedCount,
+         " symbol/timeframe states.");
+}
 void SMCEvaluateState(const int index)
 {
    if(index<0||index>=ArraySize(g_states))return;
@@ -114,6 +155,10 @@ void SMCEvaluateState(const int index)
 }
 void SMCScanCycle()
 {
+   if(InpTradingMode==SMC_INTRADAY &&
+      (g_lastSymbolRefresh==0 || TimeCurrent()-g_lastSymbolRefresh>=60))
+      SMCRefreshIntradaySymbols();
+
    int total=ArraySize(g_states);
    if(total<1)return;
    int budget=(InpTradingMode==SMC_SCALPING?total:MathMax(1,MathMin(InpMaxSymbolsPerCycle*5,total)));
@@ -135,6 +180,7 @@ int OnInit()
       InpMaxSymbolsPerCycle<1||InpMaxSymbolsPerCycle>100)
       return INIT_PARAMETERS_INCORRECT;
    SMCBuildState();
+   g_lastSymbolRefresh=TimeCurrent();
    if(ArraySize(g_states)<1)
    {
       Print("SMC EA BLOCKED: no symbols/timeframes configured.");

@@ -37,6 +37,12 @@ assert.equal(aligned("BUY", ["Bullish", "Bearish", "Bullish"]), false);
 assert.equal(aligned("BUY", ["Bullish", "Bullish"]), false);
 assert.equal(aligned("NONE", ["Bullish", "Bullish", "Bullish"]), false);
 
+const directionFromSignal = signal => /\bBUY\b/i.test(signal||"") ? "BUY" : /\bSELL\b/i.test(signal||"") ? "SELL" : "";
+assert.equal(directionFromSignal("Potential APA BUY — M5 independently qualified"), "BUY");
+assert.equal(directionFromSignal("Potential APA SELL — M15 independently qualified"), "SELL");
+assert.equal(directionFromSignal("APA WAIT — no valid setup"), "");
+console.log("APA direction parsing: 3 assertions passed");
+
 assert.equal(paired("BUY", setupBuy,
   { epoch: 1900, open: 105, high: 107, low: 104, close: 106 }, structureUp, true), true,
   "first M5 candle after the M15 setup closes may confirm");

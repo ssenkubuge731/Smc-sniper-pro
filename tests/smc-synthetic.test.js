@@ -131,7 +131,8 @@ test("MT5 bridge source rotates configured symbols in bounded batches instead of
  assert.match(app,/getRotatingFeedTaskBatch\(symbols,frames,tradingState\.mt5ScanPairCursor\|\|0,10\)/);
  assert.match(app,/tradingState\.mt5ScanPairCursor=batch\.nextCursor/);
  assert.doesNotMatch(app,/for\(const symbol of symbols\.slice\(0,10\)\)/);
- assert.match(ea,/int g_pairCursor = 0/);
+ assert.match(ea,/int g_entryPairCursor = 0/);
+  assert.match(ea,/int g_contextPairCursor = 0/);
  assert.match(ea,/g_pairCursor=\(start\+attempted\)%totalPairs/);
  assert.match(ea,/InpRequestsPerCycle/);
  assert.match(worker,/MARKET_DATA_TTL_SECONDS = 180/);

@@ -21,3 +21,4 @@ jobs:
       - run: node tests/smc-synthetic.test.js
       - run: node tests/apa-topdown.test.js
       - run: node tests/mt5-command-queue.test.js
+      - run: node tests/mt5-combined-static.test.js

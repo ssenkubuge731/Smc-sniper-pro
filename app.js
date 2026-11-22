@@ -1852,22 +1852,30 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
       const levels = candidate?.levels || {};
       const entry = Number(levels.entry), sl = Number(levels.sl), tp = Number(levels.tp), rr = Number(levels.rr);
       const direction = candidate?.direction;
+      const candleHigh = Number(candidate?.lastClosedHigh);
+      const candleLow = Number(candidate?.lastClosedLow);
       const geometryValid = direction === "BUY"
         ? sl < entry && entry < tp
         : direction === "SELL" && tp < entry && entry < sl;
       const actualRR = geometryValid ? Math.abs(tp - entry) / Math.abs(entry - sl) : 0;
       const candleAge = nowSeconds - (candleEpoch + (seconds || 0));
+      const boundaryTouched = direction === "BUY"
+        ? candleLow <= sl || candleHigh >= tp
+        : direction === "SELL" && (candleHigh >= sl || candleLow <= tp);
       if (!candidate || candidate.valid !== true || !seconds ||
           !Number.isFinite(candleEpoch) || candleEpoch <= 0 || candleEpoch > nowSeconds ||
           candleAge < 0 || candleAge > seconds * 3 ||
           !["BUY", "SELL"].includes(direction) ||
           !Number.isFinite(Number(candidate.score)) ||
-          ![entry, sl, tp, rr].every(Number.isFinite) ||
+          ![entry, sl, tp, rr, candleHigh, candleLow].every(Number.isFinite) ||
+          candleLow <= 0 || candleHigh < candleLow ||
           entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid ||
-          !Number.isFinite(actualRR) || actualRR < 2) continue;
+          !Number.isFinite(actualRR) || actualRR < 2 || boundaryTouched) continue;
       live.push({
         symbol, strategy: "apa", timeframe, direction,
         score: Number(candidate.score), rr: actualRR, entry, sl, tp, candleEpoch,
+        lastClosedHigh: candleHigh, lastClosedLow: candleLow,
+        invalidationPrice: sl,
         expiresAt: (candleEpoch + seconds * 4) * 1000
       });
     }
@@ -1903,7 +1911,7 @@ function analyseAPATopDown(symbol) {
     const levels=direction&&sequence&&poi?calculateAPAEntryLevels(candles,direction,sequence,{...poi,opposingTarget:direction==="BUY"?(base.supply?.low):(base.demand?.high)},2):{entry:null,sl:null,tp:null,rr:null,reason:"No valid sweep/POI for structural levels."};
     const valid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2);
     const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)]];
-    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks,candleEpoch:Number(closedBars[closedBars.length-1]?.epoch)||0};
+    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks,candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low)};
     candidate.score=scoreAPAEntryCandidate(candidate);
     candidates.push(candidate);
   }

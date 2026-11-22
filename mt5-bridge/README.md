@@ -129,3 +129,13 @@ The combined EA now routes both strategy engines through `SharedValidateCandidat
 - The in-memory signal ledger is capped at 512 records.
 
 This remains a signal-validation upgrade only. It does not poll the Worker command queue, submit broker orders, calculate volume, or acknowledge fills. The APA module still evaluates the chart symbol only; broad-market APA scanning is not implemented here. The combined EA must be compiled in MetaEditor and tested on an MT5 demo terminal before any deployment or order-execution work.
+
+
+## Combined EA — cloud configuration application (source upgrade)
+- `SMC_Sniper_Combined_EA.mq5` now polls the authenticated `GET /mt5/config` route using the locally supplied `InpBridgeToken` and applies a validated saved strategy, mode, symbols, timeframes, and risk-control configuration to its runtime scanner.
+- Configure `InpConfigURL` as the Worker `/mt5/config` endpoint and enter the private token only in the local MT5 EA inputs. Never commit or share the token.
+- In MT5, allow WebRequest for the Worker HTTPS origin. The EA polls at the configured interval (`InpConfigPollSeconds`).
+- Configurations are rejected unless `demoOnly=true` and `liveLocked=true`. Unsupported News strategy and APA Scalping are rejected. Scalping requires one selected symbol and M1/M5 only. Intraday SMC timeframes are limited to M1/M5/M15/M30/H1. APA remains Intraday-only, with D1/H4/H1 context and independently evaluated M5/M15 entries.
+- If APA Intraday is selected with a fixed symbol list, attach the EA to that same chart symbol; APA's current module still analyses the chart symbol rather than rotating the entire universe.
+- When no valid cloud configuration is available, the EA retains its local input defaults. Risk controls are loaded and validated for the later execution layer; this build remains signal-only and does not use them to place orders.
+- This source change has not been compiled in MetaEditor or tested against a running Worker/MT5 terminal. Cloudflare deployment and local WebRequest/token setup must be verified separately.

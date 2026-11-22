@@ -125,11 +125,11 @@ bool FetchAndApplyCloudConfig()
    if(status==-1){Print("Cloud config request failed. WebRequest error ",GetLastError());return false;}
    string response=CharArrayToString(result,0,-1,CP_UTF8);
    if(status<200||status>=300){Print("Cloud config HTTP ",status);return false;}
-   if(StringFind(response,"\\"status\\":\\"CONFIGURED\\"")<0)
+   if(StringFind(response,"\"status\":\"CONFIGURED\"")<0)
    {Print("Cloud config has no saved configuration.");return false;}
-   int cfg=StringFind(response,"\\"configuration\\":{");
+   int cfg=StringFind(response,"\"configuration\":{");
    if(cfg<0){Print("Cloud config payload malformed.");return false;}
-   string body=StringSubstr(response,cfg+StringLen("\\"configuration\\":"));
+   string body=StringSubstr(response,cfg+StringLen("\"configuration\":"));
    string mode=ConfigString(body,"mode"),strategy=ConfigString(body,"strategy");
    string updatedAt=ConfigString(body,"updatedAt");
    if(g_cloudConfigLoaded&&updatedAt!=""&&updatedAt==g_configUpdatedAt)return false;

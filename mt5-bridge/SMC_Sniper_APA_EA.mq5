@@ -129,9 +129,15 @@ bool EvaluateAPACandidate(const ENUM_TIMEFRAMES timeframe,const int direction,AP
    candidate.poiLow=poiLow;
    candidate.poiHigh=poiHigh;
    candidate.candleTime=r[1].time;
-   // All required APA conditions passed. A small M5 tie-breaker only applies
-   // after validity; it never makes an invalid candidate eligible.
-   candidate.score=100.0+(timeframe==PERIOD_M5?2.0:0.0);
+   // Rank only after every required condition has passed. Compare the actual
+   // displacement, liquidity-sweep depth and FVG size relative to average range.
+   double bodyRatio=MathAbs(r[1].close-r[1].open)/averageRange;
+   double sweepDepth=(direction>0?priorLow-r[2].low:r[2].high-priorHigh)/averageRange;
+   double gapSize=(direction>0?r[1].low-r[3].high:r[3].low-r[1].high)/averageRange;
+   candidate.score=MathMin(3.0,bodyRatio)*20.0+
+                   MathMin(2.0,MathMax(0.0,sweepDepth))*15.0+
+                   MathMin(2.0,MathMax(0.0,gapSize))*10.0+
+                   (timeframe==PERIOD_M5?1.0:0.0);
    return true;
 }
 

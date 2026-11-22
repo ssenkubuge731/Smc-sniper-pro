@@ -351,11 +351,11 @@ datetime g_lastCommandPoll=0;
 bool SharedAcknowledgeCommand(const string commandId,const string status,const string message)
 {
    if(commandId=="" || (status!="REJECTED" && status!="FAILED"))return false;
-   string payload="{\\"commandId\\":\\""+SharedJsonEscape(commandId)+"\\",\\"status\\":\\""+status+"\\",\\"message\\":\\""+SharedJsonEscape(message)+"\\"}";
+   string payload="{\"commandId\":\""+SharedJsonEscape(commandId)+"\",\"status\":\""+status+"\",\"message\":\""+SharedJsonEscape(message)+"\"}";
    char data[],result[];
    int count=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);
    if(count>0)ArrayResize(data,count-1);
-   string responseHeaders,headers="Content-Type: application/json\\r\\nAuthorization: Bearer "+InpBridgeToken+"\\r\\n";
+   string responseHeaders,headers="Content-Type: application/json\r\nAuthorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
    int http=WebRequest("POST",InpCommandAckURL,headers,InpCommandTimeoutMs,data,result,responseHeaders);
    if(http<200 || http>=300)
@@ -374,7 +374,7 @@ void SharedPollAndRejectCommand()
    if(!InpEnableQueueTransportTest || !g_cloudConfigLoaded || !SMCIsDemo() || !InpRequireDemoAccount ||
       StringLen(InpBridgeToken)<24)return;
    char data[],result[];
-   string responseHeaders,headers="Authorization: Bearer "+InpBridgeToken+"\\r\\n";
+   string responseHeaders,headers="Authorization: Bearer "+InpBridgeToken+"\r\n";
    ResetLastError();
    int http=WebRequest("GET",InpCommandNextURL,headers,InpCommandTimeoutMs,data,result,responseHeaders);
    if(http==-1){Print("COMMAND POLL transport failed. WebRequest error ",GetLastError());return;}

@@ -352,6 +352,7 @@ function renderBridgeTimeframes(){
 }
 async function syncMT5BridgeConfig(){
   const token=valueOf("bridgeToken").trim(),mode=valueOf("bridgeMode"),strategy=valueOf("bridgeStrategy");
+  const autoDiscoverSymbols=checked("bridgeAutoDiscover")&&mode==="intraday";
   const symbols=valueOf("bridgeSymbols").split(",").map(s=>s.trim()).filter(Boolean);
   const timeframes=Array.from(document.querySelectorAll('[data-bridge-tf="1"]:checked')).map(x=>x.value);
   if(token.length<24){setText("bridgeConfigStatus","Enter the private bridge token (minimum 24 characters) locally.");return;}
@@ -3313,7 +3314,7 @@ function startMT5Scanner(){
   tradingState.mode=mode;
   tradingState.strategy=strategy;
   tradingState.selectedSymbols=new Set(symbols);
-  setText("scannerResults","MT5 market-data scanner started. Waiting for fresh candles.");
+  setText("scannerResults",autoDiscover?"MT5 Market Watch discovery enabled. Waiting for terminal symbol list and fresh candles.":"MT5 market-data scanner started. Waiting for fresh candles.");
   setText("scannerStatus","MT5 data scanner starting — read-only.");
   scanMT5MarketData();
   tradingState.mt5ScannerTimer=setInterval(scanMT5MarketData,15000);

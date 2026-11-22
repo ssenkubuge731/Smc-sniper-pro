@@ -109,4 +109,13 @@ check("MT5 bridge reads configured symbols and timeframes from nested configurat
   /GetJsonArray\(config,"timeframes"\)/.test(bridge));
 check("MT5 bridge reads auto-discovery setting from nested configuration",
   /GetJsonBoolean\(config,"autoDiscoverSymbols"\)/.test(bridge));
-console.log("Combined MT5 static integration checks: " + passed + "/36 passed.");
+const workerConfig = fs.readFileSync("mt5-bridge/wrangler.toml", "utf8");
+check("Cloudflare config preserves the existing MT5_HEARTBEATS KV binding and namespace ID",
+  /binding\s*=\s*"MT5_HEARTBEATS"/.test(workerConfig) &&
+  /id\s*=\s*"468589c7c09b4efb820f7da8c0d649e9"/.test(workerConfig));
+check("Cloudflare config binds MT5_COMMANDS to MT5CommandQueue",
+  /name\s*=\s*"MT5_COMMANDS"/.test(workerConfig) &&
+  /class_name\s*=\s*"MT5CommandQueue"/.test(workerConfig));
+check("Cloudflare config declares MT5CommandQueue as a SQLite Durable Object export",
+  /\[exports\.MT5CommandQueue\][\s\S]*?type\s*=\s*"durable-object"[\s\S]*?storage\s*=\s*"sqlite"/.test(workerConfig));
+console.log("Combined MT5 static integration checks: " + passed + "/39 passed.");

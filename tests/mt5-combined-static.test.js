@@ -108,5 +108,5 @@ check("MT5 bridge reads configured symbols and timeframes from nested configurat
   /GetJsonArray\(config,"symbols"\)/.test(bridge) &&
   /GetJsonArray\(config,"timeframes"\)/.test(bridge));
 check("MT5 bridge reads auto-discovery setting from nested configuration",
-  /StringFind\(config,.*autoDiscoverSymbols/.test(bridge));
+  /GetJsonBoolean\(config,"autoDiscoverSymbols"\)/.test(bridge));
 console.log("Combined MT5 static integration checks: " + passed + "/36 passed.");

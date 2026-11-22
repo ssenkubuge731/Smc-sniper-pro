@@ -2574,20 +2574,20 @@ function renderDashboardStrategyResults(symbol, timeframe, results) {
 
     const heading = symbol + " | " + String(timeframe).toUpperCase();
     if (!result.ready) {
-      output.textContent = heading + "\\nStatus: " +
+      output.textContent = heading + "\nStatus: " +
         (result.signal || result.trend || "Waiting for required candles") +
-        "\\nThis engine has not produced a confirmed analysis yet.";
+        "\nThis engine has not produced a confirmed analysis yet.";
       return;
     }
 
     output.textContent = heading +
-      "\\nTrend: " + (result.trend || "Not available") +
-      "\\nStructure: " + (result.structure || "Not available") +
-      "\\nDecision: " + (result.signal || "WAIT") +
-      "\\nEntry: " + formatPrice(result.entry) +
+      "\nTrend: " + (result.trend || "Not available") +
+      "\nStructure: " + (result.structure || "Not available") +
+      "\nDecision: " + (result.signal || "WAIT") +
+      "\nEntry: " + formatPrice(result.entry) +
       " | SL: " + formatPrice(result.sl) +
       " | TP: " + formatPrice(result.tp) +
-      "\\nReason: " + (result.reasoning || "No additional reasoning available.");
+      "\nReason: " + (result.reasoning || "No additional reasoning available.");
   });
 }
 
@@ -2771,8 +2771,8 @@ function renderScalpActivity() {
       ? (move == null ? "OPEN — waiting for live quote" : `OPEN — price move ${move >= 0 ? "+" : ""}${formatPrice(Math.abs(move))}`)
       : `${record.status}${record.exitPrice != null ? " | Exit " + formatPrice(record.exitPrice) : ""}`;
     row.textContent =
-      `${index + 1}. ${record.symbol} | ${record.direction} | ${String(record.strategy || "APA").toUpperCase()} | ${String(record.timeframe || "").toUpperCase()}\\n` +
-      `Entry ${formatPrice(record.entry)} | ${new Date(record.createdAt).toLocaleTimeString()}\\n` +
+      `${index + 1}. ${record.symbol} | ${record.direction} | ${String(record.strategy || "APA").toUpperCase()} | ${String(record.timeframe || "").toUpperCase()}\n` +
+      `Entry ${formatPrice(record.entry)} | ${new Date(record.createdAt).toLocaleTimeString()}\n` +
       status;
     box.appendChild(row);
   });
@@ -2786,7 +2786,7 @@ function renderScalpActivity() {
       const row = document.createElement("div");
       row.className = "result-item";
       row.textContent =
-        `CHECK ${item.symbol} | ${item.timeframe.toUpperCase()} | ${item.signal}\\n` +
+        `CHECK ${item.symbol} | ${item.timeframe.toUpperCase()} | ${item.signal}\n` +
         `Trend: ${item.trend || "not available"} | Checked: ${new Date(item.checkedAt).toLocaleTimeString()}`;
       box.appendChild(row);
     });

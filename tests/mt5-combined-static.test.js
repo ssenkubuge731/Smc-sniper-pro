@@ -186,4 +186,8 @@ check("APA and SMC opposing candidates are not cross-blocked in BOTH mode",
   !/prior\.direction!=direction/.test(ea));
 check("same-engine duplicate candidate guard remains active",
   /if\(prior\.strategy==strategy\)[\s\S]*?duplicate candidate/.test(ea));
-console.log("Combined MT5 static integration checks: " + passed + "/62 passed.");
+check("Worker rejects future-dated heartbeat timestamps as invalid",
+  /if\\(ageSeconds<0\\)return json\\(\\{status:"INVALID_TIMESTAMP"/.test(worker));
+check("Worker rejects future-dated market-data timestamps as invalid",
+  /if\\(ageSeconds<0\\)return json\\(\\{status:"INVALID_TIMESTAMP",ageSeconds:null,symbol,timeframe/.test(worker));
+console.log("Combined MT5 static integration checks: " + passed + "/64 passed.");

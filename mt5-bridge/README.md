@@ -115,3 +115,17 @@ Important limits:
 - No command polling, broker order submission, fill acknowledgement, or actual position-management path has been enabled.
 - The EA must repeat the exposure check immediately before a future order request; this scan-time check alone cannot prevent a race with another terminal or EA.
 - Demo-only and live-locked restrictions remain in force.
+
+
+## Shared APA + SMC candidate pipeline (source upgrade)
+
+The combined EA now routes both strategy engines through `SharedValidateCandidate`:
+- APA returns its independently selected M5 or M15 candidate to the combined controller.
+- SMC candidates use the same validation gate after their own model analysis.
+- Scalping accepts SMC M1/M5 only; APA is paused in Scalping.
+- Intraday APA entries are M5/M15. Intraday candidates require correctly oriented SL/TP and at least 2R.
+- Demo-account validation, opposing MT5 position/pending-order checks, duplicate same-engine candle checks, and same-candle cross-engine opposing-direction checks are applied before a candidate is accepted.
+- Same-direction APA and SMC candidates remain separately identifiable; the pipeline does not combine their scores or require confluence.
+- The in-memory signal ledger is capped at 512 records.
+
+This remains a signal-validation upgrade only. It does not poll the Worker command queue, submit broker orders, calculate volume, or acknowledge fills. The APA module still evaluates the chart symbol only; broad-market APA scanning is not implemented here. The combined EA must be compiled in MetaEditor and tested on an MT5 demo terminal before any deployment or order-execution work.

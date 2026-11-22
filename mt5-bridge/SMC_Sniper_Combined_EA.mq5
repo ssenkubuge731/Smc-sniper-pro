@@ -266,6 +266,11 @@ bool SharedSendCommand(const string symbol,const string strategy,
                        const double entry,const double sl,const double tp,
                        const datetime candleTime)
 {
+   if(!InpEnableQueueTransportTest)
+   {
+      Print("COMMAND QUEUE disabled by default; signal remains local only.");
+      return false;
+   }
    if(StringLen(InpBridgeToken)<24 || InpCommandTimeoutMs<1000 ||
       InpCommandTimeoutMs>10000)
    {

@@ -179,7 +179,7 @@ const buildGlobalAPAOpportunityBoard = extract(
 );
 const globalBoard = buildGlobalAPAOpportunityBoard([
   {symbol:"OLD",strategy:"apa",timeframe:"5m",direction:"BUY",score:99,rr:3,entry:10,sl:9,tp:13,candleEpoch:8000,lastClosedHigh:12,lastClosedLow:10,expiresAt:9999000},
-  {symbol:"EURUSD",strategy:"apa",timeframe:"5m",direction:"BUY",score:72,rr:2.5,entry:1.1,sl:1.09,tp:1.125,candleEpoch:9600,lastClosedHigh:1.12,lastClosedLow:1.1,expiresAt:10800000}
+  {symbol:"EURUSD",strategy:"apa",timeframe:"5m",direction:"BUY",status:"ENTRY_READY",score:72,rr:2.5,entry:1.1,sl:1.09,tp:1.125,candleEpoch:9600,lastClosedHigh:1.12,lastClosedLow:1.1,expiresAt:10800000}
 ], "GBPUSD", {
   strategy:"apa",
   entryCandidates:[
@@ -246,4 +246,4 @@ const replacedBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GB
 }, 10001000);
 assert.equal(replacedBoard.candidates.some(item => item.symbol === "GBPUSD"), false,
   "a symbol's old candidates are removed when its refreshed analysis has no valid setup");
-console.log("APA global opportunity board: 15 assertions passed");
+console.log("APA global opportunity board: 16 assertions passed");

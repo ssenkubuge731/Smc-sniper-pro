@@ -276,6 +276,14 @@ assert.match(eaSource, /if\(!validM5 && !validM15\)/,
   "EA waits only when neither timeframe qualifies");
 assert.doesNotMatch(eaSource, /FindM15Setup|ConfirmM5Entry/,
   "EA must not require an M15 setup followed by M5 confirmation");
+assert.match(eaSource, /lastM5SignalBar/,
+  "EA tracks the last M5 signal candle to prevent duplicate signals");
+assert.match(eaSource, /lastM15SignalBar/,
+  "EA tracks the last M15 signal candle to prevent duplicate signals");
+assert.match(eaSource, /m5\.candleTime==lastM5SignalBar/,
+  "an already-signalled M5 candle cannot signal again");
+assert.match(eaSource, /m15\.candleTime==lastM15SignalBar/,
+  "an already-signalled M15 candle cannot signal again");
 assert.match(eaSource, /ORDER EXECUTION DISABLED/,
   "EA remains signal-only");
 assert.match(eaSource, /ACCOUNT_TRADE_MODE_DEMO/,

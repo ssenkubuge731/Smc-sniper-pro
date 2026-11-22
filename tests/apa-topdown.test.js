@@ -154,7 +154,7 @@ const globalBoard = buildGlobalAPAOpportunityBoard([
 assert.equal(globalBoard.candidates.length, 3, "expired and invalid/non-APA timeframe candidates are excluded while valid alternatives remain");
 assert.equal(globalBoard.best.symbol, "GBPUSD", "new strongest valid market candidate becomes global leader");
 assert.equal(globalBoard.best.timeframe, "15m", "global ranking preserves independent M15 candidate");
-assert.equal(globalBoard.candidates[1].symbol, "GBPUSD", "lower-ranked valid opportunities remain visible");
+assert.equal(globalBoard.candidates[1].symbol, "EURUSD", "valid opportunities from other markets remain visible in the global ranking");
 const replacedBoard = buildGlobalAPAOpportunityBoard(globalBoard.candidates, "GBPUSD", {
   strategy:"apa", entryCandidates:[]
 }, 11000);

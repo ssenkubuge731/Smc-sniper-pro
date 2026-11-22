@@ -1819,6 +1819,23 @@ function calculateAPAEntryLevels(candles,direction,sequence,poi,minRR=2) {
   if(tp===null)return {entry,sl,tp:null,rr:null,reason:"No structural liquidity/swing target offers at least "+minRR+"R; WAIT."};
   return {entry,sl,tp,rr:Math.abs(tp-entry)/risk,reason:"SL beyond swept extreme and POI with volatility buffer; TP at nearest confirmed opposing structure meeting minimum "+minRR+"R."};
 }
+function evaluateAPAEntryTiming(direction, entry, sl, currentPrice, maxDriftR = 0.25) {
+  const values = [Number(entry), Number(sl), Number(currentPrice), Number(maxDriftR)];
+  if (!["BUY", "SELL"].includes(direction) || !values.every(Number.isFinite) ||
+      values[0] <= 0 || values[1] <= 0 || values[2] <= 0 || values[3] <= 0) {
+    return { valid: false, distanceR: null, maxDistanceR: maxDriftR,
+      reason: "WAIT: live price or structural risk distance is unavailable." };
+  }
+  const risk = direction === "BUY" ? values[0] - values[1] : values[1] - values[0];
+  if (risk <= 0) return { valid: false, distanceR: null, maxDistanceR: maxDriftR,
+    reason: "WAIT: invalid entry-to-stop risk distance." };
+  const distanceR = Math.abs(values[2] - values[0]) / risk;
+  const valid = Number.isFinite(distanceR) && distanceR <= maxDriftR;
+  return { valid, distanceR, maxDistanceR: maxDriftR,
+    reason: valid
+      ? "Fresh entry: live price is within " + maxDriftR.toFixed(2) + "R of planned entry."
+      : "WAIT: price has moved " + distanceR.toFixed(2) + "R from planned entry; maximum allowed is " + maxDriftR.toFixed(2) + "R. Do not chase." };
+}
 function scoreAPAEntryCandidate(candidate) {
   if(!candidate||candidate.valid!==true)return -Infinity;
   const checks=Array.isArray(candidate.checks)?candidate.checks.filter(x=>x&&x[1]===true).length:0;
@@ -1854,6 +1871,8 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
       const direction = candidate?.direction;
       const candleHigh = Number(candidate?.lastClosedHigh);
       const candleLow = Number(candidate?.lastClosedLow);
+      const currentPrice = Number(candidate?.currentPrice);
+      const entryTiming = evaluateAPAEntryTiming(direction, entry, sl, currentPrice);
       const geometryValid = direction === "BUY"
         ? sl < entry && entry < tp
         : direction === "SELL" && tp < entry && entry < sl;
@@ -1867,14 +1886,15 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
           candleAge < 0 || candleAge > seconds * 3 ||
           !["BUY", "SELL"].includes(direction) ||
           !Number.isFinite(Number(candidate.score)) ||
-          ![entry, sl, tp, rr, candleHigh, candleLow].every(Number.isFinite) ||
+          ![entry, sl, tp, rr, candleHigh, candleLow, currentPrice].every(Number.isFinite) ||
           candleLow <= 0 || candleHigh < candleLow ||
           entry <= 0 || sl <= 0 || tp <= 0 || rr < 2 || !geometryValid ||
-          !Number.isFinite(actualRR) || actualRR < 2 || boundaryTouched) continue;
+          !Number.isFinite(actualRR) || actualRR < 2 || boundaryTouched || !entryTiming.valid) continue;
       live.push({
         symbol, strategy: "apa", timeframe, direction,
         score: Number(candidate.score), rr: actualRR, entry, sl, tp, candleEpoch,
-        lastClosedHigh: candleHigh, lastClosedLow: candleLow,
+        lastClosedHigh: candleHigh, lastClosedLow: candleLow, currentPrice,
+        entryDistanceR: entryTiming.distanceR, maxEntryDriftR: entryTiming.maxDistanceR,
         invalidationPrice: sl,
         expiresAt: (candleEpoch + seconds * 4) * 1000
       });
@@ -1909,9 +1929,11 @@ function analyseAPATopDown(symbol) {
     const closedBars=closed(candles),last=closedBars[closedBars.length-1],structure=getStructure(closedBars),displacement=getDisplacement(closedBars);
     const trigger=Boolean(direction&&isAPAEntryTrigger(direction,last,structure,displacement));
     const levels=direction&&sequence&&poi?calculateAPAEntryLevels(candles,direction,sequence,{...poi,opposingTarget:direction==="BUY"?(base.supply?.low):(base.demand?.high)},2):{entry:null,sl:null,tp:null,rr:null,reason:"No valid sweep/POI for structural levels."};
-    const valid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2);
-    const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)]];
-    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks,candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low)};
+     const currentPrice=Number(candles[candles.length-1]?.close);
+     const entryTiming=evaluateAPAEntryTiming(direction,levels.entry,levels.sl,currentPrice);
+    const valid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&entryTiming.valid);
+    const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)], [timeframe.toUpperCase()+" live price within 0.25R of entry",entryTiming.valid]];
+    const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,checks,entryTiming,currentPrice,candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low)};
     candidate.score=scoreAPAEntryCandidate(candidate);
     candidates.push(candidate);
   }
@@ -1922,7 +1944,7 @@ function analyseAPATopDown(symbol) {
   return {ready:true,strategy:"apa",setupTimeframe:"15m",entryTimeframe:chosen?.timeframe||"auto",selectedEntryTimeframe:chosen?.timeframe||null,
     trend:contextText,signal:displaySignal,entry:valid?chosen.levels.entry:null,sl:valid?chosen.levels.sl:null,tp:valid?chosen.levels.tp:null,
     invalidation:valid?chosen.levels.sl:null,riskReward:valid?chosen.levels.rr:null,checks:valid?chosen.checks:[["D1/H4/H1 context aligned",false],["M5 independent APA candidate",candidates[1]?.valid||false],["M15 independent APA candidate",candidates[0]?.valid||false]],
-    reasoning:"APA scans M5 and M15 independently, compares valid candidates, and selects the stronger. Combination confirmation is optional. "+contextText+". "+reason+(chosen?" Selected "+chosen.timeframe.toUpperCase()+" score "+chosen.score+". "+chosen.levels.reason:""),
+    reasoning:"APA scans M5 and M15 independently, compares valid candidates, and selects the stronger. Combination confirmation is optional. "+contextText+". "+reason+(chosen?" Selected "+chosen.timeframe.toUpperCase()+" score "+chosen.score+". "+chosen.levels.reason+" "+chosen.entryTiming.reason:(candidates.find(x=>x.entryTiming&&!x.entryTiming.valid)?.entryTiming.reason||"")),
     m5Candidate:candidates[1],m15Candidate:candidates[0],entryCandidates:candidates,selectionReason:selected.reason};
 }
 /* =========================================================

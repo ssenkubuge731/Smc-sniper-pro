@@ -236,7 +236,7 @@ check("Market-data HTTP failures remain failures and future timer cycles can ret
 check("Public bridge status reports when no MT5 heartbeat has ever arrived",
   /if\(!latest\)return json\(\{status:"NO_HEARTBEAT_RECEIVED"\}\)/.test(worker));
 check("Public bridge status rejects invalid and future-dated heartbeat receipts",
-  /if\(!Number\.isFinite\(receivedMs\)\)/.test(worker) &&
+  /if\(!Number\.isFinite\(receivedMs\)\|\|receivedMs>Date\.now\(\)\+30000\)/.test(worker) &&
   /if\(ageSeconds<0\)return json\(\{status:"INVALID_TIMESTAMP"/.test(worker));
 check("Public bridge status marks a disconnected terminal OFFLINE even with a recent heartbeat",
   /ageSeconds<=90&&latest\.terminalConnected\?"ONLINE":"OFFLINE"/.test(worker));

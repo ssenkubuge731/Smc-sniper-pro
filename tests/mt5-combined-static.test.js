@@ -155,4 +155,10 @@ check("Worker duplicate terminal acknowledgements are idempotent",
 check("Worker stores expired commands as EXPIRED and does not dispatch them",
   /item\.status="EXPIRED"/.test(worker) &&
   /const item=commands\.find\(x=>x\.status==="PENDING"\|\|\(x\.status==="DISPATCHED"&&x\.leaseUntil<=now\)\)/.test(worker));
-console.log("Combined MT5 static integration checks: " + passed + "/52 passed.");
+check("command polling and acknowledgement use valid HTTP CRLF header separators",
+  /headers="Authorization: Bearer "\+InpBridgeToken\+"\\r\\n"/.test(ea) &&
+  !/headers="Authorization: Bearer "\+InpBridgeToken\+"\\\\r\\\\n"/.test(ea));
+check("command acknowledgement payload is valid JSON string escaping",
+  /string payload="\\{\\\"commandId\\\":\\\"\"\+SharedJsonEscape(commandId)+\\\",\\\"status\\\":\\\"\"\+status+\\\",\\\"message\\\":\\\"\"\+SharedJsonEscape(message)+\\\\"\\}"/.test(ea) &&
+  !/SharedJsonEscape\(commandId\).*\\\\\\\"/.test(ea));
+console.log("Combined MT5 static integration checks: " + passed + "/54 passed.");

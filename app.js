@@ -1992,19 +1992,19 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
   return { candidates: ranked, best: ranked[0] || null };
 }
 
-function analyseAPATopDown(symbol) {
+function isAPAEntryDataReady(contextClosedCount, entryClosedCount) {\n  return Number(contextClosedCount) >= 12 && Number(entryClosedCount) >= 20;\n}\n\nfunction analyseAPATopDown(symbol) {
   if(tradingState.mode!=="intraday")return {ready:false,strategy:"apa",signal:"APA is Intraday-only — select Intraday to analyse APA",entry:null,sl:null,tp:null,reasoning:"APA does not generate Scalping or Swing signals."};
   const daily=tradingState.candles[candleKey(symbol,"1d")]||[],h4=tradingState.candles[candleKey(symbol,"4h")]||[],h1=tradingState.candles[candleKey(symbol,"1h")]||[];
   const m15=tradingState.candles[candleKey(symbol,"15m")]||[],m5=tradingState.candles[candleKey(symbol,"5m")]||[];
   const closed=candles=>Array.isArray(candles)?candles.slice(0,-1):[];
   const d1Trend=getTrend(closed(daily)),h4Trend=getTrend(closed(h4)),h1Trend=getTrend(closed(h1));
   const m15Trend=getTrend(closed(m15)),m5Trend=getTrend(closed(m5));
-  const contextEnough=closed(daily).length>=12&&closed(h4).length>=12&&closed(h1).length>=12;
+  const contextEnough=isAPAEntryDataReady(Math.min(closed(daily).length,closed(h4).length,closed(h1).length),20);
   const context=[d1Trend,h4Trend,h1Trend],contextText="D1 "+d1Trend+" / H4 "+h4Trend+" / H1 "+h1Trend+" / M15 "+m15Trend+" / M5 "+m5Trend;
   const candidates=[];
   for(const timeframe of ["15m","5m"]){
     const candles=timeframe==="15m"?m15:m5;
-    const timeframeEnough=closed(candles).length>=20;\n    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
+    const timeframeEnough=isAPAEntryDataReady(12,closed(candles).length);\n    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
     const direction=/\bBUY\b/i.test(base.signal||"")?"BUY":/\bSELL\b/i.test(base.signal||"")?"SELL":"";
     const contextAligned=direction&&isAPATrendStackAligned(direction,context);
     const sequence=base.apaSequence;

@@ -1992,7 +1992,11 @@ function buildGlobalAPAOpportunityBoard(existing, symbol, result, nowMs = Date.n
   return { candidates: ranked, best: ranked[0] || null };
 }
 
-function isAPAEntryDataReady(contextClosedCount, entryClosedCount) {\n  return Number(contextClosedCount) >= 12 && Number(entryClosedCount) >= 20;\n}\n\nfunction analyseAPATopDown(symbol) {
+function isAPAEntryDataReady(contextClosedCount, entryClosedCount) {
+  return Number(contextClosedCount) >= 12 && Number(entryClosedCount) >= 20;
+}
+
+function analyseAPATopDown(symbol) {
   if(tradingState.mode!=="intraday")return {ready:false,strategy:"apa",signal:"APA is Intraday-only — select Intraday to analyse APA",entry:null,sl:null,tp:null,reasoning:"APA does not generate Scalping or Swing signals."};
   const daily=tradingState.candles[candleKey(symbol,"1d")]||[],h4=tradingState.candles[candleKey(symbol,"4h")]||[],h1=tradingState.candles[candleKey(symbol,"1h")]||[];
   const m15=tradingState.candles[candleKey(symbol,"15m")]||[],m5=tradingState.candles[candleKey(symbol,"5m")]||[];
@@ -2004,7 +2008,8 @@ function isAPAEntryDataReady(contextClosedCount, entryClosedCount) {\n  return N
   const candidates=[];
   for(const timeframe of ["15m","5m"]){
     const candles=timeframe==="15m"?m15:m5;
-    const timeframeEnough=isAPAEntryDataReady(12,closed(candles).length);\n    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
+    const timeframeEnough=isAPAEntryDataReady(12,closed(candles).length);
+    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
     const direction=/\bBUY\b/i.test(base.signal||"")?"BUY":/\bSELL\b/i.test(base.signal||"")?"SELL":"";
     const contextAligned=direction&&isAPATrendStackAligned(direction,context);
     const sequence=base.apaSequence;

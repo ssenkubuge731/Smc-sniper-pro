@@ -2462,8 +2462,7 @@ function renderTimeframeAnalysis(symbol, timeframe) {
     ["5m", "15m"].includes(timeframe))
       ? analyseAPATopDown(symbol)
       : null;
-  const apaDisplayTimeframe = apaTopDown?.selectedEntryTimeframe ||
-    (apaTopDown?.ready ? null : "5m");
+  const apaDisplayTimeframe = apaTopDown?.selectedEntryTimeframe || "5m";
   const showAPAHere = Boolean(apaTopDown && apaDisplayTimeframe === timeframe);
   const analyses = tradingState.strategy === "both"
     ? [

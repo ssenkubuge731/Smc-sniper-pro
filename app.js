@@ -1999,12 +1999,12 @@ function analyseAPATopDown(symbol) {
   const closed=candles=>Array.isArray(candles)?candles.slice(0,-1):[];
   const d1Trend=getTrend(closed(daily)),h4Trend=getTrend(closed(h4)),h1Trend=getTrend(closed(h1));
   const m15Trend=getTrend(closed(m15)),m5Trend=getTrend(closed(m5));
-  const enough=closed(daily).length>=12&&closed(h4).length>=12&&closed(h1).length>=12&&closed(m15).length>=20&&closed(m5).length>=20;
+  const contextEnough=closed(daily).length>=12&&closed(h4).length>=12&&closed(h1).length>=12;
   const context=[d1Trend,h4Trend,h1Trend],contextText="D1 "+d1Trend+" / H4 "+h4Trend+" / H1 "+h1Trend+" / M15 "+m15Trend+" / M5 "+m5Trend;
   const candidates=[];
   for(const timeframe of ["15m","5m"]){
     const candles=timeframe==="15m"?m15:m5;
-    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
+    const timeframeEnough=closed(candles).length>=20;\n    const base=analyseAPA(candles,h1,candles); // self-confirmation makes this timeframe independent
     const direction=/\bBUY\b/i.test(base.signal||"")?"BUY":/\bSELL\b/i.test(base.signal||"")?"SELL":"";
     const contextAligned=direction&&isAPATrendStackAligned(direction,context);
     const sequence=base.apaSequence;
@@ -2015,9 +2015,9 @@ function analyseAPATopDown(symbol) {
      const currentPrice=Number(candles[candles.length-1]?.close);
      const entryTiming=evaluateAPAEntryTiming(direction,levels.entry,levels.sl,currentPrice);
      const setupIntegrity=evaluateAPASetupIntegrity(direction,levels.sl,levels.tp,last,poi,Boolean(sequence?.confirmed));
-    const setupValid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&setupIntegrity.valid);
+    const setupValid=Boolean(contextEnough&&timeframeEnough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&setupIntegrity.valid);
     const valid=Boolean(setupValid&&entryTiming.valid);
-    const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)], [timeframe.toUpperCase()+" live price within 0.25R of entry",entryTiming.valid], [timeframe.toUpperCase()+" original POI/structure remains intact",setupIntegrity.valid]];
+    const checks=[["D1/H4/H1 context data available",contextEnough],["Independent "+timeframe.toUpperCase()+" closed-candle data sufficient",timeframeEnough],["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)], [timeframe.toUpperCase()+" live price within 0.25R of entry",entryTiming.valid], [timeframe.toUpperCase()+" original POI/structure remains intact",setupIntegrity.valid]];
     const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,setupValid,checks,entryTiming,setupIntegrity,currentPrice,poiLow:Number(poi?.low),poiHigh:Number(poi?.high),sequenceConfirmed:Boolean(sequence?.confirmed),candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low),lastClosedClose:Number(last?.close)};
     candidate.score=scoreAPAEntryCandidate({...candidate,valid:setupValid});
     candidates.push(candidate);

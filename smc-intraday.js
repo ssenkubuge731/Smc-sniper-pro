@@ -104,7 +104,9 @@
     // Current sweep-reclaim candidates remain separately visible.
     if(bullSweep)addZone("Sweep reclaim",{low:N(c.low),high:pl},"BUY",cs.length-1,true);
     if(bearSweep)addZone("Sweep reclaim",{low:ph,high:N(c.high)},"SELL",cs.length-1,true);
-    // Breaker entry signals require a valid historical breaker zone that price retests and reacts from.\n    const bullBreaker=isBreakerReaction(zones,\"BUY\"),bearBreaker=isBreakerReaction(zones,\"SELL\");\n    // Rank valid candidates by freshness, origin impulse, mitigation and distance.
+    // Breaker entry signals require a valid historical breaker zone that price retests and reacts from.
+    const bullBreaker=isBreakerReaction(zones,"BUY"),bearBreaker=isBreakerReaction(zones,"SELL");
+    // Rank valid candidates by freshness, origin impulse, mitigation and distance.
     for(const z of zones){const overlaps=zones.filter(q=>q!==z&&q.side===z.side&&q.low<=z.high&&q.high>=z.low).length;z.confluence=overlaps;z.score=Math.min(100,z.score+Math.min(15,overlaps*5));}
     zones.sort((a,b)=>b.score-a.score);
     // Flexible SMC model matrix: a setup may qualify through several distinct
@@ -152,7 +154,8 @@
       note:conflict?"Conflicting BUY/SELL evidence — blocked.":!zoneSupport?"Fresh POIs are watchlisted; wait for price to interact with a valid zone.":entryModels.length?"Qualified model(s): "+entryModels.join(" | "):"No complete SMC entry model yet; wait for confirmation."};
   }
 
-  function isBreakerReaction(zones,side){return Array.isArray(zones)&&zones.some(z=>z.type===\"Breaker Block\"&&z.side===side&&z.valid===true&&z.status===\"reacting\");}\n  function hasConflict(buyModels,sellModels){return Array.isArray(buyModels)&&Array.isArray(sellModels)&&buyModels.length>0&&sellModels.length>0;}
+  function isBreakerReaction(zones,side){return Array.isArray(zones)&&zones.some(z=>z.type==="Breaker Block"&&z.side===side&&z.valid===true&&z.status==="reacting");}
+  function hasConflict(buyModels,sellModels){return Array.isArray(buyModels)&&Array.isArray(sellModels)&&buyModels.length>0&&sellModels.length>0;}
   function makeEntryPlan(record, candles, minimumRR=2) {
     if(!record||!record.confirmed||!Array.isArray(candles)||candles.length<20) return null;
     const side=record.side,maxPoiAge=40,currentClose=N(candles.at(-1).close), candidates=(record.zones||[]).filter(z=>z.valid&&z.side===side&&["reacting","touching"].includes(z.status)&&(!Number.isFinite(N(z.age))||N(z.age)<=maxPoiAge)&&(side==="BUY"?currentClose>=N(z.low):currentClose<=N(z.high)));

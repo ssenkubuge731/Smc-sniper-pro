@@ -1767,7 +1767,7 @@ test("MT5 EA bounds feed uploads and protects heartbeat cadence",()=>{
 test("APA entry timeframe data gates are independent of the other entry timeframe",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
  const start=source.indexOf("function isAPAEntryDataReady(");
- const end=source.indexOf("\\nfunction analyseAPATopDown",start);
+ const end=source.indexOf("function analyseAPATopDown",start);
  assert.ok(start>=0&&end>start,"readiness helper must exist");
  const sandbox={Number};
  vm.runInNewContext(source.slice(start,end)+";isAPAEntryDataReady",sandbox);
@@ -1775,8 +1775,8 @@ test("APA entry timeframe data gates are independent of the other entry timefram
  assert.equal(ready(12,20),true,"minimum context plus sufficient M5/M15 data qualifies");
  assert.equal(ready(12,19),false,"an entry timeframe with insufficient closed candles waits");
  assert.equal(ready(11,20),false,"insufficient context still blocks the candidate");
- assert.match(source,/const timeframeEnough=isAPAEntryDataReady\\(12,closed\\(candles\\)\\.length\\)/,"each candidate checks only its own entry timeframe");
- assert.match(source,/const contextEnough=isAPAEntryDataReady\\(Math\\.min\\(closed\\(daily\\)\\.length,closed\\(h4\\)\\.length,closed\\(h1\\)\\.length\\),20\\)/,"context readiness does not depend on M5/M15 data counts");
+ assert.ok(source.includes("const timeframeEnough=isAPAEntryDataReady(12,closed(candles).length);"),"each candidate checks only its own entry timeframe");
+ assert.ok(source.includes("const contextEnough=isAPAEntryDataReady(Math.min(closed(daily).length,closed(h4).length,closed(h1).length),20);"),"context readiness does not depend on M5/M15 data counts");
 });
 
 

@@ -1999,7 +1999,7 @@ function analyseAPATopDown(symbol) {
   const closed=candles=>Array.isArray(candles)?candles.slice(0,-1):[];
   const d1Trend=getTrend(closed(daily)),h4Trend=getTrend(closed(h4)),h1Trend=getTrend(closed(h1));
   const m15Trend=getTrend(closed(m15)),m5Trend=getTrend(closed(m5));
-  const enough=closed(daily).length>=12&&closed(h4).length>=12&&closed(h1).length>=12&&closed(m15).length>=20&&closed(m5).length>=20;
+  const contextEnough=closed(daily).length>=12&&closed(h4).length>=12&&closed(h1).length>=12;
   const context=[d1Trend,h4Trend,h1Trend],contextText="D1 "+d1Trend+" / H4 "+h4Trend+" / H1 "+h1Trend+" / M15 "+m15Trend+" / M5 "+m5Trend;
   const candidates=[];
   for(const timeframe of ["15m","5m"]){
@@ -2015,7 +2015,8 @@ function analyseAPATopDown(symbol) {
      const currentPrice=Number(candles[candles.length-1]?.close);
      const entryTiming=evaluateAPAEntryTiming(direction,levels.entry,levels.sl,currentPrice);
      const setupIntegrity=evaluateAPASetupIntegrity(direction,levels.sl,levels.tp,last,poi,Boolean(sequence?.confirmed));
-    const setupValid=Boolean(enough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&setupIntegrity.valid);
+    const candidateEnough=closed(candles).length>=20;
+    const setupValid=Boolean(contextEnough&&candidateEnough&&base.ready&&direction&&contextAligned&&sequence?.confirmed&&trigger&&Number.isFinite(levels.entry)&&Number.isFinite(levels.sl)&&Number.isFinite(levels.tp)&&levels.rr>=2&&setupIntegrity.valid);
     const valid=Boolean(setupValid&&entryTiming.valid);
     const checks=[["D1/H4/H1 context aligned",Boolean(contextAligned)], [timeframe.toUpperCase()+" POI sweep then BOS/displacement",Boolean(sequence?.confirmed)], [timeframe.toUpperCase()+" directional structure trigger",trigger], [timeframe.toUpperCase()+" structural SL/TP at minimum 2R",Boolean(levels.tp&&levels.rr>=2)], [timeframe.toUpperCase()+" live price within 0.25R of entry",entryTiming.valid], [timeframe.toUpperCase()+" original POI/structure remains intact",setupIntegrity.valid]];
     const candidate={timeframe,direction,base,sequence,poi,structure,displacement,levels,valid,setupValid,checks,entryTiming,setupIntegrity,currentPrice,poiLow:Number(poi?.low),poiHigh:Number(poi?.high),sequenceConfirmed:Boolean(sequence?.confirmed),candleEpoch:Number(last?.epoch)||0,lastClosedHigh:Number(last?.high),lastClosedLow:Number(last?.low),lastClosedClose:Number(last?.close)};
@@ -2023,8 +2024,8 @@ function analyseAPATopDown(symbol) {
     candidates.push(candidate);
   }
   const selected=selectAPAEntryCandidate(candidates),chosen=selected.candidate;
-  const valid=Boolean(enough&&chosen);
-  const reason=!enough?"Waiting for enough CLOSED candles on D1/H4/H1/M15/M5":selected.reason;
+  const valid=Boolean(contextEnough&&chosen);
+  const reason=!contextEnough?"Waiting for enough CLOSED context candles on D1/H4/H1":selected.reason;
   const displaySignal=valid?"Potential APA "+chosen.direction+" — "+chosen.timeframe.toUpperCase()+" independently qualified":"APA WAIT — "+reason;
   return {ready:true,strategy:"apa",entryTimeframe:chosen?.timeframe||"auto",selectedEntryTimeframe:chosen?.timeframe||null,
     trend:contextText,signal:displaySignal,entry:valid?chosen.levels.entry:null,sl:valid?chosen.levels.sl:null,tp:valid?chosen.levels.tp:null,
@@ -2456,15 +2457,23 @@ function renderTimeframeAnalysis(symbol, timeframe) {
   if (box.textContent.trim() === "No timeframe analysis available.") {
     box.replaceChildren();
   }
+  const apaTopDown = (tradingState.mode === "intraday" &&
+    ["apa", "both"].includes(tradingState.strategy) &&
+    ["5m", "15m"].includes(timeframe))
+      ? analyseAPATopDown(symbol)
+      : null;
+  const apaDisplayTimeframe = apaTopDown?.selectedEntryTimeframe ||
+    (apaTopDown?.ready ? null : "5m");
+  const showAPAHere = Boolean(apaTopDown && apaDisplayTimeframe === timeframe);
   const analyses = tradingState.strategy === "both"
     ? [
-        ...(timeframe === "5m" ? [analyseAPATopDown(symbol)] : []),
+        ...(showAPAHere ? [apaTopDown] : []),
         analyseSMC(candles)
       ]
     : [tradingState.strategy === "news"
         ? analyseNews(symbol, candles)
         : tradingState.strategy === "apa"
-          ? (timeframe === "5m" ? analyseAPATopDown(symbol) : { ready: false, strategy: "apa", trend: "Top-down APA context timeframe", structure: "Entry confirmation is evaluated on M5", signal: "APA context loaded — waiting for final M5 entry analysis", supply: null, demand: null })
+          ? (showAPAHere ? apaTopDown : { ready: false, strategy: "apa", trend: "Top-down APA context timeframe", structure: "Entry confirmation is evaluated independently on M5 and M15", signal: "APA context loaded — waiting for a qualified M5 or M15 candidate", supply: null, demand: null })
           : analyseSMC(candles)];
   const zoneText = zone => zone ? formatPrice(zone.low) + "–" + formatPrice(zone.high) : "not identified";
   const priceText = price => price == null || !Number.isFinite(Number(price)) ? "--" : formatPrice(Number(price));

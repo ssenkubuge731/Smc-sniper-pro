@@ -58,6 +58,13 @@ test("Detector recognizes synthetic bearish sweep, BOS/MSS, displacement, FVG an
  assert.equal(r.formations.MSS,true);assert.equal(r.formations.displacement,true);
  assert.equal(r.formations.FVG,true);assert.ok(r.zones.some(z=>z.side==="SELL"&&["reacting","touching"].includes(z.status)));
 });
+test("Breaker entry trigger requires a valid reacting breaker zone—not an OB on the current candle",()=>{
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"BUY",valid:true,status:"reacting"}],"BUY"),true,"bullish breaker retest/reaction triggers");
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"SELL",valid:true,status:"reacting"}],"SELL"),true,"bearish breaker retest/reaction triggers");
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"BUY",valid:true,status:"fresh"}],"BUY"),false,"fresh zone is not an entry trigger");
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"BUY",valid:false,status:"reacting"}],"BUY"),false,"invalidated zone cannot trigger");
+ assert.equal(engine.isBreakerReaction([{type:"Order Block",side:"BUY",valid:true,status:"reacting"}],"BUY"),false,"ordinary order block cannot be mislabeled as breaker");
+});
 test("SMC formation payload exposes separate structure, imbalance, POI and block flags",()=>{
  const r=engine.detect(bullPattern());
  assert.equal(r.ready,true);

@@ -621,7 +621,8 @@ test("APA, SMC and BOTH routing keeps strategy analyses separate",()=>{
  const renderer=source.slice(start,end);
  assert.match(renderer,/tradingState\.strategy === "both"/,"BOTH must explicitly route separate analyses");
  assert.match(renderer,/analyseAPATopDown\(symbol\)/,"APA top-down analyzer must be called independently");
- assert.match(renderer,/timeframe === "5m" \? analyseAPATopDown\(symbol\)/,"APA top-down entry analysis must be restricted to M5");
+ assert.match(renderer,/\["5m", "15m"\]\.includes\(timeframe\)/,"APA top-down candidates must be evaluated for both independent entry timeframes");
+ assert.match(renderer,/getAPAResultForTimeframe\(apaTopDown, timeframe\)/,"selected APA candidate must route to its own timeframe card");
  assert.match(renderer,/analyseSMC\(candles\)/,"SMC analyzer must be called independently");
  assert.match(renderer,/resultKey = symbol \+ "\|" \+ timeframe \+ "\|" \+ strategyName/,"results must key by symbol, timeframe and strategy");
  assert.match(renderer,/strategyName === "smc"/,"SMC results must retain their identity");

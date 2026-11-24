@@ -113,7 +113,7 @@ assert.equal(selectAPAEntryCandidate([{timeframe:"5m",valid:false,score:100}]).c
 console.log("APA independent M5/M15 selection: 5 assertions passed");
 const isAPAEntryDataReady = extract(
   "function isAPAEntryDataReady(",
-  "\\nfunction analyseAPATopDown(",
+  "\nfunction analyseAPATopDown(",
   "isAPAEntryDataReady",
   { Number }
 );
@@ -125,7 +125,7 @@ console.log("APA independent candle data gates: 4 assertions passed");
 
 const getAPAResultForTimeframe = extract(
   "function getAPAResultForTimeframe(",
-  "\\n/* =========================================================",
+  "\n/* =========================================================",
   "getAPAResultForTimeframe",
   {}
 );
@@ -139,10 +139,10 @@ assert.equal(getAPAResultForTimeframe(selectedM5,"15m").ready,false,"M5 candidat
 console.log("APA selected timeframe display routing: 5 assertions passed");
 
 const analyzerStart=source.indexOf("function analyseAPATopDown(symbol)");
-const analyzerEnd=source.indexOf("\\nfunction ",analyzerStart+20);
+const analyzerEnd=source.indexOf("\nfunction ",analyzerStart+20);
 const analyzerSource=source.slice(analyzerStart,analyzerEnd);
-assert.match(analyzerSource,/Boolean\\(contextEnough&&chosen\\)/,"APA final readiness uses defined context gate");
-assert.doesNotMatch(analyzerSource,/Boolean\\(enough&&chosen\\)/,"undefined legacy enough gate is removed");
+assert.match(analyzerSource,/Boolean\(contextEnough&&chosen\)/,"APA final readiness uses defined context gate");
+assert.doesNotMatch(analyzerSource,/Boolean\(enough&&chosen\)/,"undefined legacy enough gate is removed");
 assert.match(analyzerSource,/!contextEnough/,"context shortage reports a clear wait reason");
 console.log("APA analyzer gate regression: 3 assertions passed");
 

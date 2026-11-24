@@ -2028,8 +2028,10 @@ function analyseAPATopDown(symbol) {
     candidates.push(candidate);
   }
   const selected=selectAPAEntryCandidate(candidates),chosen=selected.candidate;
-  const valid=Boolean(enough&&chosen);
-  const reason=!enough?"Waiting for enough CLOSED candles on D1/H4/H1/M15/M5":selected.reason;
+  const valid=Boolean(contextEnough&&chosen);
+  const reason=!contextEnough
+    ?"Waiting for at least 12 CLOSED context candles on D1/H4/H1"
+    :selected.reason;
   const displaySignal=valid?"Potential APA "+chosen.direction+" — "+chosen.timeframe.toUpperCase()+" independently qualified":"APA WAIT — "+reason;
   return {ready:true,strategy:"apa",entryTimeframe:chosen?.timeframe||"auto",selectedEntryTimeframe:chosen?.timeframe||null,
     trend:contextText,signal:displaySignal,entry:valid?chosen.levels.entry:null,sl:valid?chosen.levels.sl:null,tp:valid?chosen.levels.tp:null,
@@ -2037,6 +2039,22 @@ function analyseAPATopDown(symbol) {
     reasoning:"APA scans M5 and M15 independently, compares valid candidates, and selects the stronger. Combination confirmation is optional. "+contextText+". "+reason+(chosen?" Selected "+chosen.timeframe.toUpperCase()+" score "+chosen.score+". "+chosen.levels.reason+" "+chosen.entryTiming.reason:(candidates.find(x=>x.entryTiming&&!x.entryTiming.valid)?.entryTiming.reason||"")),
     m5Candidate:candidates[1],m15Candidate:candidates[0],entryCandidates:candidates,selectionReason:selected.reason};
 }
+function getAPAResultForTimeframe(analysis, timeframe) {
+  if (!analysis) return null;
+  const selected = analysis.selectedEntryTimeframe || "5m";
+  return selected === timeframe
+    ? analysis
+    : {
+        ready: false,
+        strategy: "apa",
+        trend: analysis.trend || "Top-down APA context",
+        structure: "Entry confirmation is evaluated independently on M5 and M15",
+        signal: "APA candidate selected on " + selected.toUpperCase() + " — see that timeframe card",
+        supply: null,
+        demand: null
+      };
+}
+
 /* =========================================================
    NEWS TRADING — SEPARATE FOREX NEWS STRATEGY
 ========================================================= */
@@ -2461,15 +2479,21 @@ function renderTimeframeAnalysis(symbol, timeframe) {
   if (box.textContent.trim() === "No timeframe analysis available.") {
     box.replaceChildren();
   }
+  const apaTopDown = (tradingState.mode === "intraday" &&
+    ["apa", "both"].includes(tradingState.strategy) &&
+    ["5m", "15m"].includes(timeframe))
+      ? analyseAPATopDown(symbol)
+      : null;
+  const apaForCard = getAPAResultForTimeframe(apaTopDown, timeframe);
   const analyses = tradingState.strategy === "both"
     ? [
-        ...(timeframe === "5m" ? [analyseAPATopDown(symbol)] : []),
+        ...(apaForCard && apaForCard.ready ? [apaForCard] : []),
         analyseSMC(candles)
       ]
     : [tradingState.strategy === "news"
         ? analyseNews(symbol, candles)
         : tradingState.strategy === "apa"
-          ? (timeframe === "5m" ? analyseAPATopDown(symbol) : { ready: false, strategy: "apa", trend: "Top-down APA context timeframe", structure: "Entry confirmation is evaluated on M5", signal: "APA context loaded — waiting for final M5 entry analysis", supply: null, demand: null })
+          ? (apaForCard || { ready: false, strategy: "apa", trend: "Top-down APA context timeframe", structure: "Entry confirmation is evaluated independently on M5 and M15", signal: "APA context loaded — waiting for a qualified M5 or M15 candidate", supply: null, demand: null })
           : analyseSMC(candles)];
   const zoneText = zone => zone ? formatPrice(zone.low) + "–" + formatPrice(zone.high) : "not identified";
   const priceText = price => price == null || !Number.isFinite(Number(price)) ? "--" : formatPrice(Number(price));

@@ -1781,4 +1781,25 @@ test("APA entry timeframe data gates are independent of the other entry timefram
 });
 
 
+test("Countertrend gate blocks BUY against bearish structure without sweep, MSS, or displacement",()=>{
+ const gate=engine.countertrendGate;
+ assert.equal(gate("BUY",false,true,{sweep:false,mss:true,displacement:true}).blocked,true);
+ assert.equal(gate("BUY",false,true,{sweep:true,mss:false,displacement:true}).blocked,true);
+ assert.equal(gate("BUY",false,true,{sweep:true,mss:true,displacement:false}).blocked,true);
+ assert.equal(gate("BUY",false,true,{sweep:true,mss:true,displacement:true}).blocked,false);
+ assert.equal(gate("BUY",false,false,{sweep:false,mss:false,displacement:false}).blocked,false,"trend-neutral BUY is not classified as countertrend");
+});
+test("Countertrend gate blocks SELL against bullish structure until sweep, MSS and displacement are present",()=>{
+ const gate=engine.countertrendGate;
+ assert.equal(gate("SELL",true,false,{sweep:false,mss:true,displacement:true}).blocked,true);
+ assert.equal(gate("SELL",true,false,{sweep:true,mss:false,displacement:true}).blocked,true);
+ assert.equal(gate("SELL",true,false,{sweep:true,mss:true,displacement:false}).blocked,true);
+ assert.equal(gate("SELL",true,false,{sweep:true,mss:true,displacement:true}).blocked,false);
+});
+test("Countertrend gate leaves trend-following candidates unaffected",()=>{
+ const gate=engine.countertrendGate;
+ assert.equal(gate("BUY",true,false,{sweep:false,mss:false,displacement:true}).blocked,false);
+ assert.equal(gate("SELL",false,true,{sweep:false,mss:false,displacement:true}).blocked,false);
+});
+
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

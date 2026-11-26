@@ -2041,7 +2041,18 @@ function analyseAPATopDown(symbol) {
 }
 function getAPAResultForTimeframe(analysis, timeframe) {
   if (!analysis) return null;
-  const selected = analysis.selectedEntryTimeframe || "5m";
+  const selected = analysis.selectedEntryTimeframe;
+  if (selected !== "5m" && selected !== "15m") {
+    return {
+      ready: false,
+      strategy: "apa",
+      trend: analysis.trend || "Top-down APA context",
+      structure: "M5 and M15 are evaluated independently; neither has qualified",
+      signal: "APA WAIT — neither M5 nor M15 has a valid independent entry",
+      supply: null,
+      demand: null
+    };
+  }
   return selected === timeframe
     ? analysis
     : {

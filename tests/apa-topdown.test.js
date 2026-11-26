@@ -136,7 +136,13 @@ assert.match(getAPAResultForTimeframe(selectedM15,"5m").signal,/15M/,"other time
 const selectedM5 = {ready:true,strategy:"apa",selectedEntryTimeframe:"5m",signal:"Potential APA SELL"};
 assert.equal(getAPAResultForTimeframe(selectedM5,"5m"),selectedM5,"selected M5 candidate renders on M5");
 assert.equal(getAPAResultForTimeframe(selectedM5,"15m").ready,false,"M5 candidate does not render as an M15 signal");
-console.log("APA selected timeframe display routing: 5 assertions passed");
+const noSelection = {ready:true,strategy:"apa",selectedEntryTimeframe:null,trend:"D1 Bullish / H4 Bullish / H1 Bullish"};
+for (const timeframe of ["5m","15m"]) {
+  const waitingCard = getAPAResultForTimeframe(noSelection,timeframe);
+  assert.equal(waitingCard.ready,false,"no selected candidate must never render as a qualified entry");
+  assert.match(waitingCard.signal,/APA WAIT.*neither M5 nor M15/i,"both cards explain that neither timeframe qualified");
+}
+console.log("APA selected timeframe display routing: 7 assertions passed");
 
 const analyzerStart=source.indexOf("function analyseAPATopDown(symbol)");
 const analyzerEnd=source.indexOf("\nfunction ",analyzerStart+20);

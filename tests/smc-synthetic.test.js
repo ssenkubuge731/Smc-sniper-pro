@@ -1815,7 +1815,7 @@ function countertrendBuyFixture(withSweep=false){
  ];
  for(let i=0;i<descending.length;i++)c[23+i]=descending[i];
  c[28]={open:108,high:110,low:106,close:109,time:28};
- c[29]={open:108,high:115,low:withSweep?94:107,close:114,time:29};
+ c[29]={open:withSweep?99:108,high:115,low:withSweep?95:107,close:114,time:29};
  return c;
 }
 test("Detector blocks a countertrend BUY model without sweep and permits it only with sweep, MSS and displacement",()=>{

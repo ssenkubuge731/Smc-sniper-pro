@@ -1802,4 +1802,39 @@ test("Countertrend gate leaves trend-following candidates unaffected",()=>{
  assert.equal(gate("SELL",false,true,{sweep:false,mss:false,displacement:true}).blocked,false);
 });
 
+
+function countertrendBuyFixture(withSweep=false){
+ const c=bars(105);
+ for(let i=16;i<=22;i++)c[i]={open:105,high:110,low:100,close:104,time:i};
+ const descending=[
+  {open:104,high:109,low:99,close:103,time:23},
+  {open:103,high:108,low:98,close:102,time:24},
+  {open:102,high:107,low:97,close:101,time:25},
+  {open:101,high:106,low:96,close:100,time:26},
+  {open:100,high:105,low:95,close:99,time:27}
+ ];
+ for(let i=0;i<descending.length;i++)c[23+i]=descending[i];
+ c[28]={open:108,high:110,low:106,close:109,time:28};
+ c[29]={open:108,high:115,low:withSweep?94:107,close:114,time:29};
+ return c;
+}
+test("Detector blocks a countertrend BUY model without sweep and permits it only with sweep, MSS and displacement",()=>{
+ const blocked=engine.detect(countertrendBuyFixture(false));
+ assert.equal(blocked.ready,true);
+ assert.equal(blocked.side,"BUY");
+ assert.equal(blocked.countertrend,true,"prior structure is bearish");
+ assert.equal(blocked.countertrendBlocked,true,"missing liquidity sweep must block countertrend");
+ assert.equal(blocked.confirmed,false,"countertrend cannot confirm without the full evidence stack");
+ assert.match(blocked.note,/Countertrend blocked/);
+ const qualified=engine.detect(countertrendBuyFixture(true));
+ assert.equal(qualified.ready,true);
+ assert.equal(qualified.side,"BUY");
+ assert.equal(qualified.countertrend,true);
+ assert.equal(qualified.formations.liquiditySweep,true);
+ assert.equal(qualified.formations.MSS,true);
+ assert.equal(qualified.formations.displacement,true);
+ assert.equal(qualified.countertrendBlocked,false);
+ assert.equal(qualified.confirmed,true,"countertrend may confirm when sweep, MSS, displacement and POI support all qualify");
+});
+
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

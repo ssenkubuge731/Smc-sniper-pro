@@ -1811,7 +1811,7 @@ function countertrendBuyFixture(withSweep=false){
   {open:103,high:108,low:98,close:102,time:24},
   {open:102,high:107,low:97,close:101,time:25},
   {open:101,high:106,low:96,close:100,time:26},
-  {open:100,high:105,low:95,close:99,time:27}
+  {open:108,high:109,low:106,close:107,time:27}
  ];
  for(let i=0;i<descending.length;i++)c[23+i]=descending[i];
  c[28]={open:108,high:110,low:106,close:109,time:28};

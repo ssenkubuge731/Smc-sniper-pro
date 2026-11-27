@@ -35,7 +35,7 @@
     const eqh=Math.abs(N(cs.at(-3).high)-N(cs.at(-7).high))<=eqTol,eql=Math.abs(N(cs.at(-3).low)-N(cs.at(-7).low))<=eqTol;
     const findOpp=d=>{for(let i=cs.length-3;i>=Math.max(0,cs.length-12);i--){if(d==="bull"&&cs[i].close<cs[i].open)return {low:N(cs[i].low),high:N(cs[i].high),index:i};if(d==="bear"&&cs[i].close>cs[i].open)return {low:N(cs[i].low),high:N(cs[i].high),index:i};}return null;};
     const bullOB=bullDisp?findOpp("bull"):null,bearOB=bearDisp?findOpp("bear"):null;
-    const bullBreaker=bull&&bearOB&&N(c.close)>bearOB.high,bearBreaker=bear&&bullOB&&N(c.close)<bullOB.low;
+
     // Build a rolling catalogue of independent POIs, not just the latest OB/FVG.
     const zones=[],zoneStart=Math.max(2,cs.length-45);
     const addZone=(type,z,side,origin,impulse=false)=>{if(!z||!Number.isFinite(N(z.low))||!Number.isFinite(N(z.high))||N(z.high)<=N(z.low))return;
@@ -104,6 +104,8 @@
     // Current sweep-reclaim candidates remain separately visible.
     if(bullSweep)addZone("Sweep reclaim",{low:N(c.low),high:pl},"BUY",cs.length-1,true);
     if(bearSweep)addZone("Sweep reclaim",{low:ph,high:N(c.high)},"SELL",cs.length-1,true);
+    // Breaker entry signals require a valid historical breaker zone that price retests and reacts from.
+    const bullBreaker=isBreakerReaction(zones,"BUY"),bearBreaker=isBreakerReaction(zones,"SELL");
     // Rank valid candidates by freshness, origin impulse, mitigation and distance.
     for(const z of zones){const overlaps=zones.filter(q=>q!==z&&q.side===z.side&&q.low<=z.high&&q.high>=z.low).length;z.confluence=overlaps;z.score=Math.min(100,z.score+Math.min(15,overlaps*5));}
     zones.sort((a,b)=>b.score-a.score);
@@ -152,6 +154,7 @@
       note:conflict?"Conflicting BUY/SELL evidence — blocked.":!zoneSupport?"Fresh POIs are watchlisted; wait for price to interact with a valid zone.":entryModels.length?"Qualified model(s): "+entryModels.join(" | "):"No complete SMC entry model yet; wait for confirmation."};
   }
 
+  function isBreakerReaction(zones,side){return Array.isArray(zones)&&zones.some(z=>z.type==="Breaker Block"&&z.side===side&&z.valid===true&&z.status==="reacting");}
   function hasConflict(buyModels,sellModels){return Array.isArray(buyModels)&&Array.isArray(sellModels)&&buyModels.length>0&&sellModels.length>0;}
   function makeEntryPlan(record, candles, minimumRR=2) {
     if(!record||!record.confirmed||!Array.isArray(candles)||candles.length<20) return null;
@@ -246,5 +249,5 @@
     const rank={ "1m":1,"5m":2,"15m":3,"30m":4,"1h":5,"4h":6,"1d":7 };
     return list.sort((a,b)=>{const scoreDiff=(Number(b.score)||0)-(Number(a.score)||0);if(scoreDiff)return scoreDiff;const rrDiff=(Number(b.tradePlan?.rr)||0)-(Number(a.tradePlan?.rr)||0);return rrDiff||(rank[b.timeframe]||0)-(rank[a.timeframe]||0);})[0]||null;
   }
-  window.SMCIntradayEngine={frames:FRAMES.slice(),modeFrames:MODE_FRAMES,framesForMode,detect,hasConflict,evaluate,best,makeEntryPlan,backtest,state};
+  window.SMCIntradayEngine={frames:FRAMES.slice(),modeFrames:MODE_FRAMES,framesForMode,detect,isBreakerReaction,hasConflict,evaluate,best,makeEntryPlan,backtest,state};
 })();

@@ -1870,6 +1870,25 @@ test("Detector blocks a countertrend BUY model without sweep and permits it only
  assert.equal(qualified.confirmed,true,"countertrend may confirm when sweep, MSS, displacement and POI support all qualify");
 });
 
+test("Full SMC detector/evaluator qualifies a historical SELL breaker model after retest, structure and displacement",()=>{
+ const c=bars(105);
+ c[22]={open:104.5,high:105,low:104,close:104.8,time:22};
+ c[23]={open:102,high:103,low:100,close:101,time:23};
+ c[24]={open:101,high:105.5,low:100.8,close:105,time:24};
+ c[25]={open:101,high:101.5,low:98.8,close:99.2,time:25};
+ c[26]={open:99.4,high:99.8,low:99,close:99.5,time:26};
+ c[27]={open:99.5,high:99.9,low:99.1,close:99.4,time:27};
+ c[28]={open:99.4,high:99.8,low:99,close:99.4,time:28};
+ c[29]={open:100.8,high:101.2,low:98.5,close:98.7,time:29};
+ const detected=engine.detect(c);
+ assert.equal(detected.ready,true);
+ assert.equal(detected.side,"SELL",JSON.stringify({side:detected.side,note:detected.note,formations:detected.formations}));
+ assert.ok(detected.zones.some(z=>z.type==="Breaker Block"&&z.side==="SELL"&&z.valid&&z.status==="reacting"),"detector must supply a valid reacting historical SELL breaker");
+ assert.ok(detected.entryModels.includes("Breaker → structure → displacement"),"the actual model matrix must qualify the breaker + structure + displacement route");
+ const evaluated=engine.evaluate("SYNTH","15m",c,"intraday");
+ assert.equal(evaluated.confirmed,true,"full evaluator must preserve the detector's qualified model");
+ assert.ok(evaluated.entryModels.includes("Breaker → structure → displacement"));
+});
 test("Historical breaker lifecycle: failed OB break, retest and directional reaction create a valid breaker entry trigger",()=>{
  const cases=[
   {side:"SELL",ob:{open:102,high:103,low:100,close:101},impulse:{open:101,high:105.5,low:100.8,close:105},breakBar:{open:101,high:101.5,low:99,close:99.5},reaction:{open:100.8,high:101.2,low:99,close:99.5}},

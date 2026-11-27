@@ -2498,7 +2498,7 @@ function renderTimeframeAnalysis(symbol, timeframe) {
   const apaForCard = getAPAResultForTimeframe(apaTopDown, timeframe);
   const analyses = tradingState.strategy === "both"
     ? [
-        ...(apaForCard && apaForCard.ready ? [apaForCard] : []),
+        ...(apaForCard ? [apaForCard] : []),
         analyseSMC(candles)
       ]
     : [tradingState.strategy === "news"

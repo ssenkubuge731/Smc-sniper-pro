@@ -621,7 +621,8 @@ test("APA, SMC and BOTH routing keeps strategy analyses separate",()=>{
  const renderer=source.slice(start,end);
  assert.match(renderer,/tradingState\.strategy === "both"/,"BOTH must explicitly route separate analyses");
  assert.match(renderer,/analyseAPATopDown\(symbol\)/,"APA top-down analyzer must be called independently");
- assert.match(renderer,/timeframe === "5m" \? analyseAPATopDown\(symbol\)/,"APA top-down entry analysis must be restricted to M5");
+ assert.match(renderer,/\["5m", "15m"\]\.includes\(timeframe\)/,"APA top-down candidates must be evaluated for both independent entry timeframes");
+ assert.match(renderer,/getAPAResultForTimeframe\(apaTopDown, timeframe\)/,"selected APA candidate must route to its own timeframe card");
  assert.match(renderer,/analyseSMC\(candles\)/,"SMC analyzer must be called independently");
  assert.match(renderer,/resultKey = symbol \+ "\|" \+ timeframe \+ "\|" \+ strategyName/,"results must key by symbol, timeframe and strategy");
  assert.match(renderer,/strategyName === "smc"/,"SMC results must retain their identity");
@@ -1760,5 +1761,24 @@ test("MT5 EA bounds feed uploads and protects heartbeat cadence",()=>{
  assert.match(timer,/PublishConfiguredMarketData\(\);/);
  assert.doesNotMatch(timer,/FetchConfiguration\(\);/,"timer should not fetch configuration twice");
 });
+
+
+
+
+test("APA entry timeframe data gates are independent of the other entry timeframe",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=source.indexOf("function isAPAEntryDataReady(");
+ const end=source.indexOf("function analyseAPATopDown",start);
+ assert.ok(start>=0&&end>start,"readiness helper must exist");
+ const sandbox={Number};
+ vm.runInNewContext(source.slice(start,end)+";isAPAEntryDataReady",sandbox);
+ const ready=sandbox.isAPAEntryDataReady;
+ assert.equal(ready(12,20),true,"minimum context plus sufficient M5/M15 data qualifies");
+ assert.equal(ready(12,19),false,"an entry timeframe with insufficient closed candles waits");
+ assert.equal(ready(11,20),false,"insufficient context still blocks the candidate");
+ assert.ok(source.includes("const timeframeEnough=isAPAEntryDataReady(12,closed(candles).length);"),"each candidate checks only its own entry timeframe");
+ assert.ok(source.includes("const contextEnough=isAPAEntryDataReady(Math.min(closed(daily).length,closed(h4).length,closed(h1).length),20);"),"context readiness does not depend on M5/M15 data counts");
+});
+
 
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

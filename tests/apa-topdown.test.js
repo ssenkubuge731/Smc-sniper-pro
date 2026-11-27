@@ -111,6 +111,47 @@ assert.equal(selectAPAEntryCandidate([candidate("5m",70),candidate("15m",90)]).c
 assert.equal(selectAPAEntryCandidate([candidate("5m",95),candidate("15m",80)]).candidate.timeframe,"5m","choose M5 when stronger");
 assert.equal(selectAPAEntryCandidate([{timeframe:"5m",valid:false,score:100}]).candidate,null,"invalid candidate cannot win");
 console.log("APA independent M5/M15 selection: 5 assertions passed");
+const isAPAEntryDataReady = extract(
+  "function isAPAEntryDataReady(",
+  "\nfunction analyseAPATopDown(",
+  "isAPAEntryDataReady",
+  { Number }
+);
+assert.equal(isAPAEntryDataReady(12,20),true,"context and entry candles at minimum counts pass");
+assert.equal(isAPAEntryDataReady(11,20),false,"context below minimum fails");
+assert.equal(isAPAEntryDataReady(12,19),false,"entry timeframe below minimum fails");
+assert.equal(isAPAEntryDataReady(12,0),false,"one timeframe can fail its gate independently");
+console.log("APA independent candle data gates: 4 assertions passed");
+
+const getAPAResultForTimeframe = extract(
+  "function getAPAResultForTimeframe(",
+  "\n/* =========================================================",
+  "getAPAResultForTimeframe",
+  {}
+);
+const selectedM15 = {ready:true,strategy:"apa",selectedEntryTimeframe:"15m",signal:"Potential APA BUY"};
+assert.equal(getAPAResultForTimeframe(selectedM15,"15m"),selectedM15,"selected M15 candidate renders on M15");
+assert.equal(getAPAResultForTimeframe(selectedM15,"5m").ready,false,"M15 candidate does not render as an M5 signal");
+assert.match(getAPAResultForTimeframe(selectedM15,"5m").signal,/15M/,"other timeframe card indicates selected timeframe");
+const selectedM5 = {ready:true,strategy:"apa",selectedEntryTimeframe:"5m",signal:"Potential APA SELL"};
+assert.equal(getAPAResultForTimeframe(selectedM5,"5m"),selectedM5,"selected M5 candidate renders on M5");
+assert.equal(getAPAResultForTimeframe(selectedM5,"15m").ready,false,"M5 candidate does not render as an M15 signal");
+const noSelection = {ready:true,strategy:"apa",selectedEntryTimeframe:null,trend:"D1 Bullish / H4 Bullish / H1 Bullish"};
+for (const timeframe of ["5m","15m"]) {
+  const waitingCard = getAPAResultForTimeframe(noSelection,timeframe);
+  assert.equal(waitingCard.ready,false,"no selected candidate must never render as a qualified entry");
+  assert.match(waitingCard.signal,/APA WAIT.*neither M5 nor M15/i,"both cards explain that neither timeframe qualified");
+}
+console.log("APA selected timeframe display routing: 7 assertions passed");
+
+const analyzerStart=source.indexOf("function analyseAPATopDown(symbol)");
+const analyzerEnd=source.indexOf("\nfunction ",analyzerStart+20);
+const analyzerSource=source.slice(analyzerStart,analyzerEnd);
+assert.match(analyzerSource,/Boolean\(contextEnough&&chosen\)/,"APA final readiness uses defined context gate");
+assert.doesNotMatch(analyzerSource,/Boolean\(enough&&chosen\)/,"undefined legacy enough gate is removed");
+assert.match(analyzerSource,/!contextEnough/,"context shortage reports a clear wait reason");
+console.log("APA analyzer gate regression: 3 assertions passed");
+
 
 
 // Structural APA SL/TP: both sides must be valid and reward must be >= 2R.

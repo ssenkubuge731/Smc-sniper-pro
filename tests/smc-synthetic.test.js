@@ -1818,6 +1818,31 @@ function countertrendBuyFixture(withSweep=false){
  c[29]={open:withSweep?99:108,high:115,low:withSweep?95:107,close:114,time:29};
  return c;
 }
+function countertrendSellFixture(withSweep=false){
+ // Price-reflect the BUY fixture to produce the exact bearish mirror case.
+ return countertrendBuyFixture(withSweep).map(x=>({
+  open:210-x.open,high:210-x.low,low:210-x.high,close:210-x.close,time:x.time
+ }));
+}
+test("Detector blocks a countertrend SELL model without sweep and permits it only with sweep, MSS and displacement",()=>{
+ const blocked=engine.detect(countertrendSellFixture(false));
+ assert.equal(blocked.ready,true);
+ assert.equal(blocked.side,"SELL");
+ assert.equal(blocked.countertrend,true,"prior structure is bullish");
+ assert.equal(blocked.countertrendBlocked,true,"missing liquidity sweep must block countertrend");
+ assert.equal(blocked.confirmed,false,"countertrend cannot confirm without the full evidence stack");
+ assert.match(blocked.note,/Countertrend blocked/);
+ const qualified=engine.detect(countertrendSellFixture(true));
+ assert.equal(qualified.ready,true);
+ assert.equal(qualified.side,"SELL");
+ assert.equal(qualified.countertrend,true);
+ assert.equal(qualified.formations.liquiditySweep,true);
+ assert.equal(qualified.formations.MSS,true);
+ assert.equal(qualified.formations.displacement,true);
+ assert.equal(qualified.countertrendBlocked,false);
+ assert.equal(qualified.confirmed,true,"countertrend may confirm when sweep, MSS, displacement and POI support all qualify");
+});
+
 test("Detector blocks a countertrend BUY model without sweep and permits it only with sweep, MSS and displacement",()=>{
  const blocked=engine.detect(countertrendBuyFixture(false));
  assert.equal(blocked.ready,true);

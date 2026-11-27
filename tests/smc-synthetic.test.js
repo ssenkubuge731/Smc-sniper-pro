@@ -623,6 +623,7 @@ test("APA, SMC and BOTH routing keeps strategy analyses separate",()=>{
  assert.match(renderer,/analyseAPATopDown\(symbol\)/,"APA top-down analyzer must be called independently");
  assert.match(renderer,/\["5m", "15m"\]\.includes\(timeframe\)/,"APA top-down candidates must be evaluated for both independent entry timeframes");
  assert.match(renderer,/getAPAResultForTimeframe\(apaTopDown, timeframe\)/,"selected APA candidate must route to its own timeframe card");
+ assert.match(renderer,/\.\.\.\(apaForCard \? \[apaForCard\] : \[\]\)/,"BOTH mode must render APA WAIT cards as well as qualified candidates");
  assert.match(renderer,/analyseSMC\(candles\)/,"SMC analyzer must be called independently");
  assert.match(renderer,/resultKey = symbol \+ "\|" \+ timeframe \+ "\|" \+ strategyName/,"results must key by symbol, timeframe and strategy");
  assert.match(renderer,/strategyName === "smc"/,"SMC results must retain their identity");

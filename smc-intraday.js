@@ -8,6 +8,13 @@
   const valid = c=>c && Number.isFinite(N(c.open)) && Number.isFinite(N(c.high)) && Number.isFinite(N(c.low)) && Number.isFinite(N(c.close));
   const hi = xs=>Math.max(...xs.map(x=>N(x.high)));
   const lo = xs=>Math.min(...xs.map(x=>N(x.low)));
+  // Countertrend candidates require the complete reversal evidence stack.
+  // If prior structure is bearish, BUY is countertrend; if bullish, SELL is.
+  function countertrendGate(side,priorBullishStructure,priorBearishStructure,flags={}){
+    const countertrend=(side==="BUY"&&priorBearishStructure)||(side==="SELL"&&priorBullishStructure);
+    const qualified=!!(flags.sweep&&flags.mss&&flags.displacement);
+    return {countertrend,blocked:countertrend&&!qualified,required:countertrend?["liquidity sweep","MSS","displacement"]:[]};
+  }
   function detect(candles) {
     if(!Array.isArray(candles)||candles.length<30||!candles.every(valid))return {ready:false,status:"Need 30 valid candles"};
     const cs=candles,c=cs.at(-1),p=cs.at(-2),prior=cs.slice(-22,-2),recent=cs.slice(-12,-2);
@@ -145,11 +152,12 @@
     const entryZones=watchZones.filter(z=>["reacting","touching"].includes(z.status));
     const zoneSupport=entryZones.length>0;
     const entryModels=side==="BUY"?buyModels:side==="SELL"?sellModels:[];
-    const confirmed=side!=="NONE"&&!conflict&&entryModels.length>0&&zoneSupport;
+    const countertrend=countertrendGate(side,priorBullishStructure,priorBearishStructure,side==="BUY"?buy:sell);
+    const confirmed=side!=="NONE"&&!conflict&&!countertrend.blocked&&entryModels.length>0&&zoneSupport;
     const score=Math.min(100,entryModels.length*18+count*7+(conf.sweep?8:0)+(conf.imbalance?8:0)+(conf.block?10:0)+(zoneSupport?8:0)-(conflict?30:0));
-    return {ready:true,side,confirmations:conf,count,confirmed,conflict,score,entryModels,price:N(c.close),zones,
+    return {ready:true,side,confirmations:conf,count,confirmed,conflict,countertrend:countertrend.countertrend,countertrendBlocked:countertrend.blocked,score,entryModels,price:N(c.close),zones,
       formations:{BOS:bullBOS||bearBOS,MSS:bullMSS||bearMSS,CHoCH:bullCHoCH||bearCHoCH,liquiditySweep:bullSweep||bearSweep,EQH:eqh,EQL:eql,FVG:bullFVG||bearFVG,IFVG:bullIFVG||bearIFVG,supply:hasSupply,demand:hasDemand,supplyDemand:hasSupply||hasDemand,orderBlock:hasOrderBlock||!!(bullOB||bearOB),breakerBlock:hasBreakerBlock||!!(bullBreaker||bearBreaker),displacement:bullDisp||bearDisp,inducement:false},
-      note:conflict?"Conflicting BUY/SELL evidence — blocked.":!zoneSupport?"Fresh POIs are watchlisted; wait for price to interact with a valid zone.":entryModels.length?"Qualified model(s): "+entryModels.join(" | "):"No complete SMC entry model yet; wait for confirmation."};
+      note:conflict?"Conflicting BUY/SELL evidence — blocked.":countertrend.blocked?"Countertrend blocked: require liquidity sweep, MSS and displacement.":!zoneSupport?"Fresh POIs are watchlisted; wait for price to interact with a valid zone.":entryModels.length?"Qualified model(s): "+entryModels.join(" | "):"No complete SMC entry model yet; wait for confirmation."};
   }
 
   function hasConflict(buyModels,sellModels){return Array.isArray(buyModels)&&Array.isArray(sellModels)&&buyModels.length>0&&sellModels.length>0;}
@@ -246,5 +254,5 @@
     const rank={ "1m":1,"5m":2,"15m":3,"30m":4,"1h":5,"4h":6,"1d":7 };
     return list.sort((a,b)=>{const scoreDiff=(Number(b.score)||0)-(Number(a.score)||0);if(scoreDiff)return scoreDiff;const rrDiff=(Number(b.tradePlan?.rr)||0)-(Number(a.tradePlan?.rr)||0);return rrDiff||(rank[b.timeframe]||0)-(rank[a.timeframe]||0);})[0]||null;
   }
-  window.SMCIntradayEngine={frames:FRAMES.slice(),modeFrames:MODE_FRAMES,framesForMode,detect,hasConflict,evaluate,best,makeEntryPlan,backtest,state};
+  window.SMCIntradayEngine={frames:FRAMES.slice(),modeFrames:MODE_FRAMES,framesForMode,detect,hasConflict,countertrendGate,evaluate,best,makeEntryPlan,backtest,state};
 })();

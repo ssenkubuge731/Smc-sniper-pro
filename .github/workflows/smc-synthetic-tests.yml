@@ -4,9 +4,11 @@ on:
     branches:
       - fix/smc-cross-timeframe-conflict-20261119
       - upgrade/apa-topdown-m1-entry-20261120
+      - fix/smc-countertrend-sweep-gate
   pull_request:
     branches:
       - main
+      - fix/apa-independent-entry-data-gates
 jobs:
   test:
     runs-on: ubuntu-latest

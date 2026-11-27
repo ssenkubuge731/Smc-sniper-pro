@@ -58,6 +58,13 @@ test("Detector recognizes synthetic bearish sweep, BOS/MSS, displacement, FVG an
  assert.equal(r.formations.MSS,true);assert.equal(r.formations.displacement,true);
  assert.equal(r.formations.FVG,true);assert.ok(r.zones.some(z=>z.side==="SELL"&&["reacting","touching"].includes(z.status)));
 });
+test("Breaker entry trigger requires a valid reacting breaker zone—not an OB on the current candle",()=>{
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"BUY",valid:true,status:"reacting"}],"BUY"),true,"bullish breaker retest/reaction triggers");
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"SELL",valid:true,status:"reacting"}],"SELL"),true,"bearish breaker retest/reaction triggers");
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"BUY",valid:true,status:"fresh"}],"BUY"),false,"fresh zone is not an entry trigger");
+ assert.equal(engine.isBreakerReaction([{type:"Breaker Block",side:"BUY",valid:false,status:"reacting"}],"BUY"),false,"invalidated zone cannot trigger");
+ assert.equal(engine.isBreakerReaction([{type:"Order Block",side:"BUY",valid:true,status:"reacting"}],"BUY"),false,"ordinary order block cannot be mislabeled as breaker");
+});
 test("SMC formation payload exposes separate structure, imbalance, POI and block flags",()=>{
  const r=engine.detect(bullPattern());
  assert.equal(r.ready,true);
@@ -1861,6 +1868,39 @@ test("Detector blocks a countertrend BUY model without sweep and permits it only
  assert.equal(qualified.formations.displacement,true);
  assert.equal(qualified.countertrendBlocked,false);
  assert.equal(qualified.confirmed,true,"countertrend may confirm when sweep, MSS, displacement and POI support all qualify");
+});
+
+test("Historical breaker lifecycle: failed OB break, retest and directional reaction create a valid breaker entry trigger",()=>{
+ const cases=[
+  {side:"SELL",ob:{open:102,high:103,low:100,close:101},impulse:{open:101,high:105.5,low:100.8,close:105},breakBar:{open:101,high:101.5,low:99,close:99.5},reaction:{open:100.8,high:101.2,low:99,close:99.5}},
+  {side:"BUY",ob:{open:101,high:103,low:100,close:102},impulse:{open:102,high:102.5,low:97.8,close:98.5},breakBar:{open:98.5,high:104,low:98,close:103.5},reaction:{open:102,high:104,low:102,close:103.5}}
+ ];
+ for(const scenario of cases){
+  const c=bars(100);
+  c[23]={...scenario.ob,time:23};
+  c[24]={...scenario.impulse,time:24};
+  c[25]={...scenario.breakBar,time:25};
+  c[26]={open:scenario.side==="SELL"?99.5:104,high:scenario.side==="SELL"?100.2:104.5,low:scenario.side==="SELL"?99.2:103.5,close:scenario.side==="SELL"?99.8:104,time:26};
+  c[27]={open:scenario.side==="SELL"?99.8:104,high:scenario.side==="SELL"?100.1:104.3,low:scenario.side==="SELL"?99.4:103.6,close:scenario.side==="SELL"?99.7:104.1,time:27};
+  c[28]={open:scenario.side==="SELL"?99.7:104.1,high:scenario.side==="SELL"?100.2:104.4,low:scenario.side==="SELL"?99.5:103.7,close:scenario.side==="SELL"?99.9:104.2,time:28};
+  c[29]={...scenario.reaction,time:29};
+  const r=engine.detect(c);
+  const breaker=r.zones.find(z=>z.type==="Breaker Block"&&z.side===scenario.side&&z.origin===25);
+  assert.ok(breaker,"actual detector must catalogue the historically broken OB as a "+scenario.side+" breaker");
+  assert.equal(breaker.valid,true,"breaker must remain valid before the retest reaction");
+  assert.equal(breaker.status,"reacting","latest candle must retest and react in the breaker direction");
+  assert.equal(engine.isBreakerReaction(r.zones,scenario.side),true,"entry helper must recognize the actual detected reacting breaker");
+  assert.equal(r.formations.breakerBlock,true,"formation payload must expose breaker detection");
+ }
+});
+test("An order block without a later close through its distal boundary is not a breaker",()=>{
+ const c=bars(100);
+ c[23]={open:102,high:103,low:100,close:101,time:23};
+ c[24]={open:101,high:105.5,low:100.8,close:105,time:24};
+ for(let i=25;i<30;i++)c[i]={open:104,high:105,low:103.5,close:104.5,time:i};
+ const r=engine.detect(c);
+ assert.ok(r.zones.some(z=>z.type==="Order Block"),"ordinary OB remains catalogued");
+ assert.equal(r.zones.some(z=>z.type==="Breaker Block"),false,"without a confirmed break, no breaker zone is created");
 });
 
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

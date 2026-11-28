@@ -1,0 +1,33 @@
+# CRT Strategy Specification (Review Draft)
+
+CRT is an independent, signal-only strategy. It must not share APA, SMC, or ICT decision state.
+
+## Core three-candle AMD
+1. Candle 1 is a completed reference candle. Its high/low define CRH/CRL; midpoint is equilibrium.
+2. Candle 2 must be completed. A valid bullish manipulation wicks strictly below CRL and closes strictly inside the range. A valid bearish manipulation wicks strictly above CRH and closes strictly inside. A close on or outside either boundary invalidates the reversal. A sweep of both sides is ambiguous and WAIT.
+3. Candle 3/distribution is not assumed from the sweep alone. Require LTF MSS, displacement, and a retest of a valid FVG or OB before BUY/SELL.
+
+## Entry and risk
+- BUY after CRL sweep + bullish LTF MSS + displacement + bullish FVG/OB retest.
+- SELL after CRH sweep + bearish LTF MSS + displacement + bearish FVG/OB retest.
+- Default entry is the midpoint of the retested zone (or supplied entry price).
+- Default SL is beyond the manipulation candle extreme. Optional qualified MSS swing stop is configurable.
+- TP1 = reference range equilibrium; TP2 = opposite reference extreme; TP3 = next external liquidity if supplied.
+- Default minimum reward/risk is 2.0. Otherwise WAIT.
+
+## Time and optional filters
+- Session windows are defined in New York wall-clock time using IANA America/New_York, so EST/EDT is automatic: Asian 20:00–00:00, London Open 02:00–05:00, NY AM 07:00–10:00, London Close 10:00–12:00.
+- User-facing Kampala/EAT display must convert from the actual New York date; do not hardcode one EAT offset year-round.
+- Daily bias, weekly context, Tuesday reversal, key-level confluence, range quality, and news avoidance are optional inputs/filters, not requirements of the base pattern.
+- The execution session filter is configurable; it must not be hardcoded to NY AM.
+
+## Modes and timeframe pairings (configured, not yet auto-selected)
+- Scalping: M15→M1; H1→M5.
+- Intraday: H4→M15/M5; D1→H1/M15.
+- Swing: Daily/weekly range models.
+- Pairings are user-approved starting configurations, subject to symbol data availability and tests.
+
+## Safety and scope
+- DEMO / SIGNAL-ONLY. No broker order, close-position, or live-trading API calls.
+- No integration into the live strategy selector in this first review step.
+- Do not alter APA, SMC, ICT, Cloudflare workers, broker connections, or deployment settings.

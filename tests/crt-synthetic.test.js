@@ -14,11 +14,13 @@ const buySweep = { open: 102, high: 106, low: 98, close: 104, timestamp: 2 };
 const sellSweep = { open: 108, high: 112, low: 104, close: 106, timestamp: 2 };
 const goodLtfBuy = {
   mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
+  mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6,
   entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
   currentPrice: 101, entryPrice: 101
 };
 const goodLtfSell = {
   mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
+  mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6,
   entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
   currentPrice: 109, entryPrice: 109
 };
@@ -59,6 +61,17 @@ assert.equal(rawEvaluateCRT({
 }).reason, "CRT_TIMEFRAME_PAIR_NOT_APPROVED",
   "signal evaluation must reject a timeframe pair outside the selected mode");
 
+
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssTimestamp: undefined }
+}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
+  "LTF confirmation must have timestamps after Candle 3");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, displacementTimestamp: 3.5 }
+}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
+  "MSS/displacement/retest cannot precede completed Candle 3");
 
 assert.equal(rawEvaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy

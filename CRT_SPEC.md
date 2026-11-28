@@ -5,7 +5,7 @@ CRT is an independent, signal-only strategy. It must not share APA, SMC, or ICT 
 ## Core three-candle AMD
 1. Candle 1 is a completed reference candle. Its high/low define CRH/CRL; midpoint is equilibrium.
 2. Candle 2 must be completed. A valid bullish manipulation wicks strictly below CRL and closes strictly inside the range. A valid bearish manipulation wicks strictly above CRH and closes strictly inside. A close on or outside either boundary invalidates the reversal. A sweep of both sides is ambiguous and WAIT.
-3. Candle 3/distribution is not assumed from the sweep alone. It must be supplied as a completed candle with a timestamp strictly later than Candle 2, and Candle 2 must be later than Candle 1. Bullish setups require a bullish Candle 3 close; bearish setups require a bearish Candle 3 close. Then require LTF MSS, displacement, and a retest of a valid FVG or OB before BUY/SELL.
+3. Candle 3/distribution is not assumed from the sweep alone. It must be supplied as a completed candle with a timestamp strictly later than Candle 2, and Candle 2 must be later than Candle 1. Bullish setups require a bullish Candle 3 close; bearish setups require a bearish Candle 3 close. Then require LTF MSS, displacement, and a retest of a valid FVG or OB before BUY/SELL. LTF confirmation timestamps are mandatory and must follow Candle 3 in order: MSS, displacement, then retest (same timestamp is allowed only for adjacent confirmation events).
 
 ## Entry and risk
 - BUY after CRL sweep + bullish LTF MSS + displacement + bullish FVG/OB retest.

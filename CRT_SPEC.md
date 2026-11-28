@@ -21,11 +21,12 @@ CRT is an independent, signal-only strategy. It must not share APA, SMC, or ICT 
 - Daily bias, weekly context, Tuesday reversal, key-level confluence, range quality, and news avoidance are optional inputs/filters, not requirements of the base pattern.
 - The execution session filter is configurable; it must not be hardcoded to NY AM.
 
-## Modes and timeframe pairings (configured, not yet auto-selected)
+## Modes and timeframe pairings
 - Scalping: M15→M1; H1→M5.
 - Intraday: H4→M15/M5; D1→H1/M15.
-- Swing: Daily/weekly range models.
-- Pairings are user-approved starting configurations, subject to symbol data availability and tests.
+- Swing: Daily (D1) or weekly (W1) range model; no LTF pairing is required by this range-model selector.
+- The engine exports `validateCRTTimeframePair(mode, htfTimeframe, ltfTimeframe)` and rejects unsupported mode/timeframe combinations. When a mode or timeframe is supplied to `evaluateCRT`, the complete selection must pass this validator; invalid selections return WAIT with `CRT_TIMEFRAME_PAIR_NOT_APPROVED`.
+- Pairing validation does not auto-select timeframes or fetch market data. The website/EA integration must select an approved pair and verify symbol data availability separately.
 
 ## Safety and scope
 - DEMO / SIGNAL-ONLY. No broker order, close-position, or live-trading API calls.

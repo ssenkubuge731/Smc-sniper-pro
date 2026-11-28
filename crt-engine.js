@@ -113,6 +113,18 @@ function candleTime(c) {
   return Number.isFinite(time) ? time : null;
 }
 
+function validateLtfConfirmationSequence(distribution, ltf) {
+  const t3 = candleTime(distribution);
+  const mssTime = candleTime({ timestamp: ltf && ltf.mssTimestamp });
+  const displacementTime = candleTime({ timestamp: ltf && ltf.displacementTimestamp });
+  const retestTime = candleTime({ timestamp: ltf && ltf.retestTimestamp });
+  if (t3 === null || mssTime === null || displacementTime === null || retestTime === null ||
+      !(t3 < mssTime && mssTime <= displacementTime && displacementTime <= retestTime)) {
+    return { valid: false, reason: "LTF_CONFIRMATION_CHRONOLOGY_INVALID" };
+  }
+  return { valid: true };
+}
+
 function validateThreeCandleSequence(reference, sweep, distribution, direction) {
   if (!validCandle(distribution)) {
     return { valid: false, reason: "DISTRIBUTION_CANDLE_MISSING_OR_INVALID" };
@@ -186,6 +198,10 @@ function evaluateCRT(input) {
   if (ltf.displacement !== true) {
     return { signal: "WAIT", reason: "LTF_DISPLACEMENT_NOT_CONFIRMED", direction: side };
   }
+  const ltfSequence = validateLtfConfirmationSequence(input.distributionCandle, ltf);
+  if (!ltfSequence.valid) {
+    return { signal: "WAIT", reason: ltfSequence.reason, direction: side };
+  }
 
   const zone = ltf.entryZone;
   if (!zone || !["FVG", "OB"].includes(zone.type) ||
@@ -255,5 +271,6 @@ module.exports = {
   classifySweep,
   getNewYorkMinute,
   isInCrtKillZone,
+  validateLtfConfirmationSequence,
   evaluateCRT
 };

@@ -4,6 +4,7 @@ on:
     branches:
       - fix/smc-cross-timeframe-conflict-20261119
       - upgrade/apa-topdown-m1-entry-20261120
+      - review/crt-independent-engine-20261128
       - fix/smc-countertrend-sweep-gate
   pull_request:
     branches:
@@ -20,6 +21,8 @@ jobs:
       - run: node --check app.js # syntax gate after APA routing test update
       - run: node --check smc-intraday.js
       - run: node --input-type=module --check < mt5-bridge/worker.js
+      - run: node --check crt-engine.js
+      - run: node tests/crt-synthetic.test.js
       - run: node tests/smc-synthetic.test.js
       - run: node tests/apa-topdown.test.js
       - run: node tests/mt5-command-queue.test.js

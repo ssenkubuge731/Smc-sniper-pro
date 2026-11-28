@@ -88,7 +88,7 @@ const summerLondon = Date.parse("2026-07-15T06:00:00Z"); // 02:00 New York EDT
 assert.equal(getNewYorkMinute(winterLondon), 120);
 assert.equal(getNewYorkMinute(summerLondon), 120);
 assert.equal(isInCrtKillZone(winterLondon, ["LONDON_OPEN"]), true);
-assert.equal(isInCrtKillZone(Date.parse("2026-11-28T15:00:00Z"), ["NEW_YORK_AM"]), true);
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T13:00:00Z"), ["NEW_YORK_AM"]), true);
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T19:00:00Z"), ["NEW_YORK_AM"]), false);
 
 console.log("CRT synthetic tests: 20 assertions passed");

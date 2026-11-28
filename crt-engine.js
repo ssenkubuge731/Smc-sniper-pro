@@ -88,8 +88,9 @@ function evaluateCRT(input) {
   const side = classified.direction;
   const range = classified.range;
 
-  if (options.requireKillZone && !input.killZoneValid) {
-    return { signal: "WAIT", reason: "OUTSIDE_CONFIGURED_KILL_ZONE", direction: side };
+  // Session timing is a required CRT filter by default; explicitly disable only for controlled backtests.
+  if (options.requireKillZone !== false && input.killZoneValid !== true) {
+    return { signal: "WAIT", reason: "KILL_ZONE_NOT_CONFIRMED", direction: side };
   }
   if (options.requireDailyBias && input.dailyBias !== side) {
     return { signal: "WAIT", reason: "DAILY_BIAS_MISMATCH", direction: side };
@@ -109,9 +110,6 @@ function evaluateCRT(input) {
   }
   if (options.blockHighImpactNews && input.highImpactNews === true) {
     return { signal: "WAIT", reason: "HIGH_IMPACT_NEWS", direction: side };
-  }
-  if (options.requireKillZone && input.killZoneValid !== true) {
-    return { signal: "WAIT", reason: "KILL_ZONE_NOT_CONFIRMED", direction: side };
   }
   if (options.requireRangeQuality && !(Number.isFinite(input.rangeQuality) &&
       input.rangeQuality >= (options.minimumRangeQuality ?? 0.25))) {

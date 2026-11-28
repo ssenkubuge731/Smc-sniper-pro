@@ -1,0 +1,186 @@
+/**
+ * CRT (Candle Range Theory) independent signal engine.
+ * DEMO / SIGNAL-ONLY: no broker APIs, orders, position management, or execution.
+ * A reference candle defines CRH/CRL. A completed sweep candle must wick
+ * outside and close strictly back inside. LTF MSS + displacement + FVG/OB
+ * retest are required before a signal can be emitted.
+ */
+"use strict";
+
+const CRT_SESSIONS_NY = Object.freeze({
+  ASIAN: [20 * 60, 24 * 60],
+  LONDON_OPEN: [2 * 60, 5 * 60],
+  NEW_YORK_AM: [7 * 60, 10 * 60],
+  LONDON_CLOSE: [10 * 60, 12 * 60]
+});
+
+function validCandle(c) {
+  return c && [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
+    c.high >= Math.max(c.open, c.close) &&
+    c.low <= Math.min(c.open, c.close) && c.high >= c.low;
+}
+
+function getRange(reference) {
+  if (!validCandle(reference)) return null;
+  return {
+    high: reference.high,
+    low: reference.low,
+    equilibrium: (reference.high + reference.low) / 2,
+    size: reference.high - reference.low
+  };
+}
+
+function classifySweep(reference, sweep) {
+  const range = getRange(reference);
+  if (!range || !validCandle(sweep) || range.size <= 0) {
+    return { valid: false, reason: "INVALID_REFERENCE_OR_SWEEP_CANDLE" };
+  }
+  const sweptLow = sweep.low < range.low;
+  const sweptHigh = sweep.high > range.high;
+  const closesInside = sweep.close > range.low && sweep.close < range.high;
+  if (sweptLow && sweptHigh) {
+    return { valid: false, reason: "BOTH_SIDES_SWEPT" };
+  }
+  if (!sweptLow && !sweptHigh) {
+    return { valid: false, reason: "NO_RANGE_SWEEP" };
+  }
+  if (!closesInside) {
+    return {
+      valid: false,
+      reason: "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION",
+      direction: sweptLow ? "BUY" : "SELL"
+    };
+  }
+  return {
+    valid: true,
+    direction: sweptLow ? "BUY" : "SELL",
+    swept: sweptLow ? "CRL" : "CRH",
+    range
+  };
+}
+
+// Uses America/New_York wall-clock time, so EST/EDT shifts are handled by IANA rules.
+function getNewYorkMinute(timestamp) {
+  const date = timestamp instanceof Date ? timestamp : new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", hour: "2-digit", minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const hour = Number(parts.find(p => p.type === "hour").value);
+  const minute = Number(parts.find(p => p.type === "minute").value);
+  return hour * 60 + minute;
+}
+
+function isInCrtKillZone(timestamp, sessions = ["LONDON_OPEN", "NEW_YORK_AM"]) {
+  const minute = getNewYorkMinute(timestamp);
+  if (minute === null) return false;
+  return sessions.some(name => {
+    const window = CRT_SESSIONS_NY[name];
+    return window && minute >= window[0] && minute < window[1];
+  });
+}
+
+function evaluateCRT(input) {
+  const { reference, sweep, ltf = {}, options = {} } = input || {};
+  const classified = classifySweep(reference, sweep);
+  if (!classified.valid) return { signal: "WAIT", reason: classified.reason };
+  const side = classified.direction;
+  const range = classified.range;
+
+  if (options.requireKillZone && !input.killZoneValid) {
+    return { signal: "WAIT", reason: "OUTSIDE_CONFIGURED_KILL_ZONE", direction: side };
+  }
+  if (options.requireDailyBias && input.dailyBias !== side) {
+    return { signal: "WAIT", reason: "DAILY_BIAS_MISMATCH", direction: side };
+  }
+  if (options.respectWeeklyLevels && input.weeklyContext &&
+      input.weeklyContext.blocked === true) {
+    return { signal: "WAIT", reason: "WEEKLY_CONTEXT_BLOCK", direction: side };
+  }
+  if (options.tuesdaySweepOnly && input.weekday !== 2) {
+    return { signal: "WAIT", reason: "TUESDAY_MODEL_ONLY", direction: side };
+  }
+  if (options.useTuesdayReversal && input.tuesdayReversalValid !== true) {
+    return { signal: "WAIT", reason: "TUESDAY_REVERSAL_NOT_CONFIRMED", direction: side };
+  }
+  if (options.requireKeyLevelConfluence && input.keyLevelConfluence !== true) {
+    return { signal: "WAIT", reason: "NO_KEY_LEVEL_CONFLUENCE", direction: side };
+  }
+  if (options.blockHighImpactNews && input.highImpactNews === true) {
+    return { signal: "WAIT", reason: "HIGH_IMPACT_NEWS", direction: side };
+  }
+  if (options.requireKillZone && input.killZoneValid !== true) {
+    return { signal: "WAIT", reason: "KILL_ZONE_NOT_CONFIRMED", direction: side };
+  }
+  if (options.requireRangeQuality && !(Number.isFinite(input.rangeQuality) &&
+      input.rangeQuality >= (options.minimumRangeQuality ?? 0.25))) {
+    return { signal: "WAIT", reason: "REFERENCE_RANGE_TOO_SMALL_OR_CHOPPY", direction: side };
+  }
+
+  const mss = side === "BUY"
+    ? ltf.mss === "BULLISH" && Number.isFinite(ltf.brokenSwingHigh) &&
+      Number.isFinite(ltf.close) && ltf.close > ltf.brokenSwingHigh
+    : ltf.mss === "BEARISH" && Number.isFinite(ltf.brokenSwingLow) &&
+      Number.isFinite(ltf.close) && ltf.close < ltf.brokenSwingLow;
+  if (!mss) return { signal: "WAIT", reason: "LTF_MSS_NOT_CONFIRMED", direction: side };
+  if (ltf.displacement !== true) {
+    return { signal: "WAIT", reason: "LTF_DISPLACEMENT_NOT_CONFIRMED", direction: side };
+  }
+
+  const zone = ltf.entryZone;
+  if (!zone || !["FVG", "OB"].includes(zone.type) ||
+      !Number.isFinite(zone.low) || !Number.isFinite(zone.high) ||
+      zone.high <= zone.low || zone.retested !== true) {
+    return { signal: "WAIT", reason: "FVG_OR_OB_RETEST_NOT_CONFIRMED", direction: side };
+  }
+  if (Number.isFinite(ltf.currentPrice) &&
+      (ltf.currentPrice < zone.low || ltf.currentPrice > zone.high)) {
+    return { signal: "WAIT", reason: "PRICE_NOT_IN_ENTRY_ZONE", direction: side };
+  }
+
+  const sweepExtreme = side === "BUY" ? sweep.low : sweep.high;
+  const structureExtreme = side === "BUY" ? ltf.mssSwingLow : ltf.mssSwingHigh;
+  const useStructureStop = options.useMssSwingStop === true &&
+    Number.isFinite(structureExtreme) &&
+    (side === "BUY" ? structureExtreme < zone.low : structureExtreme > zone.high);
+  const stopLoss = useStructureStop ? structureExtreme : sweepExtreme;
+  const entry = Number.isFinite(ltf.entryPrice) ? ltf.entryPrice :
+    (zone.low + zone.high) / 2;
+  const risk = Math.abs(entry - stopLoss);
+  if (!(risk > 0)) return { signal: "WAIT", reason: "INVALID_STOP_DISTANCE", direction: side };
+
+  const tp1 = range.equilibrium;
+  const tp2 = side === "BUY" ? range.high : range.low;
+  const external = side === "BUY" ? input.nextBuySideLiquidity : input.nextSellSideLiquidity;
+  const tp3 = Number.isFinite(external) ? external : null;
+  const rr = Math.abs(tp2 - entry) / risk;
+  const minimumRR = options.minimumRR ?? 2;
+  if (rr < minimumRR) {
+    return { signal: "WAIT", reason: "MINIMUM_RR_NOT_MET", direction: side, rr };
+  }
+
+  return {
+    signal: side,
+    reason: "CRT_SWEEP_MSS_DISPLACEMENT_RETEST_CONFIRMED",
+    setup: "THREE_CANDLE_AMD",
+    direction: side,
+    swept: classified.swept,
+    range,
+    entry,
+    stopLoss,
+    targets: { tp1, tp2, tp3 },
+    rr,
+    entryZone: { type: zone.type, low: zone.low, high: zone.high },
+    execution: "SIGNAL_ONLY_DEMO"
+  };
+}
+
+module.exports = {
+  CRT_SESSIONS_NY,
+  getRange,
+  classifySweep,
+  getNewYorkMinute,
+  isInCrtKillZone,
+  evaluateCRT
+};

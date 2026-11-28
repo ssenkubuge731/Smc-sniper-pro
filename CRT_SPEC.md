@@ -16,7 +16,7 @@ CRT is an independent, signal-only strategy. It must not share APA, SMC, or ICT 
 - Default minimum reward/risk is 2.0. Otherwise WAIT.
 
 ## Time and optional filters
-- A configured kill-zone check is mandatory by default (`killZoneValid: true`); it may be explicitly disabled only for controlled backtests (`requireKillZone: false`). Session windows are defined in New York wall-clock time using IANA America/New_York, so EST/EDT is automatic: Asian 20:00–00:00, London Open 02:00–05:00, NY AM 07:00–10:00, London Close 10:00–12:00.
+- A configured kill-zone check is mandatory by default. Prefer `killZoneTimestamp` (the manipulation candle timestamp) and validate it against `options.sessions`; when no timestamp is supplied, an adapter may pass `killZoneValid: true` only after validating the session upstream. It may be explicitly disabled only for controlled backtests (`requireKillZone: false`). Session windows are defined in New York wall-clock time using IANA America/New_York, so EST/EDT is automatic: Asian 20:00–00:00, London Open 02:00–05:00, NY AM 07:00–10:00, London Close 10:00–12:00. Start is inclusive and end is exclusive.
 - User-facing Kampala/EAT display must convert from the actual New York date; do not hardcode one EAT offset year-round.
 - Daily bias, weekly context, Tuesday reversal, key-level confluence, range quality, and news avoidance are optional inputs/filters, not requirements of the base pattern.
 - The execution session filter is configurable; it must not be hardcoded to NY AM.

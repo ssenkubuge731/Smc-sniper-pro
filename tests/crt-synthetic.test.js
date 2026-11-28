@@ -1,0 +1,94 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { classifySweep, evaluateCRT, isInCrtKillZone, getNewYorkMinute } = require("../crt-engine");
+
+const ref = { open: 105, high: 110, low: 100, close: 106 };
+const buySweep = { open: 102, high: 106, low: 98, close: 104 };
+const sellSweep = { open: 108, high: 112, low: 104, close: 106 };
+const goodLtfBuy = {
+  mss: "BULLISH", brokenSwingHigh: 105, close: 107, displacement: true,
+  entryZone: { type: "FVG", low: 103, high: 104, retested: true },
+  currentPrice: 103.5, entryPrice: 103.5
+};
+const goodLtfSell = {
+  mss: "BEARISH", brokenSwingLow: 105, close: 103, displacement: true,
+  entryZone: { type: "OB", low: 106, high: 107, retested: true },
+  currentPrice: 106.5, entryPrice: 106.5
+};
+
+assert.equal(classifySweep(ref, buySweep).direction, "BUY");
+assert.equal(classifySweep(ref, sellSweep).direction, "SELL");
+assert.equal(classifySweep(ref, { ...buySweep, close: 99 }).reason,
+  "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION");
+assert.equal(classifySweep(ref, { ...buySweep, close: 100 }).valid, false,
+  "close exactly on CRL is not strictly inside");
+assert.equal(classifySweep(ref, { ...buySweep, high: 111 }).reason, "BOTH_SIDES_SWEPT");
+assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWEEP");
+
+const buy = evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  nextBuySideLiquidity: 118, options: { minimumRR: 2 }
+});
+assert.equal(buy.signal, "BUY");
+assert.equal(buy.targets.tp1, 105);
+assert.equal(buy.targets.tp2, 110);
+assert.equal(buy.targets.tp3, 118);
+assert.equal(buy.execution, "SIGNAL_ONLY_DEMO");
+
+const sell = evaluateCRT({
+  reference: ref, sweep: sellSweep, ltf: goodLtfSell,
+  nextSellSideLiquidity: 92, options: { minimumRR: 2 }
+});
+assert.equal(sell.signal, "SELL");
+assert.equal(sell.targets.tp1, 105);
+assert.equal(sell.targets.tp2, 100);
+assert.equal(sell.targets.tp3, 92);
+
+assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, ltf: {} }).reason,
+  "LTF_MSS_NOT_CONFIRMED");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep,
+  ltf: { ...goodLtfBuy, displacement: false }
+}).reason, "LTF_DISPLACEMENT_NOT_CONFIRMED");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep,
+  ltf: { ...goodLtfBuy, entryZone: { ...goodLtfBuy.entryZone, retested: false } }
+}).reason, "FVG_OR_OB_RETEST_NOT_CONFIRMED");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { requireDailyBias: true }, dailyBias: "SELL"
+}).reason, "DAILY_BIAS_MISMATCH");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { blockHighImpactNews: true }, highImpactNews: true
+}).reason, "HIGH_IMPACT_NEWS");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { tuesdaySweepOnly: true }, weekday: 1
+}).reason, "TUESDAY_MODEL_ONLY");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { respectWeeklyLevels: true }, weeklyContext: { blocked: true }
+}).reason, "WEEKLY_CONTEXT_BLOCK");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { requireKeyLevelConfluence: true }, keyLevelConfluence: false
+}).reason, "NO_KEY_LEVEL_CONFLUENCE");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { requireKillZone: true }, killZoneValid: false
+}).reason, "OUTSIDE_CONFIGURED_KILL_ZONE");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { minimumRR: 5 }
+}).reason, "MINIMUM_RR_NOT_MET");
+
+const winterLondon = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York EST
+const summerLondon = Date.parse("2026-07-15T06:00:00Z"); // 02:00 New York EDT
+assert.equal(getNewYorkMinute(winterLondon), 120);
+assert.equal(getNewYorkMinute(summerLondon), 120);
+assert.equal(isInCrtKillZone(winterLondon, ["LONDON_OPEN"]), true);
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T15:00:00Z"), ["NEW_YORK_AM"]), true);
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T19:00:00Z"), ["NEW_YORK_AM"]), false);
+
+console.log("CRT synthetic tests: 20 assertions passed");

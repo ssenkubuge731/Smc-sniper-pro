@@ -113,6 +113,8 @@ function evaluateCRT(input) {
   if (!classified.valid) return { signal: "WAIT", reason: classified.reason };
   const side = classified.direction;
   const range = classified.range;
+  const sequence = validateThreeCandleSequence(reference, sweep, input.distributionCandle, side);
+  if (!sequence.valid) return { signal: "WAIT", reason: sequence.reason, direction: side };
 
   // Session timing is a required CRT filter by default; explicitly disable only for controlled backtests.
   if (options.requireKillZone !== false && input.killZoneValid !== true) {

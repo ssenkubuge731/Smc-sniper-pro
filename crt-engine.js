@@ -161,8 +161,13 @@ function evaluateCRT(input) {
   }
   if (!sequence.valid) return { signal: "WAIT", reason: sequence.reason, direction: side };
 
-  // Session timing is a required CRT filter by default; explicitly disable only for controlled backtests.
-  if (options.requireKillZone !== false && input.killZoneValid !== true) {
+  // Prefer validating the manipulation candle's actual timestamp. A prevalidated
+  // boolean remains available for adapters that perform session validation upstream.
+  const sessionNames = options.sessions || ["LONDON_OPEN", "NEW_YORK_AM"];
+  const killZoneConfirmed = input.killZoneTimestamp !== undefined
+    ? isInCrtKillZone(input.killZoneTimestamp, sessionNames)
+    : input.killZoneValid === true;
+  if (options.requireKillZone !== false && !killZoneConfirmed) {
     return { signal: "WAIT", reason: "KILL_ZONE_NOT_CONFIRMED", direction: side };
   }
   if (options.requireDailyBias && input.dailyBias !== side) {

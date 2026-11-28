@@ -177,5 +177,25 @@ assert.equal(getNewYorkMinute(summerLondon), 120);
 assert.equal(isInCrtKillZone(winterLondon, ["LONDON_OPEN"]), true);
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T13:00:00Z"), ["NEW_YORK_AM"]), true);
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T19:00:00Z"), ["NEW_YORK_AM"]), false);
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T07:00:00Z"), ["LONDON_OPEN"]), true,
+  "London session start is inclusive");
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T10:00:00Z"), ["LONDON_OPEN"]), false,
+  "London session end is exclusive");
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T13:00:00Z"), ["ASIAN"]), false,
+  "selected session list is respected");
+assert.equal(rawEvaluateCRT({
+  reference: ref, sweep: buySweep,
+  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  killZoneTimestamp: Date.parse("2026-11-28T11:59:00Z"),
+  killZoneValid: true, options: { sessions: ["LONDON_OPEN"] }, ltf: goodLtfBuy
+}).reason, "KILL_ZONE_NOT_CONFIRMED",
+  "actual manipulation timestamp overrides an optimistic upstream boolean");
+assert.equal(rawEvaluateCRT({
+  reference: ref, sweep: buySweep,
+  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  killZoneTimestamp: Date.parse("2026-11-28T07:00:00Z"),
+  options: { sessions: ["LONDON_OPEN"] }, ltf: goodLtfBuy
+}).signal, "BUY", "actual manipulation timestamp inside selected session is accepted");
+
 
 console.log("CRT synthetic tests: timeframe pairing and signal-gate assertions passed");

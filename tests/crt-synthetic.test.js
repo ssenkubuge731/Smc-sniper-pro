@@ -1,6 +1,13 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { classifySweep, evaluateCRT: rawEvaluateCRT, isInCrtKillZone, getNewYorkMinute } = require("../crt-engine");\nfunction evaluateCRT(input) {\n  const side = input.sweep && input.reference && input.sweep.low < input.reference.low ? "BUY" : "SELL";\n  const defaultDistribution = side === "BUY"\n    ? { open: 102, high: 105, low: 101, close: 104, timestamp: 3 }\n    : { open: 108, high: 109, low: 105, close: 106, timestamp: 3 };\n  return rawEvaluateCRT({ distributionCandle: defaultDistribution, ...input });\n}
+const { classifySweep, evaluateCRT: rawEvaluateCRT, isInCrtKillZone, getNewYorkMinute } = require("../crt-engine");
+function evaluateCRT(input) {
+  const side = input.sweep && input.reference && input.sweep.low < input.reference.low ? "BUY" : "SELL";
+  const defaultDistribution = side === "BUY"
+    ? { open: 102, high: 105, low: 101, close: 104, timestamp: 3 }
+    : { open: 108, high: 109, low: 105, close: 106, timestamp: 3 };
+  return rawEvaluateCRT({ distributionCandle: defaultDistribution, ...input });
+}
 
 const ref = { open: 105, high: 110, low: 100, close: 106, timestamp: 1 };
 const buySweep = { open: 102, high: 106, low: 98, close: 104, timestamp: 2 };

@@ -79,7 +79,7 @@ assert.equal(evaluateCRT({
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { requireKillZone: true }, killZoneValid: false
-}).reason, "OUTSIDE_CONFIGURED_KILL_ZONE");
+}).reason, "KILL_ZONE_NOT_CONFIRMED");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { minimumRR: 5 }

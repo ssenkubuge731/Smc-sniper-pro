@@ -95,8 +95,8 @@ function evaluateCRT(input) {
   if (options.requireDailyBias && input.dailyBias !== side) {
     return { signal: "WAIT", reason: "DAILY_BIAS_MISMATCH", direction: side };
   }
-  if (options.respectWeeklyLevels && input.weeklyContext &&
-      input.weeklyContext.blocked === true) {
+  if (options.respectWeeklyLevels && (!input.weeklyContext ||
+      input.weeklyContext.blocked === true)) {
     return { signal: "WAIT", reason: "WEEKLY_CONTEXT_BLOCK", direction: side };
   }
   if (options.tuesdaySweepOnly && input.weekday !== 2) {
@@ -145,13 +145,25 @@ function evaluateCRT(input) {
   const stopLoss = useStructureStop ? structureExtreme : sweepExtreme;
   const entry = Number.isFinite(ltf.entryPrice) ? ltf.entryPrice :
     (zone.low + zone.high) / 2;
+  const entryInsideZone = entry >= zone.low && entry <= zone.high;
+  const stopOnCorrectSide = side === "BUY" ? stopLoss < entry : stopLoss > entry;
+  if (!entryInsideZone || !stopOnCorrectSide) {
+    return { signal: "WAIT", reason: "INVALID_ENTRY_OR_STOP_GEOMETRY", direction: side };
+  }
   const risk = Math.abs(entry - stopLoss);
   if (!(risk > 0)) return { signal: "WAIT", reason: "INVALID_STOP_DISTANCE", direction: side };
 
   const tp1 = range.equilibrium;
   const tp2 = side === "BUY" ? range.high : range.low;
+  const targetsOnCorrectSide = side === "BUY"
+    ? tp1 > entry && tp2 > entry
+    : tp1 < entry && tp2 < entry;
+  if (!targetsOnCorrectSide) {
+    return { signal: "WAIT", reason: "REFERENCE_TARGETS_NOT_AHEAD_OF_ENTRY", direction: side };
+  }
   const external = side === "BUY" ? input.nextBuySideLiquidity : input.nextSellSideLiquidity;
-  const tp3 = Number.isFinite(external) ? external : null;
+  const tp3 = Number.isFinite(external) &&
+    (side === "BUY" ? external > tp2 : external < tp2) ? external : null;
   const rr = Math.abs(tp2 - entry) / risk;
   const minimumRR = options.minimumRR ?? 2;
   if (rr < minimumRR) {

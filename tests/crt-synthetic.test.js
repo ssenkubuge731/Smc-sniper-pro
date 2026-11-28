@@ -6,14 +6,14 @@ const ref = { open: 105, high: 110, low: 100, close: 106 };
 const buySweep = { open: 102, high: 106, low: 98, close: 104 };
 const sellSweep = { open: 108, high: 112, low: 104, close: 106 };
 const goodLtfBuy = {
-  mss: "BULLISH", brokenSwingHigh: 105, close: 107, displacement: true,
-  entryZone: { type: "FVG", low: 103, high: 104, retested: true },
-  currentPrice: 103.5, entryPrice: 103.5
+  mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
+  entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
+  currentPrice: 101, entryPrice: 101
 };
 const goodLtfSell = {
-  mss: "BEARISH", brokenSwingLow: 105, close: 103, displacement: true,
-  entryZone: { type: "OB", low: 106, high: 107, retested: true },
-  currentPrice: 106.5, entryPrice: 106.5
+  mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
+  entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
+  currentPrice: 109, entryPrice: 109
 };
 
 assert.equal(classifySweep(ref, buySweep).direction, "BUY");

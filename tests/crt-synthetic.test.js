@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { classifySweep, evaluateCRT: rawEvaluateCRT, isInCrtKillZone, getNewYorkMinute } = require("../crt-engine");
+const { classifySweep, evaluateCRT: rawEvaluateCRT, isInCrtKillZone, getNewYorkMinute, validateCRTTimeframePair } = require("../crt-engine");
 function evaluateCRT(input) {
   const side = input.sweep && input.reference && input.sweep.low < input.reference.low ? "BUY" : "SELL";
   const defaultDistribution = side === "BUY"
@@ -31,6 +31,34 @@ assert.equal(classifySweep(ref, { ...buySweep, close: 100 }).valid, false,
   "close exactly on CRL is not strictly inside");
 assert.equal(classifySweep(ref, { ...buySweep, high: 111 }).reason, "BOTH_SIDES_SWEPT");
 assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWEEP");
+
+// Approved CRT timeframe pairings are explicit and mode-specific.
+for (const [mode, htf, ltf] of [
+  ["SCALPING", "M15", "M1"], ["SCALPING", "H1", "M5"],
+  ["INTRADAY", "H4", "M15"], ["INTRADAY", "H4", "M5"],
+  ["INTRADAY", "D1", "H1"], ["INTRADAY", "D1", "M15"]
+]) {
+  assert.equal(validateCRTTimeframePair(mode, htf, ltf).valid, true,
+    `approved pairing ${mode} ${htf}->${ltf}`);
+}
+assert.equal(validateCRTTimeframePair("SWING", "D1").valid, true);
+assert.equal(validateCRTTimeframePair("SWING", "W1").valid, true);
+for (const [mode, htf, ltf] of [
+  ["SCALPING", "M15", "M5"], ["SCALPING", "H4", "M1"],
+  ["INTRADAY", "D1", "M5"], ["INTRADAY", "H1", "M5"],
+  ["SWING", "W1", "H4"], ["UNKNOWN", "H4", "M5"]
+]) {
+  assert.equal(validateCRTTimeframePair(mode, htf, ltf).valid, false,
+    `reject unapproved pairing ${mode} ${htf}->${ltf}`);
+}
+assert.equal(rawEvaluateCRT({
+  reference: ref, sweep: buySweep,
+  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  mode: "SCALPING", htfTimeframe: "H1", ltfTimeframe: "M1",
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "CRT_TIMEFRAME_PAIR_NOT_APPROVED",
+  "signal evaluation must reject a timeframe pair outside the selected mode");
+
 
 assert.equal(rawEvaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy
@@ -137,4 +165,4 @@ assert.equal(isInCrtKillZone(winterLondon, ["LONDON_OPEN"]), true);
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T13:00:00Z"), ["NEW_YORK_AM"]), true);
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T19:00:00Z"), ["NEW_YORK_AM"]), false);
 
-console.log("CRT synthetic tests: 24 assertions passed");
+console.log("CRT synthetic tests: timeframe pairing and signal-gate assertions passed");

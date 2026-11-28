@@ -81,6 +81,32 @@ function isInCrtKillZone(timestamp, sessions = ["LONDON_OPEN", "NEW_YORK_AM"]) {
   });
 }
 
+function candleTime(c) {
+  if (!c) return null;
+  const value = c.timestamp;
+  const time = typeof value === "number" ? value : Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
+
+function validateThreeCandleSequence(reference, sweep, distribution, direction) {
+  if (!validCandle(distribution)) {
+    return { valid: false, reason: "DISTRIBUTION_CANDLE_MISSING_OR_INVALID" };
+  }
+  const t1 = candleTime(reference);
+  const t2 = candleTime(sweep);
+  const t3 = candleTime(distribution);
+  if (t1 === null || t2 === null || t3 === null || !(t1 < t2 && t2 < t3)) {
+    return { valid: false, reason: "THREE_CANDLE_CHRONOLOGY_INVALID" };
+  }
+  const directionalClose = direction === "BUY"
+    ? distribution.close > distribution.open
+    : distribution.close < distribution.open;
+  if (!directionalClose) {
+    return { valid: false, reason: "DISTRIBUTION_CANDLE_DIRECTION_NOT_CONFIRMED" };
+  }
+  return { valid: true };
+}
+
 function evaluateCRT(input) {
   const { reference, sweep, ltf = {}, options = {} } = input || {};
   const classified = classifySweep(reference, sweep);

@@ -85,6 +85,26 @@ assert.equal(evaluateCRT({
   options: { minimumRR: 5 }
 }).reason, "MINIMUM_RR_NOT_MET");
 
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, entryPrice: 99.5 }
+}).reason, "INVALID_ENTRY_OR_STOP_GEOMETRY",
+  "BUY stop must be below entry and entry must be inside the retested zone");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, entryZone: { ...goodLtfBuy.entryZone, low: 99, high: 100 } }
+}).reason, "INVALID_ENTRY_OR_STOP_GEOMETRY",
+  "entry must be inside the retested FVG/OB");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
+  options: { respectWeeklyLevels: true }
+}).reason, "WEEKLY_CONTEXT_BLOCK",
+  "enabled weekly filter must WAIT when weekly context is missing");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
+  nextBuySideLiquidity: 108
+}).targets.tp3, null, "TP3 behind TP2 must not be used");
+
 const winterLondon = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York EST
 const summerLondon = Date.parse("2026-07-15T06:00:00Z"); // 02:00 New York EDT
 assert.equal(getNewYorkMinute(winterLondon), 120);
@@ -93,4 +113,4 @@ assert.equal(isInCrtKillZone(winterLondon, ["LONDON_OPEN"]), true);
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T13:00:00Z"), ["NEW_YORK_AM"]), true);
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T19:00:00Z"), ["NEW_YORK_AM"]), false);
 
-console.log("CRT synthetic tests: 20 assertions passed");
+console.log("CRT synthetic tests: 24 assertions passed");

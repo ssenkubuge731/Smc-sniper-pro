@@ -1,10 +1,10 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { classifySweep, evaluateCRT, isInCrtKillZone, getNewYorkMinute } = require("../crt-engine");
+const { classifySweep, evaluateCRT: rawEvaluateCRT, isInCrtKillZone, getNewYorkMinute } = require("../crt-engine");\nfunction evaluateCRT(input) {\n  const side = input.sweep && input.reference && input.sweep.low < input.reference.low ? "BUY" : "SELL";\n  const defaultDistribution = side === "BUY"\n    ? { open: 102, high: 105, low: 101, close: 104, timestamp: 3 }\n    : { open: 108, high: 109, low: 105, close: 106, timestamp: 3 };\n  return rawEvaluateCRT({ distributionCandle: defaultDistribution, ...input });\n}
 
-const ref = { open: 105, high: 110, low: 100, close: 106 };
-const buySweep = { open: 102, high: 106, low: 98, close: 104 };
-const sellSweep = { open: 108, high: 112, low: 104, close: 106 };
+const ref = { open: 105, high: 110, low: 100, close: 106, timestamp: 1 };
+const buySweep = { open: 102, high: 106, low: 98, close: 104, timestamp: 2 };
+const sellSweep = { open: 108, high: 112, low: 104, close: 106, timestamp: 2 };
 const goodLtfBuy = {
   mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
   entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
@@ -24,6 +24,23 @@ assert.equal(classifySweep(ref, { ...buySweep, close: 100 }).valid, false,
   "close exactly on CRL is not strictly inside");
 assert.equal(classifySweep(ref, { ...buySweep, high: 111 }).reason, "BOTH_SIDES_SWEPT");
 assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWEEP");
+
+assert.equal(rawEvaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy
+}).reason, "DISTRIBUTION_CANDLE_MISSING_OR_INVALID",
+  "Candle 3 must be supplied; sweep alone cannot create a CRT setup");
+assert.equal(rawEvaluateCRT({
+  reference: ref, sweep: buySweep,
+  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 1.5 },
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "THREE_CANDLE_CHRONOLOGY_INVALID",
+  "Candle 1, Candle 2 and Candle 3 must be chronological");
+assert.equal(rawEvaluateCRT({
+  reference: ref, sweep: buySweep,
+  distributionCandle: { open: 104, high: 105, low: 101, close: 102, timestamp: 3 },
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "DISTRIBUTION_CANDLE_DIRECTION_NOT_CONFIRMED",
+  "bullish CRT requires a bullish completed distribution candle");
 
 const buy = evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,

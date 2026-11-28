@@ -26,7 +26,7 @@ assert.equal(classifySweep(ref, { ...buySweep, high: 111 }).reason, "BOTH_SIDES_
 assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWEEP");
 
 const buy = evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   nextBuySideLiquidity: 118, options: { minimumRR: 2 }
 });
 assert.equal(buy.signal, "BUY");
@@ -36,7 +36,7 @@ assert.equal(buy.targets.tp3, 118);
 assert.equal(buy.execution, "SIGNAL_ONLY_DEMO");
 
 const sell = evaluateCRT({
-  reference: ref, sweep: sellSweep, ltf: goodLtfSell,
+  reference: ref, sweep: sellSweep, killZoneValid: true, ltf: goodLtfSell,
   nextSellSideLiquidity: 92, options: { minimumRR: 2 }
 });
 assert.equal(sell.signal, "SELL");
@@ -44,42 +44,44 @@ assert.equal(sell.targets.tp1, 105);
 assert.equal(sell.targets.tp2, 100);
 assert.equal(sell.targets.tp3, 92);
 
-assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, ltf: {} }).reason,
+assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true, ltf: {} }).reason,
   "LTF_MSS_NOT_CONFIRMED");
+assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, ltf: goodLtfBuy }).reason,
+  "KILL_ZONE_NOT_CONFIRMED", "kill-zone filter is mandatory by default");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep,
+  reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, displacement: false }
 }).reason, "LTF_DISPLACEMENT_NOT_CONFIRMED");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep,
+  reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, entryZone: { ...goodLtfBuy.entryZone, retested: false } }
 }).reason, "FVG_OR_OB_RETEST_NOT_CONFIRMED");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { requireDailyBias: true }, dailyBias: "SELL"
 }).reason, "DAILY_BIAS_MISMATCH");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { blockHighImpactNews: true }, highImpactNews: true
 }).reason, "HIGH_IMPACT_NEWS");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { tuesdaySweepOnly: true }, weekday: 1
 }).reason, "TUESDAY_MODEL_ONLY");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { respectWeeklyLevels: true }, weeklyContext: { blocked: true }
 }).reason, "WEEKLY_CONTEXT_BLOCK");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { requireKeyLevelConfluence: true }, keyLevelConfluence: false
 }).reason, "NO_KEY_LEVEL_CONFLUENCE");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { requireKillZone: true }, killZoneValid: false
 }).reason, "OUTSIDE_CONFIGURED_KILL_ZONE");
 assert.equal(evaluateCRT({
-  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { minimumRR: 5 }
 }).reason, "MINIMUM_RR_NOT_MET");
 

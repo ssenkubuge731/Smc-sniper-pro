@@ -7,6 +7,31 @@
  */
 "use strict";
 
+const CRT_TIMEFRAME_PAIRS = Object.freeze({
+  SCALPING: Object.freeze({ M15: Object.freeze(["M1"]), H1: Object.freeze(["M5"]) }),
+  INTRADAY: Object.freeze({ H4: Object.freeze(["M15", "M5"]), D1: Object.freeze(["H1", "M15"]) }),
+  SWING: Object.freeze({ D1: Object.freeze([]), W1: Object.freeze([]) })
+});
+
+function validateCRTTimeframePair(mode, htfTimeframe, ltfTimeframe = null) {
+  const selectedMode = typeof mode === "string" ? mode.toUpperCase() : "";
+  const htf = typeof htfTimeframe === "string" ? htfTimeframe.toUpperCase() : "";
+  const ltf = typeof ltfTimeframe === "string" ? ltfTimeframe.toUpperCase() : null;
+  const modePairs = CRT_TIMEFRAME_PAIRS[selectedMode];
+  if (!modePairs || !Object.prototype.hasOwnProperty.call(modePairs, htf)) {
+    return { valid: false, reason: "CRT_TIMEFRAME_PAIR_NOT_APPROVED" };
+  }
+  if (selectedMode === "SWING") {
+    return ltf === null || ltf === ""
+      ? { valid: true, mode: selectedMode, htfTimeframe: htf, ltfTimeframe: null }
+      : { valid: false, reason: "CRT_SWING_USES_DAILY_OR_WEEKLY_RANGE_MODEL" };
+  }
+  if (!modePairs[htf].includes(ltf)) {
+    return { valid: false, reason: "CRT_TIMEFRAME_PAIR_NOT_APPROVED" };
+  }
+  return { valid: true, mode: selectedMode, htfTimeframe: htf, ltfTimeframe: ltf };
+}
+
 const CRT_SESSIONS_NY = Object.freeze({
   ASIAN: [20 * 60, 24 * 60],
   LONDON_OPEN: [2 * 60, 5 * 60],
@@ -114,6 +139,14 @@ function evaluateCRT(input) {
   const side = classified.direction;
   const range = classified.range;
   const sequence = validateThreeCandleSequence(reference, sweep, input.distributionCandle, side);
+  const hasTimeframeSelection = input.mode !== undefined ||
+    input.htfTimeframe !== undefined || input.ltfTimeframe !== undefined;
+  if (hasTimeframeSelection) {
+    const timeframe = validateCRTTimeframePair(input.mode, input.htfTimeframe, input.ltfTimeframe);
+    if (!timeframe.valid) {
+      return { signal: "WAIT", reason: timeframe.reason, direction: side };
+    }
+  }
   if (!sequence.valid) return { signal: "WAIT", reason: sequence.reason, direction: side };
 
   // Session timing is a required CRT filter by default; explicitly disable only for controlled backtests.
@@ -216,6 +249,8 @@ function evaluateCRT(input) {
 
 module.exports = {
   CRT_SESSIONS_NY,
+  CRT_TIMEFRAME_PAIRS,
+  validateCRTTimeframePair,
   getRange,
   classifySweep,
   getNewYorkMinute,

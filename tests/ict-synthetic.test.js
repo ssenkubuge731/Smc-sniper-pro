@@ -1,6 +1,7 @@
 /**
  * Synthetic tests for the ICT signal gate.
  * Run: node --test tests/ict-synthetic.test.js
+ * CI: .github/workflows/ict-synthetic-tests.yml
  */
 "use strict";
 const test = require("node:test");

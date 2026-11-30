@@ -156,7 +156,7 @@ test("OTE rejects invalid ratios and missing anchors", () => {
 test("session windows follow IANA timezone DST changes", () => {
   const london = [{ start: "08:00", end: "10:00" }];
   assert.equal(isWithinSession("2026-01-15T08:30:00Z", "Europe/London", london), true);
-  assert.equal(isWithinSession("2026-07-15T08:30:00Z", "Europe/London", london), false);
+  assert.equal(isWithinSession("2026-01-15T07:30:00Z", "Europe/London", london), false);
   assert.equal(isWithinSession("2026-07-15T07:30:00Z", "Europe/London", london), true);
 });
 

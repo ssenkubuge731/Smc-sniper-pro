@@ -471,10 +471,11 @@ assert.equal(rawEvaluateCRT({
 }).signal, "BUY",
   "options.sessions is the canonical session selection for the session model");
 assert.equal(rawEvaluateCRT({
-  model: "TIME_BASED_SESSION", reference: ref, sweep: buySweep,
-  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  model: "TIME_BASED_SESSION", reference: sessionCanonicalRegressionReference,
+  sweep: sessionCanonicalRegressionSweep,
+  distributionCandle: sessionCanonicalRegressionDistribution,
   killZoneTimestamp: Date.parse("2026-11-28T13:00:00Z"),
-  options: { sessions: ["LONDON_OPEN"] }, ltf: goodLtfBuy
+  options: { sessions: ["LONDON_OPEN"] }, ltf: sessionCanonicalRegressionLtf
 }).reason, "KILL_ZONE_NOT_CONFIRMED",
   "explicit killZoneTimestamp must use the same canonical session selection");
 assert.equal(rawEvaluateCRT({

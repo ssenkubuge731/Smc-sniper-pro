@@ -84,6 +84,20 @@ The following are intentionally unspecified and must not be guessed:
 - Stop-loss placement, target selection, minimum risk/reward, and partial-exit rules.
 - News filters, daily bias, weekly context, and other optional confluences.
 
+
+## Current observation-pipeline lifecycle rules (review proposal; not owner-approved)
+The raw-candle detector currently requires these explicit settings and does not supply defaults:
+- `swingLookback`: symmetric pivot confirmation lookback.
+- `liquidityTolerance`: maximum price distance for equal-high/low pool clustering.
+- `displacementBodyRatio` and `minimumDisplacementRange`: displacement candle filters.
+- `fvgInvalidationRule`: currently accepts only `CLOSE_BEYOND_FAR_EDGE`. A bullish FVG is invalidated by a candle close below its lower boundary; a bearish FVG by a close above its upper boundary. A wick alone does not invalidate.
+- `setupInvalidationRule`: currently accepts only `CLOSE_BEYOND_SWEEP_EXTREME`. A BUY setup is invalidated by a later close below the sweep candle low; a SELL setup by a later close above the sweep candle high.
+- `maximumSetupAgeBars`: positive integer; age is counted as candles after FVG formation. A setup remains within age at the exact limit and becomes stale only when the count exceeds it.
+
+FVG interaction is reported as fresh, partially mitigated, or fully mitigated using the shared FVG interaction helper. An invalidation takes precedence over mitigation; setup invalidation takes precedence over FVG invalidation in the combined reason. These lifecycle labels are observations only and do not create an entry signal.
+
+These exact definitions are implementation choices for testability, not claims about a universal ICT standard. They remain subject to strategy-owner review against the user's videos. Until approval, the pipeline must remain WAIT-only and disconnected from the website and MT5.
+
 ## Data and interface contract
 - Inputs must be explicit and timestamped; accept Unix epoch seconds, epoch milliseconds, ISO timestamps, and Date values through one shared normalization rule.
 - Return structured signal data with strategy=ICT, direction/signal, reason code, confirmations, relevant levels/zones, entry, invalidation, stop, targets, and risk/reward when calculable.

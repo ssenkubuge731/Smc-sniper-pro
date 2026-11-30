@@ -103,4 +103,54 @@ function evaluateICT(input = {}) {
   };
 }
 
-module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT };
+function validCandle(candle) {
+  if (!candle || ![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite)) return false;
+  return candle.high >= Math.max(candle.open, candle.close, candle.low) &&
+    candle.low <= Math.min(candle.open, candle.close, candle.high);
+}
+
+/** Three-candle FVG primitive. Input candles must be chronological. */
+function detectFVG(candles) {
+  if (!Array.isArray(candles) || candles.length < 3) return null;
+  const [first, , third] = candles.slice(-3);
+  if (!validCandle(first) || !validCandle(third)) return null;
+  if (first.high < third.low) {
+    return { direction: "BUY", lower: first.high, upper: third.low };
+  }
+  if (first.low > third.high) {
+    return { direction: "SELL", lower: third.high, upper: first.low };
+  }
+  return null;
+}
+
+/** Sweep-and-reclaim primitive against an explicitly supplied liquidity level. */
+function detectLiquiditySweep(candle, level, direction) {
+  if (!validCandle(candle) || !Number.isFinite(level)) return false;
+  if (direction === "BUY") return candle.low < level && candle.close > level;
+  if (direction === "SELL") return candle.high > level && candle.close < level;
+  return false;
+}
+
+/** MSS primitive against an explicitly supplied, pre-defined swing level. */
+function detectMSS(previousCandle, currentCandle, swingLevel, direction) {
+  if (!validCandle(previousCandle) || !validCandle(currentCandle) || !Number.isFinite(swingLevel)) return false;
+  if (direction === "BUY") return previousCandle.close <= swingLevel && currentCandle.close > swingLevel;
+  if (direction === "SELL") return previousCandle.close >= swingLevel && currentCandle.close < swingLevel;
+  return false;
+}
+
+/** Configurable candle-body expansion primitive; not a universal ICT threshold. */
+function detectDisplacement(candle, direction, minBodyToRange = 0.6, minRange = 0) {
+  if (!validCandle(candle) || !Number.isFinite(minBodyToRange) ||
+      minBodyToRange <= 0 || minBodyToRange > 1 ||
+      !Number.isFinite(minRange) || minRange < 0) return false;
+  const range = candle.high - candle.low;
+  if (range <= 0 || range < minRange) return false;
+  const bodyRatio = Math.abs(candle.close - candle.open) / range;
+  if (bodyRatio < minBodyToRange) return false;
+  if (direction === "BUY") return candle.close > candle.open;
+  if (direction === "SELL") return candle.close < candle.open;
+  return false;
+}
+
+module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement };

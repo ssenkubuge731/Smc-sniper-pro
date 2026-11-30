@@ -1,5 +1,7 @@
 "use strict";
 
+(function crtMarketAdapterScope() {
+
 // Adapter boundary between website OHLC data and the independent CRT engine.
 // It accepts only explicitly role-assigned, completed candles. It never infers
 // candle roles or fabricates LTF confirmations from raw OHLC.
@@ -360,3 +362,4 @@ function evaluateCRTMarketData(payload = {}) {
 const CRT_ADAPTER_API = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };
 if (typeof module !== "undefined" && module.exports) module.exports = CRT_ADAPTER_API;
 if (typeof globalThis !== "undefined") globalThis.CRTMarketAdapter = CRT_ADAPTER_API;
+})();

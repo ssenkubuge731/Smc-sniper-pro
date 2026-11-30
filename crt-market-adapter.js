@@ -286,6 +286,7 @@ function detectCRTSequence(payload = {}) {
     ltfTimeframe: payload.ltfTimeframe, reference, sweep,
     options: payload.options && typeof payload.options === "object" ? { ...payload.options } : {},
     sessionNames: payload.sessionNames,
+    killZoneTimestamp: sweep.timestamp,
     sessionModel: payload.sessionModel || "SESSION_SWEEP"
   };
   if (modelResult.model === "INSIDE_BAR") detected.insideBar = insideCandles[0];
@@ -296,7 +297,23 @@ function detectCRTSequence(payload = {}) {
   }
   if (modelResult.model === "MULTIPLE_CANDLE") {
     if (later.length < 2) return { valid: false, signal: "WAIT", reason: "CRT_MULTIPLE_DISTRIBUTION_CANDLES_NOT_FOUND" };
-    detected.distributionCandles = later.slice(0, 2);
+    const side = classifySweep(reference, sweep).direction;
+    const distribution = [];
+    let confirmed = false;
+    for (const candle of later) {
+      distribution.push(candle);
+      if (distribution.length >= 2) {
+        const directionalProgress = side === "BUY"
+          ? distribution[distribution.length - 1].close > distribution[0].open
+          : distribution[distribution.length - 1].close < distribution[0].open;
+        if (directionalProgress) {
+          confirmed = true;
+          break;
+        }
+      }
+    }
+    if (!confirmed) return { valid: false, signal: "WAIT", reason: "CRT_MULTIPLE_DISTRIBUTION_NOT_CONFIRMED" };
+    detected.distributionCandles = distribution;
   }
   return { valid: true, signal: "WAIT", reason: "CRT_HTF_SEQUENCE_DETECTED_AWAITING_LTF_CONFIRMATIONS",
     model: modelResult.model, reference, sweep, insideCandles,

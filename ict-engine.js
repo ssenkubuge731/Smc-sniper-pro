@@ -103,7 +103,9 @@ function evaluateICT(input = {}) {
 
   const risk = Math.abs(entry - stop);
   const reward = direction === "BUY" ? target - entry : entry - target;
-  if (risk <= 0 || reward <= 0) return wait("INVALID_RISK_GEOMETRY");
+  if (risk <= 0 || reward <= 0 ||
+      (direction === "BUY" && stop >= entry) ||
+      (direction === "SELL" && stop <= entry)) return wait("INVALID_RISK_GEOMETRY");
   const riskReward = reward / risk;
   if (riskReward < Number(config.minimumRiskReward)) {
     return wait("RISK_REWARD_BELOW_MINIMUM", { riskReward });

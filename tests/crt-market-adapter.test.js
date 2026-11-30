@@ -35,12 +35,16 @@ const cases = [
       displacementTimestamp: "2026-11-28T15:01:00Z", retestTimestamp: "2026-11-28T15:02:00Z" } }]
 ];
 for (const [model, extra] of cases) {
-  const result = prepareCRTInput({ ...base, model, ...extra });
+  const caseLtf = model === "MULTIPLE_CANDLE"
+    ? { ...ltf, mssTimestamp: 906, displacementTimestamp: 907, retestTimestamp: 908 }
+    : ltf;
+  const payload = { ...base, model, ...extra, ltf: caseLtf };
+  const result = prepareCRTInput(payload);
   assert.equal(result.valid, true, model + " adapter payload should prepare");
   assert.equal(result.input.model, model);
   assert.equal(result.input.reference.timestamp !== undefined, true);
   assert.equal(result.input.ltf.mssTimestamp !== undefined, true);
-  const evaluated = evaluateCRTMarketData({ ...base, model, ...extra });
+  const evaluated = evaluateCRTMarketData(payload);
   assert.equal(evaluated.signal, "BUY", model + " adapter should preserve a qualified BUY");
 }
 

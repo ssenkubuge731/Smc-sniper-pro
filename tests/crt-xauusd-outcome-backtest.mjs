@@ -277,25 +277,30 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
         const selected = comparable;
         const costs = [0, 0.10, 0.25, 0.50];
         return costs.map(costPriceUnits => {
-          let netR = 0, count = 0, breakEvenCostTotal = 0;
+          let netR = 0, grossRTotal = 0, inverseRiskTotal = 0, count = 0, openExcluded = 0;
           for (let i = 0; i < source.length; i++) {
             const result = source[i];
             const trade = selected[i];
             const risk = riskFor(trade, method);
             if (!Number.isFinite(risk) || risk <= 0) continue;
-            let grossR = null;
-            if (Number.isFinite(result.resultR)) grossR = result.resultR;
-            else if (Number.isFinite(result.markToMarketR)) grossR = result.markToMarketR;
-            if (!Number.isFinite(grossR)) continue;
-            netR += grossR - costPriceUnits / risk;
-            breakEvenCostTotal += grossR * risk;
+            // Keep expectancy on resolved outcomes only; do not mix open mark-to-market
+            // observations into the resolved win/loss sample.
+            if (!Number.isFinite(result.resultR)) { openExcluded++; continue; }
+            grossRTotal += result.resultR;
+            netR += result.resultR - costPriceUnits / risk;
+            inverseRiskTotal += 1 / risk;
             count++;
           }
+          const grossExpectancy = count ? grossRTotal / count : null;
+          const breakEvenCost = count && grossRTotal > 0 && inverseRiskTotal > 0
+            ? grossRTotal / inverseRiskTotal : null;
           return {
             assumedRoundTripCostPriceUnits: costPriceUnits,
-            tradesIncluded: count,
+            resolvedTradesIncluded: count,
+            openTradesExcluded: openExcluded,
+            grossExpectancyR: grossExpectancy === null ? null : Number(grossExpectancy.toFixed(4)),
             netExpectancyR: count ? Number((netR / count).toFixed(4)) : null,
-            breakEvenAverageRoundTripCostPriceUnits: count ? Number((breakEvenCostTotal / count).toFixed(4)) : null
+            breakEvenRoundTripCostPriceUnits: breakEvenCost === null ? null : Number(breakEvenCost.toFixed(4))
           };
         });
       };

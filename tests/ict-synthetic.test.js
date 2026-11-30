@@ -5,7 +5,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession } = require("../ict-engine");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget } = require("../ict-engine");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -187,4 +187,49 @@ test("signal gate blocks FVG direction that conflicts with setup", () => {
 test("signal gate rejects malformed ICT configuration", () => {
   const config = { ...approvedConfig, minimumRiskReward: 0 };
   assert.equal(evaluateICT({ ...base, config }).reason, "INVALID_ICT_CONFIGURATION");
+});
+
+test("structural stop is placed beyond the selected invalidation swing", () => {
+  assert.equal(calculateStructuralStop("BUY", 100, 2), 98);
+  assert.equal(calculateStructuralStop("SELL", 100, 2), 102);
+  assert.equal(calculateStructuralStop("BUY", 100, 0), 100);
+});
+
+test("structural stop rejects invalid anchors, buffers and directions", () => {
+  assert.equal(calculateStructuralStop("BUY", NaN, 1), null);
+  assert.equal(calculateStructuralStop("SELL", 100, -1), null);
+  assert.equal(calculateStructuralStop("WAIT", 100, 1), null);
+});
+
+test("BUY selects nearest unswept liquidity above entry", () => {
+  const levels = [
+    { price: 110, type: "BSL" },
+    { price: 105, type: "EQUAL_HIGHS" },
+    { price: 103, type: "OLD_HIGH", swept: true },
+    { price: 99, type: "BELOW_ENTRY" }
+  ];
+  assert.deepEqual(selectLiquidityTarget("BUY", 100, levels),
+    { price: 105, type: "EQUAL_HIGHS", direction: "BUY" });
+});
+
+test("SELL selects nearest unswept liquidity below entry", () => {
+  const levels = [
+    { price: 90, type: "SSL" },
+    { price: 95, type: "EQUAL_LOWS" },
+    { price: 97, type: "ABOVE_ENTRY" },
+    { price: 96, type: "SWEPT", swept: true }
+  ];
+  assert.deepEqual(selectLiquidityTarget("SELL", 100, levels),
+    { price: 95, type: "EQUAL_LOWS", direction: "SELL" });
+});
+
+test("liquidity target returns null when no eligible level exists", () => {
+  assert.equal(selectLiquidityTarget("BUY", 100, [{ price: 101, swept: true }]), null);
+  assert.equal(selectLiquidityTarget("SELL", 100, [{ price: 101 }]), null);
+});
+
+test("liquidity target rejects malformed inputs", () => {
+  assert.equal(selectLiquidityTarget("BUY", NaN, []), null);
+  assert.equal(selectLiquidityTarget("HOLD", 100, [{ price: 90 }]), null);
+  assert.equal(selectLiquidityTarget("BUY", 100, null), null);
 });

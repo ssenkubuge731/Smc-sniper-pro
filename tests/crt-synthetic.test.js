@@ -170,6 +170,37 @@ assert.equal(evaluateCRT({
   nextBuySideLiquidity: 108
 }).targets.tp3, null, "TP3 behind TP2 must not be used");
 
+// Timestamp normalization: accept Unix seconds, milliseconds, ISO strings, and Date.
+const nyLondonOpenWinter = Date.parse("2026-11-28T07:00:00Z");
+const nyLondonOpenSummer = Date.parse("2026-07-15T06:00:00Z");
+assert.equal(getNewYorkMinute(nyLondonOpenWinter / 1000), 120,
+  "Unix seconds must normalize to the correct NY wall-clock minute");
+assert.equal(getNewYorkMinute(nyLondonOpenWinter), 120,
+  "Unix milliseconds must preserve the correct NY wall-clock minute");
+assert.equal(getNewYorkMinute(new Date(nyLondonOpenSummer)), 120,
+  "Date objects must be supported");
+assert.equal(getNewYorkMinute("2026-07-15T06:00:00Z"), 120,
+  "ISO timestamps must be supported");
+assert.equal(getNewYorkMinute("not-a-time"), null, "invalid timestamp returns null");
+
+// NY DST transitions in 2026: clocks change on March 8 and November 1.
+// The kill-zone is evaluated in NY local time rather than fixed UTC.
+assert.equal(isInCrtKillZone(Date.parse("2026-03-08T11:00:00Z") / 1000, ["NEW_YORK_AM"]), true,
+  "NY DST spring transition: 07:00 EDT is the inclusive start");
+assert.equal(isInCrtKillZone(Date.parse("2026-03-08T14:00:00Z") / 1000, ["NEW_YORK_AM"]), false,
+  "NY DST spring transition: 10:00 EDT is exclusive end");
+assert.equal(isInCrtKillZone(Date.parse("2026-11-01T12:00:00Z") / 1000, ["NEW_YORK_AM"]), true,
+  "NY DST fall transition: 07:00 EST is inclusive start");
+assert.equal(isInCrtKillZone(Date.parse("2026-11-01T15:00:00Z") / 1000, ["NEW_YORK_AM"]), false,
+  "NY DST fall transition: 10:00 EST is exclusive end");
+
+// UK/US DST mismatch period: New York session conversion stays tied to NY,
+// despite London clocks having already changed (or not yet changed).
+assert.equal(getNewYorkMinute(Date.parse("2026-03-20T11:00:00Z") / 1000), 420,
+  "during the UK/US spring DST mismatch, NY 07:00 remains correctly detected");
+assert.equal(getNewYorkMinute(Date.parse("2026-10-30T11:00:00Z") / 1000), 420,
+  "during the UK/US autumn DST mismatch, NY 07:00 remains correctly detected");
+
 const winterLondon = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York EST
 const summerLondon = Date.parse("2026-07-15T06:00:00Z"); // 02:00 New York EDT
 assert.equal(getNewYorkMinute(winterLondon), 120);

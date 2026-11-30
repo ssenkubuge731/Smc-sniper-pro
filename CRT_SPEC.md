@@ -58,7 +58,7 @@ All six variants have implementation paths in this review engine: Classic three-
 - Inside-Bar: Candle 2 must remain inside Candle 1; Candle 3/later must sweep CRL (BUY) or CRH (SELL), close back inside, then LTF MSS + displacement + FVG/OB retest.
 - Multiple-inside-candles: at least two candles remain inside Candle 1’s original range; a later sweep candle must close back inside, then LTF MSS + displacement + FVG/OB retest.
 - Multiple-Candle: after the sweep candle closes back inside, at least two completed candles must develop directional distribution; LTF MSS + displacement + FVG/OB retest follows the final distribution candle.
-- Time-Based/Session: selected NY session sweep, directional Candle 3, then LTF MSS + displacement + FVG/OB retest. Tuesday reversal uses Monday range → Tuesday session sweep → Wednesday/Thursday distribution.
+- Time-Based/Session: selected NY session sweep, directional Candle 3, then LTF MSS + displacement + FVG/OB retest. Tuesday reversal aggregates completed Monday HTF candles into Monday high/low, requires a Tuesday sweep/reclaim during the selected NY session, then a directional completed Wednesday/Thursday distribution candle before LTF confirmations.
 - Default entry is the midpoint of the retested zone (or supplied entry price).
 - Default SL is beyond the manipulation candle extreme. Optional qualified MSS swing stop is configurable.
 - TP1 = reference range equilibrium; TP2 = opposite reference extreme; TP3 = next external liquidity if supplied.

@@ -15,6 +15,12 @@ const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-dat
 const FROM = Date.UTC(2025, 0, 1), TO = Date.UTC(2026, 0, 1);
 const HTF_WINDOW = 16;
 const LTF_CONFIRMATION_HORIZON_MS = { SCALPING: 2 * 3600000, INTRADAY: 6 * 3600000 };
+function confirmationHorizonMs(mode, htfName, ltfName) {
+  if (htfName === "D1" && ltfName === "H1") return 48 * 3600000;
+  if (htfName === "D1" && ltfName === "M15") return 24 * 3600000;
+  if (htfName === "H4" && ltfName === "M15") return 12 * 3600000;
+  return LTF_CONFIRMATION_HORIZON_MS[mode];
+}
 // Research-only maximum holding horizons, not CRT strategy rules.
 const HOLDING_HORIZON_MS = { SCALPING: 24 * 3600000, INTRADAY: 5 * 24 * 3600000 };
 const LTF_OPTIONS = { pivotLeft: 2, pivotRight: 2, minimumDisplacementBodyRatio: 0.60 };
@@ -92,7 +98,7 @@ function sliceAfterThrough(bars, afterTimestamp, throughTimestamp) {
 function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
   const seenSweeps = new Set(), trades = [], reasons = {};
   let referencesChecked = 0, detected = 0, ltfReady = 0, rrQualified = 0;
-  const ltfWindow = LTF_CONFIRMATION_HORIZON_MS[mode];
+  const ltfWindow = confirmationHorizonMs(mode, htfName, ltfName);
   for (let i = 0; i < htfBars.length - 2; i++) {
     const window = htfBars.slice(i, i + HTF_WINDOW);
     const reference = htfBars[i];
@@ -148,6 +154,8 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
 
     const retestMs = timeOf(evidence.ltf.retestTimestamp);
     if (!Number.isFinite(retestMs)) continue;
+    const entryCandle = ltfWindowBars.find(bar => timeOf(bar.timestamp) === retestMs);
+    if (!entryCandle) continue;
     // Never use the retest candle's later OHLC to decide an exit. It is the
     // entry-touch candle; outcome accounting starts on the next completed bar.
     const holdBars = ltfBars.filter(bar => bar.timestamp > retestMs &&
@@ -159,7 +167,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       if (!Number.isFinite(price)) continue;
       targets[key] = resolveTargetOutcome({
         candles: afterRetest, side: signal.signal, entry: signal.entry,
-        stopLoss: signal.stopLoss, target: price,
+        stopLoss: signal.stopLoss, target: price, entryCandle,
         maxHoldingMs: HOLDING_HORIZON_MS[mode], startTimestamp: retestMs
       });
     }
@@ -238,18 +246,18 @@ try {
     dataFeedCaveat: "External historical OTC raw-spread feed; not the user's broker feed.",
     assumptions: {
       entry: "Engine entry price, the midpoint of the retested FVG/OB zone.",
-      outcomeStart: "Only candles strictly after the completed retest candle are evaluated; retest-candle SL/TP order is not inferred.",
+      outcomeStart: "The retest candle is checked for stop/target contact; if either is touched, the entry bar is classified ambiguous and conservatively stop-first. Otherwise outcome scanning starts on the next completed LTF candle.",
       sameCandleStopAndTarget: "Classified conservatively as ambiguous and counted as stop-first loss.",
       stop: "CRT engine structural stop: sweep extreme by default; optional MSS swing stop is not enabled.",
       targets: "TP1 equilibrium, TP2 opposite reference range extreme, TP3 external liquidity only when present in input (not supplied by this dataset scan).",
       minimumRR: "Engine default minimum 2R to TP2.",
       sessions: "New York London Open 02:00-05:00 and NY AM 07:00-10:00 only; IANA America/New_York handles DST.",
-      ltfConfirmation: "Exploratory pivotLeft=2, pivotRight=2, displacement body/range=0.60; not user-approved permanent strategy thresholds.",
+      ltfConfirmation: "Exploratory pivotLeft=2, pivotRight=2, displacement body/range=0.60; confirmation windows: default 2h Scalping/6h Intraday, H4->M15 12h, D1->M15 24h, D1->H1 48h. These are research assumptions, not user-approved permanent strategy thresholds.",
       maxHolding: "Scalping 24 hours; Intraday 5 calendar days. Research horizons only, not CRT strategy rules.",
       duplicateControl: "At most one counted trade per model/timeframe pair/sweep timestamp; repeated rolling-window detections of the same sweep are deduplicated.",
       news: "Historical high-impact news data not available; news filter is not simulated.",
       costs: "Gross price outcomes only. No spread conversion, commission, swap, slippage, or execution latency adjustment.",
-      candleAggregation: "H4 and D1 are aggregated from complete UTC-aligned H1 candles; broker session alignment may differ."
+      candleAggregation: "H4 uses complete consecutive UTC-aligned H1 groups; D1 aggregates at least 20 available H1 candles per UTC date to tolerate forex maintenance gaps. Broker session alignment may differ."
     },
     limitations: [
       "This is a historical OHLC research simulation, not a live execution test or profitability guarantee.",

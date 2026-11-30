@@ -427,7 +427,7 @@ function evaluateCRT(input) {
   };
 }
 
-module.exports = {
+const CRT_ENGINE_API = {
   CRT_SESSIONS_NY,
   CRT_MODEL_VARIANTS,
   validateCRTModel,
@@ -440,3 +440,5 @@ module.exports = {
   validateLtfConfirmationSequence,
   evaluateCRT
 };
+if (typeof module !== "undefined" && module.exports) module.exports = CRT_ENGINE_API;
+if (typeof globalThis !== "undefined") globalThis.CRTSignalEngine = CRT_ENGINE_API;

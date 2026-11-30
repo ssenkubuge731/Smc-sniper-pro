@@ -38,16 +38,17 @@ assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWE
 // three-candle AMD sequence is currently implemented. Other variants fail closed.
 assert.equal(validateCRTModel("CLASSIC_3_CANDLE").valid, true);
 for (const model of [
-  "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES",
+  "TWO_CANDLE", "INSIDE_BAR",
   "MULTIPLE_CANDLE", "TIME_BASED_SESSION"
 ]) {
-  if (model === "TWO_CANDLE" || model === "INSIDE_BAR") continue;
+  if (model === "TWO_CANDLE" || model === "INSIDE_BAR" || model === "MULTIPLE_INSIDE_CANDLES") continue;
   assert.equal(validateCRTModel(model).reason, "CRT_MODEL_VARIANT_NOT_IMPLEMENTED");
   assert.equal(rawEvaluateCRT({ model, reference: ref, sweep: buySweep }).signal, "WAIT");
 }
 assert.equal(validateCRTModel("UNKNOWN").reason, "CRT_MODEL_NOT_RECOGNIZED");
 assert.equal(validateCRTModel("TWO_CANDLE").valid, true);
 assert.equal(validateCRTModel("INSIDE_BAR").valid, true);
+assert.equal(validateCRTModel("MULTIPLE_INSIDE_CANDLES").valid, true);
 
 // Inside-bar CRT: Candle 2 remains fully inside Candle 1; Candle 3/later
 // performs the sweep. LTF confirmation must follow the sweep candle.
@@ -87,6 +88,51 @@ assert.equal(rawEvaluateCRT({
   insideBar: { ...insideBar, low: 99 }, sweep: buySweep,
   killZoneValid: true, ltf: goodLtfBuy
 }).reason, "SECOND_CANDLE_NOT_INSIDE_REFERENCE_RANGE");
+
+
+// Multiple-inside-candles CRT: at least two completed candles consolidate
+// within Candle 1's original range; the later sweep candle starts the setup.
+const insideCandles = [
+  { open: 105, high: 108, low: 102, close: 106, timestamp: 1.5 },
+  { open: 106, high: 109, low: 103, close: 104, timestamp: 1.75 }
+];
+const multiInsideBuy = rawEvaluateCRT({
+  model: "MULTIPLE_INSIDE_CANDLES", reference: ref, insideCandles,
+  sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
+  nextBuySideLiquidity: 118
+});
+assert.equal(multiInsideBuy.signal, "BUY");
+assert.equal(multiInsideBuy.setup, "MULTIPLE_INSIDE_CANDLES");
+assert.equal(multiInsideBuy.targets.tp1, 105);
+assert.equal(multiInsideBuy.targets.tp2, 110);
+assert.equal(multiInsideBuy.targets.tp3, 118);
+const multiInsideSell = rawEvaluateCRT({
+  model: "MULTIPLE_INSIDE_CANDLES", reference: ref, insideCandles,
+  sweep: sellSweep, killZoneValid: true, ltf: goodLtfSell,
+  nextSellSideLiquidity: 92
+});
+assert.equal(multiInsideSell.signal, "SELL");
+assert.equal(multiInsideSell.setup, "MULTIPLE_INSIDE_CANDLES");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_INSIDE_CANDLES", reference: ref,
+  insideCandles: [insideCandles[0]], sweep: buySweep,
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "MULTIPLE_INSIDE_CANDLES_REQUIRED");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_INSIDE_CANDLES", reference: ref,
+  insideCandles: [insideCandles[0], { ...insideCandles[1], high: 111 }],
+  sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy
+}).reason, "MULTIPLE_CANDLES_NOT_INSIDE_REFERENCE_RANGE");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_INSIDE_CANDLES", reference: ref,
+  insideCandles: [insideCandles[0], { ...insideCandles[1], timestamp: 1.5 }],
+  sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy
+}).reason, "MULTIPLE_INSIDE_SEQUENCE_CHRONOLOGY_INVALID");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_INSIDE_CANDLES", reference: ref,
+  insideCandles, sweep: { ...buySweep, timestamp: 1.75 },
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "MULTIPLE_INSIDE_SEQUENCE_CHRONOLOGY_INVALID");
 
 // Two-candle CRT: reference range + completed sweep candle, then LTF confirmation.
 // No third HTF distribution candle is required; confirmation timestamps follow the sweep.

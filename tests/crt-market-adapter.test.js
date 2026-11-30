@@ -316,4 +316,5 @@ const tuesdayEarlyLtf = evaluateCRTFromCandles({
 });
 assert.equal(tuesdayEarlyLtf.signal, "WAIT");
 assert.equal(tuesdayEarlyLtf.reason, "CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
-\nconsole.log("CRT market adapter tests passed");
+
+console.log("CRT market adapter tests passed");

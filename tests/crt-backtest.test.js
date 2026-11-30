@@ -29,7 +29,7 @@ assert.equal(ambiguous.ambiguous, true);
 
 const open = resolveTargetOutcome({
   candles: [bar(2, 100, 103, 99, 102), bar(20, 102, 104, 100, 103)], side: "BUY",
-  entry: 100, stopLoss: 95, target: 110, startTimestamp: 1, maxHoldingMs: 10
+  entry: 100, stopLoss: 95, target: 110, startTimestamp: 1, maxHoldingMs: 10000
 });
 assert.equal(open.outcome, "OPEN_AT_HORIZON");
 assert.equal(open.markToMarketR, 0.4);

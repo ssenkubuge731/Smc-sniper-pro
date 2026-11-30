@@ -174,4 +174,81 @@ const insufficientSequence = detectCRTSequence({
 assert.equal(insufficientSequence.valid, false);
 assert.equal(insufficientSequence.reason, "CRT_MULTIPLE_DISTRIBUTION_CANDLES_NOT_FOUND");
 
+
+const tuesdayBase = {
+  ...detectorBase,
+  model: "TIME_BASED_SESSION",
+  sessionModel: "TUESDAY_REVERSAL",
+  options: { sessions: ["LONDON_OPEN"], requireKillZone: false },
+  htfCandles: [
+    { epoch: "2026-11-30T13:00:00Z", open: 105, high: 110, low: 100, close: 106, completed: true },
+    { epoch: "2026-12-01T07:30:00Z", open: 102, high: 106, low: 98, close: 104, completed: true },
+    { epoch: "2026-12-02T13:00:00Z", open: 104, high: 109, low: 103, close: 108, completed: true }
+  ]
+};
+const tuesdayBuy = detectCRTSequence(tuesdayBase);
+assert.equal(tuesdayBuy.valid, true, "Tuesday low sweep with Wednesday bullish distribution should be detected");
+assert.equal(tuesdayBuy.input.sessionModel, "TUESDAY_REVERSAL");
+assert.equal(tuesdayBuy.input.reference.high, 110);
+assert.equal(tuesdayBuy.input.reference.low, 100);
+assert.equal(tuesdayBuy.input.sweep.timestamp, "2026-12-01T07:30:00Z");
+assert.equal(tuesdayBuy.input.distributionCandle.timestamp, "2026-12-02T13:00:00Z");
+assert.equal(tuesdayBuy.signal, "WAIT", "HTF Tuesday sequence alone must not signal an entry");
+
+const tuesdaySell = detectCRTSequence({
+  ...tuesdayBase,
+  htfCandles: [
+    tuesdayBase.htfCandles[0],
+    { epoch: "2026-12-01T07:30:00Z", open: 108, high: 112, low: 104, close: 106, completed: true },
+    { epoch: "2026-12-03T13:00:00Z", open: 108, high: 109, low: 103, close: 104, completed: true }
+  ]
+});
+assert.equal(tuesdaySell.valid, true, "Tuesday high sweep with Thursday bearish distribution should be detected");
+
+const noTuesdaySession = detectCRTSequence({
+  ...tuesdayBase,
+  options: { sessions: ["ASIAN"], requireKillZone: false }
+});
+assert.equal(noTuesdaySession.valid, false);
+assert.equal(noTuesdaySession.reason, "TUESDAY_REVERSAL_SESSION_SWEEP_NOT_FOUND");
+
+const wrongWeekday = detectCRTSequence({
+  ...tuesdayBase,
+  htfCandles: [
+    tuesdayBase.htfCandles[0],
+    { epoch: "2026-12-02T07:30:00Z", open: 102, high: 106, low: 98, close: 104, completed: true },
+    tuesdayBase.htfCandles[2]
+  ]
+});
+assert.equal(wrongWeekday.valid, false);
+
+const tuesdayInvalidClose = detectCRTSequence({
+  ...tuesdayBase,
+  htfCandles: [
+    tuesdayBase.htfCandles[0],
+    { epoch: "2026-12-01T07:30:00Z", open: 101, high: 106, low: 98, close: 99, completed: true },
+    tuesdayBase.htfCandles[2]
+  ]
+});
+assert.equal(tuesdayInvalidClose.valid, false);
+assert.equal(tuesdayInvalidClose.reason, "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION");
+
+const unfinishedTuesday = detectCRTSequence({
+  ...tuesdayBase,
+  htfCandles: [
+    tuesdayBase.htfCandles[0],
+    { ...tuesdayBase.htfCandles[1], completed: false },
+    tuesdayBase.htfCandles[2]
+  ]
+});
+assert.equal(unfinishedTuesday.valid, false, "unfinished Tuesday sweep must be ignored");
+
+const noMidweekDistribution = detectCRTSequence({
+  ...tuesdayBase,
+  htfCandles: tuesdayBase.htfCandles.slice(0, 2)
+});
+assert.equal(noMidweekDistribution.valid, false);
+assert.equal(noMidweekDistribution.reason,
+  "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_TUESDAY_SWEEP_AND_WEDNESDAY_THURSDAY_DISTRIBUTION");
+
 console.log("CRT market adapter tests passed");

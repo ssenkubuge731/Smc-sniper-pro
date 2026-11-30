@@ -251,4 +251,69 @@ assert.equal(noMidweekDistribution.valid, false);
 assert.equal(noMidweekDistribution.reason,
   "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_TUESDAY_SWEEP_AND_WEDNESDAY_THURSDAY_DISTRIBUTION");
 
-console.log("CRT market adapter tests passed");
+
+const tuesdayLtfOptions = { pivotLeft: 1, pivotRight: 1, minimumDisplacementBodyRatio: 0.6 };
+const tuesdayLtfTime = minute => new Date(Date.parse("2026-12-02T13:00:00Z") + minute * 60000).toISOString();
+const tuesdayBuyLtf = [
+  {open:10,high:11,low:9,close:10},
+  {open:10,high:12,low:9.5,close:11},
+  {open:11,high:11.5,low:8,close:9},
+  {open:9,high:10,low:8.5,close:9.5},
+  {open:9.5,high:11,low:9,close:10.5},
+  {open:10.5,high:13,low:10,close:12.8},
+  {open:12.8,high:14,low:12.7,close:13.9},
+  {open:13.8,high:14.2,low:13.5,close:14},
+  {open:13.8,high:13.9,low:13.2,close:13.4}
+].map((bar, i) => ({
+  ...bar, epoch: tuesdayLtfTime(i + 1),
+  open: bar.open + 90, high: bar.high + 90,
+  low: bar.low + 90, close: bar.close + 90, completed: true
+}));
+const tuesdayEndToEndBuy = evaluateCRTFromCandles({
+  ...tuesdayBase,
+  htfCandles: [
+    {epoch:"2026-11-30T13:00:00Z",open:110,high:135,low:100,close:115,completed:true},
+    {epoch:"2026-12-01T07:30:00Z",open:102,high:116,low:90,close:110,completed:true},
+    {epoch:"2026-12-02T13:00:00Z",open:110,high:120,low:108,close:118,completed:true}
+  ],
+  ltfCandles: tuesdayBuyLtf, ltfOptions: tuesdayLtfOptions
+});
+assert.equal(tuesdayEndToEndBuy.signal, "BUY", "Tuesday reversal BUY must pass HTF, LTF, retest and RR gates");
+assert.equal(tuesdayEndToEndBuy.setup, "TUESDAY_REVERSAL");
+assert.equal(tuesdayEndToEndBuy.execution, "SIGNAL_ONLY_DEMO");
+assert.ok(tuesdayEndToEndBuy.rr >= 2);
+
+const tuesdaySellLtf = tuesdayBuyLtf.map(bar => ({
+  ...bar,
+  open: 210 - bar.open, high: 210 - bar.low,
+  low: 210 - bar.high, close: 210 - bar.close
+}));
+const tuesdayEndToEndSell = evaluateCRTFromCandles({
+  ...tuesdayBase,
+  htfCandles: [
+    {epoch:"2026-11-30T13:00:00Z",open:125,high:135,low:100,close:120,completed:true},
+    {epoch:"2026-12-01T07:30:00Z",open:130,high:145,low:115,close:125,completed:true},
+    {epoch:"2026-12-03T13:00:00Z",open:125,high:127,low:115,close:118,completed:true}
+  ],
+  ltfCandles: tuesdaySellLtf, ltfOptions: tuesdayLtfOptions
+});
+assert.equal(tuesdayEndToEndSell.signal, "SELL", "Tuesday reversal SELL must pass full confirmation and RR gates");
+assert.equal(tuesdayEndToEndSell.setup, "TUESDAY_REVERSAL");
+assert.ok(tuesdayEndToEndSell.rr >= 2);
+
+const tuesdayMissingLtfSettings = evaluateCRTFromCandles({
+  ...tuesdayBase, ltfCandles: tuesdayBuyLtf
+});
+assert.equal(tuesdayMissingLtfSettings.signal, "WAIT");
+assert.equal(tuesdayMissingLtfSettings.reason, "CRT_LTF_PIVOT_SETTINGS_REQUIRED");
+
+const tuesdayEarlyLtf = evaluateCRTFromCandles({
+  ...tuesdayBase,
+  ltfCandles: tuesdayBuyLtf.map((bar, i) => ({
+    ...bar, epoch: new Date(Date.parse("2026-12-01T07:31:00Z") + i * 60000).toISOString()
+  })),
+  ltfOptions: tuesdayLtfOptions
+});
+assert.equal(tuesdayEarlyLtf.signal, "WAIT");
+assert.equal(tuesdayEarlyLtf.reason, "CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
+\nconsole.log("CRT market adapter tests passed");

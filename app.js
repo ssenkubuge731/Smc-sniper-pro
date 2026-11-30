@@ -255,6 +255,83 @@ function refreshTimeframeResults() {
   });
 }
 
+
+/* =========================================================
+   INDEPENDENT CRT WEBSITE ADAPTER — DEMO ANALYSIS ONLY
+========================================================= */
+const CRT_FRAME_KEYS = { M1:"1m", M5:"5m", M15:"15m", M30:"30m", H1:"1h", H4:"4h", D1:"1d" };
+function getCrtPairOptions() {
+  const mode=valueOf("crtMode")||"SCALPING", htf=valueOf("crtHTF")||"M15";
+  if(mode==="SCALPING") return htf==="M15"?["M1"]:["M5"];
+  return htf==="H4"?["M15","M5"]:["H1","M15"];
+}
+function refreshCrtTimeframes() {
+  const mode=$("crtMode"), htf=$("crtHTF"), ltf=$("crtLTF");
+  if(!mode||!htf||!ltf)return;
+  const oldHtf=htf.value;
+  const htfValues=mode.value==="SCALPING"?["M15","H1"]:["H4","D1"];
+  htf.replaceChildren();
+  htfValues.forEach(tf=>{const o=document.createElement("option");o.value=tf;o.textContent=tf;htf.appendChild(o);});
+  htf.value=htfValues.includes(oldHtf)?oldHtf:htfValues[0];
+  const oldLtf=ltf.value, allowed=getCrtPairOptions();
+  ltf.replaceChildren();
+  allowed.forEach(tf=>{const o=document.createElement("option");o.value=tf;o.textContent=tf;ltf.appendChild(o);});
+  ltf.value=allowed.includes(oldLtf)?oldLtf:allowed[0];
+}
+function getCrtRequiredFeedFrames() {
+  if(!checked("crtEnabled"))return [];
+  return [CRT_FRAME_KEYS[valueOf("crtHTF")],CRT_FRAME_KEYS[valueOf("crtLTF")]].filter(Boolean);
+}
+function completedCrtCandles(symbol,timeframe) {
+  const seconds=GRANULARITY[timeframe], now=Math.floor(Date.now()/1000);
+  if(!seconds)return [];
+  return (tradingState.candles[candleKey(symbol,timeframe)]||[])
+    .filter(c=>Number.isFinite(c.epoch)&&c.epoch+seconds<=now)
+    .map(c=>({...c,timestamp:c.epoch,completed:true}));
+}
+function renderCrtResult(result,symbol) {
+  if(!result){setText("crtSignalResult","CRT result unavailable.");return;}
+  const lines=[
+    "CRT • "+(symbol||"No market"),
+    "Decision: "+(result.signal||"WAIT"),
+    "Reason: "+(result.reason||"No reason supplied")
+  ];
+  if(result.setup)lines.push("Setup: "+result.setup);
+  if(Number.isFinite(result.entry))lines.push("Entry: "+formatPrice(result.entry));
+  if(Number.isFinite(result.stopLoss))lines.push("Stop loss: "+formatPrice(result.stopLoss));
+  if(result.targets)lines.push("TP1: "+formatPrice(result.targets.tp1)+" | TP2: "+formatPrice(result.targets.tp2)+" | TP3: "+formatPrice(result.targets.tp3));
+  if(Number.isFinite(result.rr))lines.push("RR: "+result.rr.toFixed(2));
+  lines.push("DEMO ANALYSIS ONLY • NO ORDER EXECUTION");
+  setText("crtSignalResult",lines.join("\n"));
+}
+function evaluateCRTForSymbol(symbol) {
+  if(!checked("crtEnabled"))return;
+  if(!window.CRTMarketAdapter){renderCrtResult({signal:"WAIT",reason:"CRT_BROWSER_MODULES_NOT_LOADED"},symbol);return;}
+  const htfKey=CRT_FRAME_KEYS[valueOf("crtHTF")],ltfKey=CRT_FRAME_KEYS[valueOf("crtLTF")];
+  const htfCandles=completedCrtCandles(symbol,htfKey),ltfCandles=completedCrtCandles(symbol,ltfKey);
+  const pivotLeft=Number(valueOf("crtPivotLeft")),pivotRight=Number(valueOf("crtPivotRight"));
+  const ratio=Number(valueOf("crtDisplacementRatio"));
+  if(!Number.isInteger(pivotLeft)||pivotLeft<1||!Number.isInteger(pivotRight)||pivotRight<1||
+    !Number.isFinite(ratio)||ratio<=0||ratio>1){
+    renderCrtResult({signal:"WAIT",reason:"SET_EXPLICIT_SWING_PIVOT_AND_DISPLACEMENT_THRESHOLDS"},symbol);return;
+  }
+  const result=window.CRTMarketAdapter.evaluateCRTFromCandles({
+    model:valueOf("crtModel"),mode:valueOf("crtMode"),
+    htfTimeframe:valueOf("crtHTF"),ltfTimeframe:valueOf("crtLTF"),
+    htfCandles,ltfCandles,
+    options:{sessions:[valueOf("crtSession")],minimumRR:2},
+    ltfOptions:{pivotLeft,pivotRight,minimumDisplacementBodyRatio:ratio}
+  });
+  renderCrtResult(result,symbol);
+}
+function requestCrtFeedsForSelectedMarkets() {
+  if(!tradingState.running||!checked("crtEnabled"))return;
+  const symbols=[...tradingState.selectedSymbols];
+  if(!symbols.length){setText("crtSignalResult","Select at least one market before enabling CRT feed requests.");return;}
+  const frames=getCrtRequiredFeedFrames();
+  symbols.forEach(symbol=>frames.forEach(tf=>requestCandles(symbol,tf)));
+}
+
 /* =========================================================
    STRATEGY
 ========================================================= */
@@ -848,6 +925,7 @@ function handleDerivMessage(data) {
         renderSMCMultiFrame(context.symbol);
       }
       analyseMainSelection(context.symbol);
+      evaluateCRTForSymbol(context.symbol);
     }
   }
 
@@ -3636,7 +3714,10 @@ function scanSelectedMarkets() {
     ? [...APA_REQUIRED_FRAMES]
     : tradingState.strategy === "both"
       ? [...new Set([...modeFrames, ...APA_REQUIRED_FRAMES])]
-      : modeFrames;
+      : [...modeFrames];
+  if (checked("crtEnabled")) {
+    getCrtRequiredFeedFrames().forEach(frame => { if (frame && !frames.includes(frame)) frames.push(frame); });
+  }
 
   tradingState.scanInProgress = true;
   symbols.forEach(symbol => {
@@ -3809,6 +3890,22 @@ function initApp() {
   $("stopScanner")?.addEventListener("click", () => stopScanner(true));
   $("scannerStartButton")?.addEventListener("click", startScanner);
   $("scannerStopButton")?.addEventListener("click", () => stopScanner(true));
+
+  // CRT has its own independent mode, model and timeframe pair.
+  refreshCrtTimeframes();
+  $("crtMode")?.addEventListener("change",refreshCrtTimeframes);
+  $("crtHTF")?.addEventListener("change",refreshCrtTimeframes);
+  $("crtEnabled")?.addEventListener("change",()=>{
+    if(checked("crtEnabled")){
+      setText("crtSignalResult","CRT enabled. Start the scanner to request the selected HTF/LTF candle feeds. Thresholds must be entered explicitly.");
+      requestCrtFeedsForSelectedMarkets();
+    }else setText("crtSignalResult","CRT disabled. No CRT analysis is running.");
+  });
+  $("crtAnalyseNow")?.addEventListener("click",()=>{
+    const selected=[...tradingState.selectedSymbols];
+    if(selected.length!==1){setText("crtSignalResult","Select exactly one market in Market Scanner, then analyse CRT.");return;}
+    evaluateCRTForSymbol(selected[0]);
+  });
 
   // Modes
   $("tradingStyle")?.addEventListener("change", updateMode);

@@ -283,8 +283,9 @@ assert.equal(tuesdayEndToEndBuy.setup, "TUESDAY_REVERSAL");
 assert.equal(tuesdayEndToEndBuy.execution, "SIGNAL_ONLY_DEMO");
 assert.ok(tuesdayEndToEndBuy.rr >= 2);
 
-const tuesdaySellLtf = tuesdayBuyLtf.map(bar => ({
+const tuesdaySellLtf = tuesdayBuyLtf.map((bar, i) => ({
   ...bar,
+  epoch: new Date(Date.parse("2026-12-03T13:00:00Z") + (i + 1) * 60000).toISOString(),
   open: 240 - bar.open, high: 240 - bar.low,
   low: 240 - bar.high, close: 240 - bar.close
 }));
@@ -297,7 +298,7 @@ const tuesdayEndToEndSell = evaluateCRTFromCandles({
   ],
   ltfCandles: tuesdaySellLtf, ltfOptions: tuesdayLtfOptions
 });
-assert.equal(tuesdayEndToEndSell.signal, "SELL", "Tuesday reversal SELL must pass full confirmation and RR gates");
+assert.equal(tuesdayEndToEndSell.signal, "SELL", "Tuesday reversal SELL must pass full confirmation and RR gates: " + tuesdayEndToEndSell.reason);
 assert.equal(tuesdayEndToEndSell.setup, "TUESDAY_REVERSAL");
 assert.ok(tuesdayEndToEndSell.rr >= 2);
 

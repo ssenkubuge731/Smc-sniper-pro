@@ -23,7 +23,7 @@ function validateCRTModel(model = "CLASSIC_3_CANDLE") {
   if (!CRT_MODEL_VARIANTS.includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_NOT_RECOGNIZED" };
   }
-  if (!["CLASSIC_3_CANDLE", "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES", "MULTIPLE_CANDLE"].includes(selected)) {
+  if (!["CLASSIC_3_CANDLE", "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES", "MULTIPLE_CANDLE", "TIME_BASED_SESSION"].includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_VARIANT_NOT_IMPLEMENTED" };
   }
   return { valid: true, model: selected };
@@ -232,6 +232,30 @@ function validateMultipleCandleDistribution(reference, sweep, distributionCandle
   return { valid: true, candleCount: distributionCandles.length };
 }
 
+function getNewYorkWeekday(timestamp) {
+  const normalized = normalizeTimestamp(timestamp);
+  if (normalized === null) return null;
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(normalized));
+  return ({ Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 })[weekday] ?? null;
+}
+function validateTimeBasedSession(reference, sweep, distribution, input) {
+  const sessionModel = input.sessionModel || "SESSION_SWEEP";
+  const sweepTime = candleTime(sweep), referenceTime = candleTime(reference);
+  if (sweepTime === null || referenceTime === null) return { valid: false, reason: "SESSION_CANDLE_TIMESTAMP_REQUIRED" };
+  const sessions = input.sessionNames || ["LONDON_OPEN", "NEW_YORK_AM"];
+  if (!isInCrtKillZone(sweepTime, sessions)) return { valid: false, reason: "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW" };
+  const side = classifySweep(reference, sweep).direction;
+  if (sessionModel === "SESSION_SWEEP") return validateThreeCandleSequence(reference, sweep, distribution, side);
+  if (sessionModel !== "TUESDAY_REVERSAL") return { valid: false, reason: "TIME_SESSION_MODEL_NOT_RECOGNIZED" };
+  if (getNewYorkWeekday(referenceTime) !== 1 || getNewYorkWeekday(sweepTime) !== 2)
+    return { valid: false, reason: "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_AND_TUESDAY_SWEEP" };
+  const distributionTime = candleTime(distribution), distributionDay = getNewYorkWeekday(distributionTime);
+  if (distributionTime === null || ![3, 4].includes(distributionDay) || !(referenceTime < sweepTime && sweepTime < distributionTime))
+    return { valid: false, reason: "TUESDAY_REVERSAL_DISTRIBUTION_MUST_FOLLOW_ON_WEDNESDAY_OR_THURSDAY" };
+  if (!validCandle(distribution) || (side === "BUY" ? distribution.close <= distribution.open : distribution.close >= distribution.open))
+    return { valid: false, reason: "DISTRIBUTION_CANDLE_DIRECTION_NOT_CONFIRMED" };
+  return { valid: true, sessionModel };
+}
 function evaluateCRT(input) {
   const { reference, sweep, ltf = {}, options = {} } = input || {};
   const modelValidation = validateCRTModel(input && input.model);
@@ -251,7 +275,9 @@ function evaluateCRT(input) {
         ? validateMultipleInsideBarsSequence(reference, input.insideCandles, sweep)
         : model === "MULTIPLE_CANDLE"
           ? validateMultipleCandleDistribution(reference, sweep, input.distributionCandles, side)
-          : (() => {
+          : model === "TIME_BASED_SESSION"
+            ? validateTimeBasedSession(reference, sweep, input.distributionCandle, input)
+            : (() => {
           const t1 = candleTime(reference);
           const t2 = candleTime(sweep);
           return t1 !== null && t2 !== null && t1 < t2
@@ -271,9 +297,11 @@ function evaluateCRT(input) {
   // Prefer validating the manipulation candle's actual timestamp. A prevalidated
   // boolean remains available for adapters that perform session validation upstream.
   const sessionNames = options.sessions || ["LONDON_OPEN", "NEW_YORK_AM"];
-  const killZoneConfirmed = input.killZoneTimestamp !== undefined
-    ? isInCrtKillZone(input.killZoneTimestamp, sessionNames)
-    : input.killZoneValid === true;
+  const killZoneConfirmed = model === "TIME_BASED_SESSION"
+    ? isInCrtKillZone(sweep.timestamp, input.sessionNames || sessionNames)
+    : input.killZoneTimestamp !== undefined
+      ? isInCrtKillZone(input.killZoneTimestamp, sessionNames)
+      : input.killZoneValid === true;
   if (options.requireKillZone !== false && !killZoneConfirmed) {
     return { signal: "WAIT", reason: "KILL_ZONE_NOT_CONFIRMED", direction: side };
   }
@@ -363,7 +391,7 @@ function evaluateCRT(input) {
   return {
     signal: side,
     reason: "CRT_SWEEP_MSS_DISPLACEMENT_RETEST_CONFIRMED",
-    setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : model === "INSIDE_BAR" ? "INSIDE_BAR" : model === "MULTIPLE_INSIDE_CANDLES" ? "MULTIPLE_INSIDE_CANDLES" : model === "MULTIPLE_CANDLE" ? "MULTIPLE_CANDLE" : "TWO_CANDLE",
+    setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : model === "INSIDE_BAR" ? "INSIDE_BAR" : model === "MULTIPLE_INSIDE_CANDLES" ? "MULTIPLE_INSIDE_CANDLES" : model === "MULTIPLE_CANDLE" ? "MULTIPLE_CANDLE" : model === "TIME_BASED_SESSION" ? (input.sessionModel || "SESSION_SWEEP") : "TWO_CANDLE",
     direction: side,
     swept: classified.swept,
     range,

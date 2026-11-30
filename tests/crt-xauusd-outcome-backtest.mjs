@@ -8,7 +8,7 @@ import { join } from "node:path";
 const require = createRequire(import.meta.url);
 const { detectCRTSequence, detectCRTLtfEvidence, timestampMilliseconds } = require("../crt-market-adapter.js");
 const { evaluateCRTFromCandles } = require("../crt-market-adapter.js");
-const { classifySweep } = require("../crt-engine.js");
+const { classifySweep, evaluateCRT } = require("../crt-engine.js");
 const { resolveTargetOutcome, summarizeOutcomes } = require("../crt-backtest.js");
 
 const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-datasets/main/data/xauusd/xauusd_raw_spread_multitf.zip";
@@ -178,14 +178,14 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       continue;
     }
     ltfReady++;
-    const signal = evaluateCRTFromCandles({
-      model, mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
-      reference,
-      htfCandles: window,
+    // Evaluate the exact sequence/evidence already validated, without re-detecting.
+    const signal = evaluateCRT({
+      ...sequence.input,
+      mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
+      killZoneTimestamp: sequence.input.sweep.timestamp,
       sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
       options: { sessions: SESSIONS },
-      ltfCandles: ltfWindowBars, ltfOptions: LTF_OPTIONS,
-      ltfAnchor, killZoneTimestamp
+      ltf: evidence.ltf
     });
     if (!["BUY", "SELL"].includes(signal.signal)) {
       const reason = signal.reason || "ENGINE_WAIT";

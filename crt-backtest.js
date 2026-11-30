@@ -14,7 +14,7 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
   }
   const risk = Math.abs(entry - stopLoss);
   const targetR = Math.abs(target - entry) / risk;
-  const startTime = typeof startTimestamp === "number"\n    ? (Math.abs(startTimestamp) < 1e12 ? startTimestamp * 1000 : startTimestamp)\n    : Date.parse(startTimestamp);\n  let maxFavorableR = 0, maxAdverseR = 0, last = null;
+  const startTime = typeof startTimestamp === "number"\n    ? (Math.abs(startTimestamp) < 1e12 ? startTimestamp * 1000 : startTimestamp)\n    : Date.parse(startTimestamp);\n  let maxFavorableR = 0, maxAdverseR = 0, last = null, horizonReached = false;
   for (const candle of candles) {
     if (!candle || candle.completed !== true ||
         ![candle.timestamp, candle.open, candle.high, candle.low, candle.close].every(v => v !== undefined && v !== null) ||
@@ -58,7 +58,7 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
 
 function summarizeOutcomes(results) {
   const summary = { trades: results.length, wins: 0, losses: 0, ambiguousStopFirst: 0,
-    openAtHorizon: 0, noFutureBars: 0, invalid: 0, resolved: 0, winRatePct: null,
+    openAtHorizon: 0, openAtDataEnd: 0, noFutureBars: 0, invalid: 0, resolved: 0, winRatePct: null,
     expectancyR: null, grossR: 0, averageMfeR: null, averageMaeR: null };
   let resolvedR = 0, mfe = 0, mae = 0, excursionCount = 0;
   for (const result of results) {
@@ -66,7 +66,7 @@ function summarizeOutcomes(results) {
     else if (result.outcome === "LOSS") { summary.losses++; resolvedR -= 1; }
     else if (result.outcome === "AMBIGUOUS_STOP_FIRST") {
       summary.ambiguousStopFirst++; resolvedR -= 1;
-    } else if (result.outcome === "OPEN_AT_HORIZON") summary.openAtHorizon++;
+    } else if (result.outcome === "OPEN_AT_HORIZON") summary.openAtHorizon++;\n    else if (result.outcome === "OPEN_AT_DATA_END") summary.openAtDataEnd++;
     else if (result.outcome === "NO_FUTURE_BARS") summary.noFutureBars++;
     else summary.invalid++;
     if (Number.isFinite(result.maxFavorableR) && Number.isFinite(result.maxAdverseR)) {

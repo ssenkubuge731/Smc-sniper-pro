@@ -89,5 +89,5 @@ try {
     cases.push({model,mode:"SCALPING",htf:"M15",ltf:"M1",bars:m15});
   }
   for(const c of cases) console.log(JSON.stringify({instrument:"XAUUSD",model:c.model,mode:c.mode,htf:c.htf,ltf:c.ltf,...scan(c.bars,c.model,c.mode,c.htf,c.ltf,c.mode==="SCALPING"?m1:m15)}));
-  console.log("SCOPE LIMIT: HTF structure scan only. No LTF confirmation, entries, SL/TP, spread/slippage-adjusted P&L or profitability claims. LTF exploratory test parameters: pivot left/right 2/2, displacement body/range 0.60; not permanent strategy rules. Evidence counts are not trade results or profitability.");
+  console.log("SCOPE LIMIT: HTF structures plus exploratory LTF evidence detection only. LTF evidence-ready counts mean the detector found MSS, qualifying displacement, and an FVG/OB retest in sequence; they are not trade entries or executed signals. No entry execution, SL/TP outcome, spread/slippage-adjusted P&L, or profitability is tested. LTF exploratory parameters: pivot left/right 2/2 and displacement body/range 0.60; these are not permanent CRT strategy rules.");
 } finally { await rm(temp,{recursive:true,force:true}); }

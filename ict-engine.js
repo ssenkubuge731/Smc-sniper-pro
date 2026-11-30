@@ -153,4 +153,39 @@ function detectDisplacement(candle, direction, minBodyToRange = 0.6, minRange = 
   return false;
 }
 
-module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement };
+/** Detect a proposed FVG inversion only after a candle closes beyond its far edge. */
+function detectIFVG(gap, candle) {
+  if (!gap || !validCandle(candle) || !Number.isFinite(gap.lower) ||
+      !Number.isFinite(gap.upper) || gap.lower >= gap.upper) return null;
+  if (gap.direction === "BUY" && candle.close < gap.lower) {
+    return { direction: "SELL", lower: gap.lower, upper: gap.upper, inverted: true };
+  }
+  if (gap.direction === "SELL" && candle.close > gap.upper) {
+    return { direction: "BUY", lower: gap.lower, upper: gap.upper, inverted: true };
+  }
+  return null;
+}
+
+/** Classify a candle's interaction with a previously identified FVG. */
+function classifyFVGInteraction(gap, candle) {
+  if (!gap || !validCandle(candle) || !Number.isFinite(gap.lower) ||
+      !Number.isFinite(gap.upper) || gap.lower >= gap.upper ||
+      !["BUY", "SELL"].includes(gap.direction)) return "INVALID_INPUT";
+  const overlaps = candle.high >= gap.lower && candle.low <= gap.upper;
+  if (!overlaps) return "UNTOUCHED";
+  if (gap.direction === "BUY" && candle.low <= gap.lower) return "FULLY_FILLED";
+  if (gap.direction === "SELL" && candle.high >= gap.upper) return "FULLY_FILLED";
+  return "PARTIALLY_MITIGATED";
+}
+
+/** Dealing-range location; anchors must be explicitly supplied and stable. */
+function classifyPremiumDiscount(price, rangeLow, rangeHigh) {
+  if (![price, rangeLow, rangeHigh].every(Number.isFinite) || rangeLow >= rangeHigh) return null;
+  const equilibrium = (rangeLow + rangeHigh) / 2;
+  return {
+    equilibrium,
+    zone: price < equilibrium ? "DISCOUNT" : price > equilibrium ? "PREMIUM" : "EQUILIBRIUM"
+  };
+}
+
+module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount };

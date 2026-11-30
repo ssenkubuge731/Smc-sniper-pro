@@ -51,7 +51,7 @@ assert.equal(validateCRTModel("INSIDE_BAR").valid, true);
 
 // Inside-bar CRT: Candle 2 remains fully inside Candle 1; Candle 3/later
 // performs the sweep. LTF confirmation must follow the sweep candle.
-const insideBar = { open: 105, high: 108, low: 102, close: 106, timestamp: 2 };
+const insideBar = { open: 105, high: 108, low: 102, close: 106, timestamp: 1.5 };
 const insideBuy = rawEvaluateCRT({
   model: "INSIDE_BAR", reference: ref, insideBar, sweep: buySweep,
   killZoneValid: true, ltf: goodLtfBuy, nextBuySideLiquidity: 118
@@ -74,7 +74,7 @@ assert.equal(rawEvaluateCRT({
 }).reason, "SECOND_CANDLE_NOT_INSIDE_REFERENCE_RANGE");
 assert.equal(rawEvaluateCRT({
   model: "INSIDE_BAR", reference: ref, insideBar,
-  sweep: { ...buySweep, timestamp: 2 },
+  sweep: { ...buySweep, timestamp: 1.5 },
   killZoneValid: true, ltf: goodLtfBuy
 }).reason, "INSIDE_BAR_SEQUENCE_CHRONOLOGY_INVALID");
 assert.equal(rawEvaluateCRT({

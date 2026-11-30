@@ -21,7 +21,7 @@ Scope: compare the current independent CRT engine and market adapter against `CR
 - Correction: the adapter derives the close boundary from the selected approved HTF duration (M15, H1, H4, or D1), using the candle's open timestamp. It passes the same close-boundary anchor to both the LTF detector and engine chronology validation.
 - The first LTF candle opening exactly at the HTF close boundary is eligible; evidence timestamped before that boundary is rejected. Unknown/unavailable boundaries fail closed with WAIT.
 - Regression coverage: exact-close acceptance, pre-close MSS rejection, explicit anchor rejection, all model anchor-role preparation, and Tuesday reversal confirmations beginning only after the completed distribution candle.
-- Status: implementation and tests committed; CI verification pending.
+- Status: implementation and regression tests passed in GitHub Actions run `46527567431` (CRT LTF detector, CRT market adapter, and 129-test suite).
 
 ## Assumptions intentionally not promoted to permanent rules
 

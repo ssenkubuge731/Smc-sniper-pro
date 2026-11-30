@@ -41,10 +41,43 @@ for (const model of [
   "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES",
   "MULTIPLE_CANDLE", "TIME_BASED_SESSION"
 ]) {
+  if (model === "TWO_CANDLE") continue;
   assert.equal(validateCRTModel(model).reason, "CRT_MODEL_VARIANT_NOT_IMPLEMENTED");
   assert.equal(rawEvaluateCRT({ model, reference: ref, sweep: buySweep }).signal, "WAIT");
 }
 assert.equal(validateCRTModel("UNKNOWN").reason, "CRT_MODEL_NOT_RECOGNIZED");
+assert.equal(validateCRTModel("TWO_CANDLE").valid, true);
+
+// Two-candle CRT: reference range + completed sweep candle, then LTF confirmation.
+// No third HTF distribution candle is required; confirmation timestamps follow the sweep.
+const twoCandleBuy = rawEvaluateCRT({
+  model: "TWO_CANDLE", reference: ref, sweep: buySweep,
+  killZoneValid: true, ltf: goodLtfBuy, nextBuySideLiquidity: 118
+});
+assert.equal(twoCandleBuy.signal, "BUY");
+assert.equal(twoCandleBuy.setup, "TWO_CANDLE");
+assert.equal(twoCandleBuy.targets.tp1, 105);
+assert.equal(twoCandleBuy.targets.tp2, 110);
+assert.equal(twoCandleBuy.targets.tp3, 118);
+const twoCandleSell = rawEvaluateCRT({
+  model: "TWO_CANDLE", reference: ref, sweep: sellSweep,
+  killZoneValid: true, ltf: goodLtfSell, nextSellSideLiquidity: 92
+});
+assert.equal(twoCandleSell.signal, "SELL");
+assert.equal(twoCandleSell.setup, "TWO_CANDLE");
+assert.equal(rawEvaluateCRT({
+  model: "TWO_CANDLE", reference: ref, sweep: { ...buySweep, close: 99 },
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION");
+assert.equal(rawEvaluateCRT({
+  model: "TWO_CANDLE", reference: ref,
+  sweep: { ...buySweep, timestamp: 1 },
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "TWO_CANDLE_CHRONOLOGY_INVALID");
+assert.equal(rawEvaluateCRT({
+  model: "TWO_CANDLE", reference: ref, sweep: buySweep,
+  killZoneValid: true, ltf: { ...goodLtfBuy, mssTimestamp: 2 }
+}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");
 
 // Approved CRT timeframe pairings are explicit and mode-specific.
 for (const [mode, htf, ltf] of [

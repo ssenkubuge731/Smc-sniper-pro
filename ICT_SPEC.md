@@ -29,9 +29,14 @@ The engine should represent and explain these concepts independently:
 - If risk/reward requirements are configured, calculate and report them transparently; do not invent a minimum R multiple before it is agreed.
 - Explain the chosen entry zone, invalidation level, stop basis, targets, and relevant liquidity objective.
 
+## Approved mode scope
+- Scalping: supported mode; exact timeframe pairings and entry rules still require owner approval.
+- Intraday: supported mode; exact timeframe pairings and entry rules still require owner approval.
+- Swing trading: not supported and must not appear as a selectable ICT mode.
+
 ## Configuration requiring strategy-owner approval
 The following are intentionally unspecified and must not be guessed:
-- Approved ICT modes (scalping / intraday / swing).
+- Approved ICT modes: scalping and intraday only. Swing trading is explicitly excluded.
 - Allowed higher- and lower-timeframe combinations for each mode.
 - Exact liquidity-sweep and reclaim rules.
 - MSS swing-point definition and confirmation rules.

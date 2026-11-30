@@ -27,6 +27,7 @@ jobs:
       - run: node tests/crt-ltf-detector.test.js
       - run: node --check crt-market-adapter.js
       - run: node tests/crt-market-adapter.test.js
+      - run: node tests/crt-browser-integration.test.js
       - run: node tests/smc-synthetic.test.js
       - run: node tests/apa-topdown.test.js
       - run: node tests/mt5-command-queue.test.js

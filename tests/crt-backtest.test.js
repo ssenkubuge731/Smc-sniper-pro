@@ -34,6 +34,15 @@ const open = resolveTargetOutcome({
 assert.equal(open.outcome, "OPEN_AT_HORIZON");
 assert.equal(open.markToMarketR, 0.4);
 
+
+const ambiguousEntry = resolveTargetOutcome({
+  candles: [bar(3, 100, 102, 99, 101)], side: "BUY",
+  entry: 100, stopLoss: 95, target: 110, startTimestamp: 1,
+  entryCandle: bar(2, 100, 111, 94, 105)
+});
+assert.equal(ambiguousEntry.outcome, "AMBIGUOUS_ENTRY_BAR_STOP_FIRST");
+assert.equal(ambiguousEntry.resultR, -1);
+
 const beyondHorizon = resolveTargetOutcome({
   candles: [bar(20, 100, 111, 99, 110)], side: "BUY",
   entry: 100, stopLoss: 95, target: 110, startTimestamp: 1, maxHoldingMs: 10

@@ -54,11 +54,16 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
   }
   if(displacementIndex<0) return wait("CRT_LTF_DISPLACEMENT_NOT_CONFIRMED");
   const impulse=bars[displacementIndex], candidates=[];
-  // Three-candle FVG: first/third candle wicks do not overlap.
-  for(let i=Math.max(2,displacementIndex-1);i<bars.length;i++){
-    const first=bars[i-2],third=bars[i];
-    if(side==="BUY"&&first.high<third.low)candidates.push({type:"FVG",low:first.high,high:third.low,index:i});
-    if(side==="SELL"&&first.low>third.high)candidates.push({type:"FVG",low:third.high,high:first.low,index:i});
+  // Three-candle FVG: the confirmed displacement candle must be the
+  // middle candle; the third candle completes the gap after displacement.
+  // Do not borrow an unrelated later gap as confirmation of this impulse.
+  const fvgThirdIndex=displacementIndex+1;
+  if(fvgThirdIndex<bars.length){
+    const first=bars[displacementIndex-1],third=bars[fvgThirdIndex];
+    if(side==="BUY"&&first.high<third.low)
+      candidates.push({type:"FVG",low:first.high,high:third.low,index:fvgThirdIndex});
+    if(side==="SELL"&&first.low>third.high)
+      candidates.push({type:"FVG",low:third.high,high:first.low,index:fvgThirdIndex});
   }
   // Conservative OB heuristic: nearest opposing completed candle before
   // displacement; this is a candidate definition, not a universal ICT rule.

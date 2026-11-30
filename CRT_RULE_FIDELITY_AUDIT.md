@@ -13,16 +13,15 @@ Scope: compare the current independent CRT engine and market adapter against `CR
 - Regression: added a fixture containing exactly two completed HTF candles and asserted that the Two-Candle sequence is detected.
 - Status: implementation and regression added; CI verification pending.
 
-## Confirmed issue still requiring correction
+## Confirmed issue fixed on the review branch
 
-### LTF confirmation anchor uses the HTF candle OPEN timestamp, not its close boundary
+### LTF confirmation anchor now uses the HTF candle close boundary
 
 - Specification: LTF MSS, displacement, and retest must occur after the model's HTF confirmation anchor candle has closed.
-- Current adapter behavior: `evaluateCRTFromCandles` passes `anchor.timestamp` to the LTF detector. The detector includes LTF candles whose timestamps are later than that open timestamp.
-- Risk: LTF evidence formed while the HTF anchor candle was still developing can be accepted as post-close confirmation. The current test named `closeAnchoredWait` supplies an explicit candle timestamp but does not establish its actual close boundary, so it does not fully prove close-time enforcement.
-- Required correction: derive or receive a trustworthy HTF close timestamp for the selected timeframe and anchor candle; filter LTF candles from that close boundary; pass the same boundary into engine chronology validation. If the boundary cannot be established, fail closed with WAIT.
-- Required regression: for each anchor model family (sweep-anchored, distribution-anchored, and Tuesday-reversal), provide an LTF MSS before the HTF close and assert WAIT; then provide a valid sequence beginning at/after the HTF close and assert that the chronology gate accepts it.
-- Status: open; no signal-engine change made for this issue yet.
+- Correction: the adapter derives the close boundary from the selected approved HTF duration (M15, H1, H4, or D1), using the candle's open timestamp. It passes the same close-boundary anchor to both the LTF detector and engine chronology validation.
+- The first LTF candle opening exactly at the HTF close boundary is eligible; evidence timestamped before that boundary is rejected. Unknown/unavailable boundaries fail closed with WAIT.
+- Regression coverage: exact-close acceptance, pre-close MSS rejection, explicit anchor rejection, all model anchor-role preparation, and Tuesday reversal confirmations beginning only after the completed distribution candle.
+- Status: implementation and tests committed; CI verification pending.
 
 ## Assumptions intentionally not promoted to permanent rules
 

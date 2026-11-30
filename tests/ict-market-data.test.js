@@ -5,9 +5,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { findPivots, buildLiquidityPools, analyzeICTCandles } = require("../ict-market-data");
+const { findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, analyzeICTCandles } = require("../ict-market-data");
 
-const config = { swingLookback: 1, liquidityTolerance: 0.2, displacementBodyRatio: 0.6, minimumDisplacementRange: 1 };
+const config = { swingLookback: 1, liquidityTolerance: 0.2, displacementBodyRatio: 0.6, minimumDisplacementRange: 1, fvgInvalidationRule: "CLOSE_BEYOND_FAR_EDGE", setupInvalidationRule: "CLOSE_BEYOND_SWEEP_EXTREME", maximumSetupAgeBars: 10 };
 const candles = [
   { timestamp: 1, open: 10, high: 11, low: 9, close: 10 },
   { timestamp: 2, open: 10, high: 12, low: 9.5, close: 11 },
@@ -85,7 +85,7 @@ test("raw candles form a chronological sweep then later MSS, displacement and FV
     candles: sequenceCandles, config });
   const sequence = result.observations.latestSequence;
   assert.equal(result.signal, "WAIT");
-  assert.equal(sequence.status, "OBSERVED_NOT_ENTRY");
+  assert.equal(sequence.status, "FVG_FRESH");
   assert.ok(sequence.sweep.timestamp < sequence.mss.timestamp);
   assert.ok(sequence.mss.timestamp < sequence.displacement.timestamp);
   assert.ok(sequence.displacement.timestamp < sequence.fvg.timestamp);
@@ -112,4 +112,44 @@ test("displacement without a later directional FVG remains waiting", () => {
   const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: truncated, config });
   assert.equal(result.observations.latestSequence.status, "WAITING_FOR_FVG");
+});
+
+const lifecycleCandles = [
+  { timestamp: 1, open: 10, high: 11, low: 9, close: 10 },
+  { timestamp: 2, open: 10, high: 12, low: 9, close: 11 },
+  { timestamp: 3, open: 11, high: 12, low: 10, close: 11 },
+  { timestamp: 4, open: 11, high: 13, low: 10.5, close: 12 },
+  { timestamp: 5, open: 12, high: 12.5, low: 11.5, close: 12 }
+];
+const bullishGap = { direction: "BUY", lower: 10, upper: 11, index: 2 };
+const sweepRef = { direction: "BUY", index: 1 };
+
+test("FVG lifecycle stays fresh when later candles do not touch the gap", () => {
+  assert.equal(trackFVGLifecycle(lifecycleCandles, bullishGap, config).status, "FRESH");
+});
+test("FVG lifecycle records partial mitigation", () => {
+  const data = [...lifecycleCandles, { timestamp: 6, open: 11, high: 11.5, low: 10.5, close: 11 }];
+  assert.equal(trackFVGLifecycle(data, bullishGap, config).status, "PARTIALLY_MITIGATED");
+});
+test("FVG lifecycle records full mitigation", () => {
+  const data = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 11, low: 9.8, close: 10.2 }];
+  assert.equal(trackFVGLifecycle(data, bullishGap, config).status, "FULLY_MITIGATED");
+});
+test("FVG lifecycle invalidates on a close beyond its far edge", () => {
+  const data = [...lifecycleCandles, { timestamp: 6, open: 10, high: 10.2, low: 9.5, close: 9.8 }];
+  assert.equal(trackFVGLifecycle(data, bullishGap, config).status, "INVALIDATED");
+});
+test("setup lifecycle invalidates on a close beyond the sweep extreme", () => {
+  const data = [...lifecycleCandles, { timestamp: 6, open: 10, high: 10.2, low: 9.5, close: 8.9 }];
+  assert.equal(trackSetupLifecycle(data, sweepRef, bullishGap, config).status, "INVALIDATED");
+});
+test("setup lifecycle becomes stale after configured maximum age", () => {
+  const data = [...lifecycleCandles, ...Array.from({ length: 11 }, (_, i) =>
+    ({ timestamp: 6 + i, open: 12, high: 12.5, low: 11.5, close: 12 }))];
+  assert.equal(trackSetupLifecycle(data, sweepRef, bullishGap,
+    { ...config, maximumSetupAgeBars: 2 }).status, "STALE");
+});
+test("lifecycle tracking fails closed when policy configuration is absent", () => {
+  assert.equal(trackFVGLifecycle(lifecycleCandles, bullishGap, {}).status, "WAIT");
+  assert.equal(trackSetupLifecycle(lifecycleCandles, sweepRef, bullishGap, {}).status, "WAIT");
 });

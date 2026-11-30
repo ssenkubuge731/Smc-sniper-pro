@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { prepareCRTInput, evaluateCRTMarketData, selectSessionReferenceCandle } = require("../crt-market-adapter");
+const { prepareCRTInput, evaluateCRTMarketData, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles } = require("../crt-market-adapter");
 
 const ref = { epoch: 1, open: 105, high: 110, low: 100, close: 106, completed: true };
 const sweep = { epoch: 2, open: 102, high: 106, low: 98, close: 104, completed: true };
@@ -116,5 +116,62 @@ const autoPrepared = prepareCRTInput(autoReferencePayload);
 assert.equal(autoPrepared.valid, true);
 assert.equal(autoPrepared.input.reference.timestamp, "2026-11-30T07:00:00Z");
 assert.equal(autoPrepared.sessionReference.session, "LONDON_OPEN");
+
+
+const sequenceCandles = [
+  { epoch: "2026-11-30T07:00:00Z", open: 105, high: 110, low: 100, close: 106, completed: true },
+  { epoch: "2026-11-30T07:15:00Z", open: 104, high: 108, low: 102, close: 105, completed: true },
+  { epoch: "2026-11-30T07:30:00Z", open: 102, high: 106, low: 98, close: 104, completed: true },
+  { epoch: "2026-11-30T07:45:00Z", open: 102, high: 105, low: 101, close: 104, completed: true },
+  { epoch: "2026-11-30T08:00:00Z", open: 104, high: 107, low: 103, close: 106, completed: true }
+];
+const detectorBase = {
+  mode: "SCALPING", htfTimeframe: "M15", ltfTimeframe: "M1",
+  htfCandles: sequenceCandles, sessionDate: "2026-11-30",
+  options: { sessions: ["LONDON_OPEN"], requireKillZone: false }
+};
+const detectedModels = [
+  ["CLASSIC_3_CANDLE", "distributionCandle"],
+  ["TWO_CANDLE", null],
+  ["INSIDE_BAR", "insideBar"],
+  ["MULTIPLE_INSIDE_CANDLES", "insideCandles"],
+  ["MULTIPLE_CANDLE", "distributionCandles"],
+  ["TIME_BASED_SESSION", "distributionCandle"]
+];
+for (const [model] of detectedModels) {
+  const inputCandles = model === "INSIDE_BAR"
+    ? [sequenceCandles[0], sequenceCandles[1], sequenceCandles[2], sequenceCandles[3]]
+    : model === "MULTIPLE_INSIDE_CANDLES"
+      ? [sequenceCandles[0],
+        { epoch: "2026-11-30T07:15:00Z", open: 104, high: 108, low: 102, close: 105, completed: true },
+        { epoch: "2026-11-30T07:30:00Z", open: 105, high: 109, low: 103, close: 106, completed: true },
+        { epoch: "2026-11-30T07:45:00Z", open: 102, high: 106, low: 98, close: 104, completed: true },
+        sequenceCandles[3]]
+      : sequenceCandles;
+  const detected = detectCRTSequence({ ...detectorBase, model, htfCandles: inputCandles });
+  assert.equal(detected.valid, true, model + " sequence should be detected");
+  assert.equal(detected.model, model);
+  assert.equal(detected.reference.timestamp, "2026-11-30T07:00:00Z");
+  assert.equal(detected.sweep.timestamp, model === "INSIDE_BAR" ? "2026-11-30T07:30:00Z" :
+    model === "MULTIPLE_INSIDE_CANDLES" ? "2026-11-30T07:45:00Z" : "2026-11-30T07:30:00Z");
+  assert.equal(detected.signal, "WAIT", "detection alone must not generate an entry signal");
+}
+const noLtfSignal = evaluateCRTFromCandles({ ...detectorBase, model: "CLASSIC_3_CANDLE" });
+assert.equal(noLtfSignal.signal, "WAIT");
+assert.equal(noLtfSignal.reason, "LTF_MSS_NOT_CONFIRMED");
+const invalidBreach = detectCRTSequence({
+  ...detectorBase, model: "TWO_CANDLE",
+  htfCandles: [sequenceCandles[0],
+    { epoch: "2026-11-30T07:15:00Z", open: 101, high: 108, low: 98, close: 99, completed: true },
+    sequenceCandles[2]]
+});
+assert.equal(invalidBreach.valid, false);
+assert.equal(invalidBreach.reason, "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION");
+const insufficientSequence = detectCRTSequence({
+  ...detectorBase, model: "MULTIPLE_CANDLE",
+  htfCandles: sequenceCandles.slice(0, 4)
+});
+assert.equal(insufficientSequence.valid, false);
+assert.equal(insufficientSequence.reason, "CRT_MULTIPLE_DISTRIBUTION_CANDLES_NOT_FOUND");
 
 console.log("CRT market adapter tests passed");

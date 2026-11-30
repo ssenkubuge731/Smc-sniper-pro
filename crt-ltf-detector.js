@@ -69,7 +69,11 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
   const zones=candidates.filter(z=>z.high>z.low&&z.index>=displacementIndex).sort((a,b)=>a.index-b.index);
   if(!zones.length) return wait("CRT_LTF_FVG_OR_OB_NOT_FOUND");
   for(const zone of zones){
-    const retest=bars.find((b,i)=>i>zone.index&&b.low<=zone.high&&b.high>=zone.low);
+    const entryPrice=(zone.low+zone.high)/2;
+    // The configured entry is the zone midpoint. A mere edge overlap is not
+    // evidence that this specific limit price traded; require the completed
+    // retest candle to cross the midpoint before marking the retest executable.
+    const retest=bars.find((b,i)=>i>zone.index&&b.low<=entryPrice&&b.high>=entryPrice);
     if(!retest) continue;
     const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&p.index<=mssIndex).at(-1);
     const ltf={mss:side==="BUY"?"BULLISH":"BEARISH",
@@ -77,7 +81,7 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
       close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,
       displacementTimestamp:impulse.timestamp,retestTimestamp:retest.timestamp,
       entryZone:{type:zone.type,low:zone.low,high:zone.high,retested:true},
-      entryPrice:(zone.low+zone.high)/2};
+      entryPrice};
     return {valid:true,signal:"WAIT",reason:"CRT_LTF_MSS_DISPLACEMENT_RETEST_EVIDENCE_READY",
       side,ltf,zone,assumptions:{pivotLeft,pivotRight,minimumDisplacementBodyRatio:minBodyRatio,
         orderBlock:"nearest opposing candle before displacement",retest:"first later completed candle whose range overlaps zone"}};

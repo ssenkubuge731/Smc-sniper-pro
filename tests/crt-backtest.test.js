@@ -1,0 +1,52 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { resolveTargetOutcome, summarizeOutcomes } = require("../crt-backtest");
+
+const bar = (timestamp, open, high, low, close) =>
+  ({ timestamp, open, high, low, close, completed: true });
+
+const win = resolveTargetOutcome({
+  candles: [bar(2, 100, 105, 99, 104)], side: "BUY",
+  entry: 100, stopLoss: 95, target: 104, startTimestamp: 1
+});
+assert.equal(win.outcome, "WIN");
+assert.equal(win.resultR, 0.8);
+
+const loss = resolveTargetOutcome({
+  candles: [bar(2, 98, 99, 94, 96)], side: "BUY",
+  entry: 100, stopLoss: 95, target: 110, startTimestamp: 1
+});
+assert.equal(loss.outcome, "LOSS");
+assert.equal(loss.resultR, -1);
+
+const ambiguous = resolveTargetOutcome({
+  candles: [bar(2, 100, 111, 94, 105)], side: "BUY",
+  entry: 100, stopLoss: 95, target: 110, startTimestamp: 1
+});
+assert.equal(ambiguous.outcome, "AMBIGUOUS_STOP_FIRST");
+assert.equal(ambiguous.resultR, -1);
+assert.equal(ambiguous.ambiguous, true);
+
+const open = resolveTargetOutcome({
+  candles: [bar(2, 100, 103, 99, 102)], side: "BUY",
+  entry: 100, stopLoss: 95, target: 110, startTimestamp: 1
+});
+assert.equal(open.outcome, "OPEN_AT_HORIZON");
+assert.equal(open.markToMarketR, 0.4);
+
+const beyondHorizon = resolveTargetOutcome({
+  candles: [bar(20, 100, 111, 99, 110)], side: "BUY",
+  entry: 100, stopLoss: 95, target: 110, startTimestamp: 1, maxHoldingMs: 10
+});
+assert.equal(beyondHorizon.outcome, "NO_FUTURE_BARS");
+
+const summary = summarizeOutcomes([win, loss, ambiguous, open]);
+assert.equal(summary.trades, 4);
+assert.equal(summary.wins, 1);
+assert.equal(summary.losses, 1);
+assert.equal(summary.ambiguousStopFirst, 1);
+assert.equal(summary.openAtHorizon, 1);
+assert.equal(summary.resolved, 3);
+assert.equal(summary.winRatePct, 33.33);
+assert.equal(summary.expectancyR, -0.4);
+console.log("CRT backtest outcome accounting tests passed");

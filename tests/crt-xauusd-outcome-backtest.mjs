@@ -67,6 +67,21 @@ function aggregateHourly(hourly, periodHours) {
 
 function timeOf(value) { return timestampMilliseconds(value); }
 
+function upperBoundTimestamp(bars, timestamp) {
+  let low = 0, high = bars.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (bars[middle].timestamp <= timestamp) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+function sliceAfterThrough(bars, afterTimestamp, throughTimestamp) {
+  const start = upperBoundTimestamp(bars, afterTimestamp);
+  const end = upperBoundTimestamp(bars, throughTimestamp);
+  return bars.slice(start, end);
+}
+
 function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
   const seenSweeps = new Set(), trades = [], reasons = {};
   let referencesChecked = 0, detected = 0, ltfReady = 0, rrQualified = 0;
@@ -94,8 +109,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
         : sequence.input.sweep;
     const anchorMs = timeOf(anchor.timestamp);
     if (!Number.isFinite(anchorMs)) continue;
-    const ltfWindowBars = ltfBars.filter(bar =>
-      bar.timestamp > anchorMs && bar.timestamp <= anchorMs + ltfWindow);
+    const ltfWindowBars = sliceAfterThrough(ltfBars, anchorMs, anchorMs + ltfWindow);
     const side = classifySweep(sequence.input.reference, sequence.input.sweep).direction;
     const evidence = detectCRTLtfEvidence({
       candles: ltfWindowBars, side, anchorTimestamp: anchor.timestamp,

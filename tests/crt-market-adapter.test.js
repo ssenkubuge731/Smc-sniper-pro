@@ -89,7 +89,9 @@ const sessionCandles = [
   { epoch: "2026-11-30T06:45:00Z", open: 100, high: 102, low: 99, close: 101, completed: true },
   { epoch: "2026-11-30T07:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true },
   { epoch: "2026-11-30T07:00:00Z", open: 100, high: 103, low: 99, close: 102, completed: true },
-  { epoch: "2026-11-30T07:00:00Z", open: 100, high: 105, low: 98, close: 104, completed: false },\n  { epoch: "2026-11-30T12:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true },\n  { epoch: "2026-11-30T12:00:00Z", open: 100, high: 103, low: 99, close: 102, completed: true }
+  { epoch: "2026-11-30T07:00:00Z", open: 100, high: 105, low: 98, close: 104, completed: false },
+  { epoch: "2026-11-30T12:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true },
+  { epoch: "2026-11-30T12:00:00Z", open: 100, high: 103, low: 99, close: 102, completed: true }
 ];
 const selectedReference = selectSessionReferenceCandle(sessionCandles, ["LONDON_OPEN"], "2026-11-30");
 assert.equal(selectedReference.valid, true);

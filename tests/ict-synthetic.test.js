@@ -218,7 +218,7 @@ test("SELL selects nearest unswept liquidity below entry", () => {
   const levels = [
     { price: 90, type: "SSL" },
     { price: 95, type: "EQUAL_LOWS" },
-    { price: 97, type: "ABOVE_ENTRY" },
+    { price: 101, type: "ABOVE_ENTRY" },
     { price: 96, type: "SWEPT", swept: true }
   ];
   assert.deepEqual(selectLiquidityTarget("SELL", 100, levels),

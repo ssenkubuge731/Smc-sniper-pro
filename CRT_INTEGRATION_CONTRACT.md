@@ -93,4 +93,4 @@ Before wiring the website selector, implement and test a separate adapter that:
 5. Publishes CRT results in a separate state namespace.
 6. Has synthetic tests for each of the six models, missing data, invalid chronology, invalid timeframe pairs, and BUY/SELL/WAIT outcomes.
 
-The independent HTF sequence detector, CRT-only LTF evidence detector, and candle adapter now exist on the review branch with synthetic tests. The website still has no CRT selector or connected CRT signal state; no UI wiring, merge, or deployment is included.
+The independent HTF sequence detector, CRT-only LTF evidence detector, browser-compatible engine/adapter exports, website CRT selector, and isolated demo signal panel now exist on the review branch. When enabled, the scanner requests the selected CRT HTF/LTF feeds; only completed candles are passed to the adapter, and the panel requires exactly one explicitly selected market. Pivot widths and displacement body/range ratio must be entered explicitly; missing values return WAIT. The panel remains separate from APA/SMC/ICT. No MT5 EA wiring, merge, or deployment is included.

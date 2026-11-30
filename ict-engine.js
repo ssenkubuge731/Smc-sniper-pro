@@ -121,6 +121,7 @@ function evaluateICT(input = {}) {
     entryPrice: entry,
     stopPrice: stop,
     targetPrice: target,
+    targetType: targetSelection.type,
     riskReward,
     confirmations: events,
     eventTimestamps: Object.fromEntries(events.map((key, i) => [key, times[i]]))

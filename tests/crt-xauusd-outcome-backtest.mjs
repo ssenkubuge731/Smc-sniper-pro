@@ -80,6 +80,15 @@ function aggregateHourly(hourly, periodHours) {
 
 function timeOf(value) { return timestampMilliseconds(value); }
 
+function lowerBoundTimestamp(bars, timestamp) {
+  let low = 0, high = bars.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (bars[middle].timestamp < timestamp) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
 function upperBoundTimestamp(bars, timestamp) {
   let low = 0, high = bars.length;
   while (low < high) {
@@ -93,6 +102,30 @@ function sliceAfterThrough(bars, afterTimestamp, throughTimestamp) {
   const start = upperBoundTimestamp(bars, afterTimestamp);
   const end = upperBoundTimestamp(bars, throughTimestamp);
   return bars.slice(start, end);
+}
+function sliceFromThrough(bars, fromTimestamp, throughTimestamp) {
+  const start = lowerBoundTimestamp(bars, fromTimestamp);
+  const end = upperBoundTimestamp(bars, throughTimestamp);
+  return bars.slice(start, end);
+}
+function timeframeMilliseconds(name) {
+  const values = { M1: 60000, M5: 300000, M15: 900000, H1: 3600000, H4: 14400000, D1: 86400000 };
+  return values[name] || null;
+}
+function findIntrabarSweepConfirmation(reference, sweep, side, ltfBars, htfName, ltfName) {
+  const sweepOpen = timeOf(sweep.timestamp);
+  const htfMs = timeframeMilliseconds(htfName), ltfMs = timeframeMilliseconds(ltfName);
+  if (!Number.isFinite(sweepOpen) || !htfMs || !ltfMs) return null;
+  const sweepClose = sweepOpen + htfMs;
+  const candidates = sliceFromThrough(ltfBars, sweepOpen, sweepClose - ltfMs);
+  const found = candidates.find(bar => {
+    const sweptLow = bar.low < reference.low;
+    const sweptHigh = bar.high > reference.high;
+    const closesInside = bar.close > reference.low && bar.close < reference.high;
+    if (!closesInside || (sweptLow && sweptHigh)) return false;
+    return side === "BUY" ? sweptLow && !sweptHigh : sweptHigh && !sweptLow;
+  });
+  return found ? found.timestamp + ltfMs : null;
 }
 
 function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
@@ -120,12 +153,23 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       : model === "MULTIPLE_CANDLE"
         ? sequence.input.distributionCandles.at(-1)
         : sequence.input.sweep;
-    const anchorMs = timeOf(anchor.timestamp);
-    if (!Number.isFinite(anchorMs)) continue;
-    const ltfWindowBars = sliceAfterThrough(ltfBars, anchorMs, anchorMs + ltfWindow);
+    const anchorOpenMs = timeOf(anchor.timestamp);
+    const htfMs = timeframeMilliseconds(htfName);
+    if (!Number.isFinite(anchorOpenMs) || !htfMs) continue;
+    const anchorCloseMs = anchorOpenMs + htfMs;
     const side = classifySweep(sequence.input.reference, sequence.input.sweep).direction;
+    const killZoneTimestamp = findIntrabarSweepConfirmation(
+      sequence.input.reference, sequence.input.sweep, side, ltfBars, htfName, ltfName
+    );
+    if (!Number.isFinite(killZoneTimestamp)) {
+      const reason = "LTF_SWEEP_CONFIRMATION_NOT_FOUND";
+      reasons[reason] = (reasons[reason] || 0) + 1;
+      continue;
+    }
+    const ltfWindowBars = sliceAfterThrough(ltfBars, anchorCloseMs, anchorCloseMs + ltfWindow);
+    const ltfAnchor = { ...anchor, timestamp: anchorCloseMs };
     const evidence = detectCRTLtfEvidence({
-      candles: ltfWindowBars, side, anchorTimestamp: anchor.timestamp,
+      candles: ltfWindowBars, side, anchorTimestamp: anchorCloseMs,
       options: LTF_OPTIONS
     });
     if (!evidence.valid) {
@@ -140,7 +184,8 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       htfCandles: window,
       sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
       options: { sessions: SESSIONS },
-      ltfCandles: ltfWindowBars, ltfOptions: LTF_OPTIONS
+      ltfCandles: ltfWindowBars, ltfOptions: LTF_OPTIONS,
+      ltfAnchor, killZoneTimestamp
     });
     if (!["BUY", "SELL"].includes(signal.signal)) {
       const reason = signal.reason || "ENGINE_WAIT";
@@ -176,6 +221,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       referenceTimestamp: sequence.input.reference.timestamp,
       sweepTimestamp: sequence.input.sweep.timestamp,
       retestTimestamp: evidence.ltf.retestTimestamp,
+      ltfSweepConfirmationTimestamp: killZoneTimestamp,
       entry: signal.entry, stopLoss: signal.stopLoss, targets: signal.targets,
       rrToTp2: signal.rr, outcomes: targets
     });
@@ -246,7 +292,7 @@ try {
     dataFeedCaveat: "External historical OTC raw-spread feed; not the user's broker feed.",
     assumptions: {
       entry: "Engine entry price, the midpoint of the retested FVG/OB zone.",
-      outcomeStart: "The retest candle is checked for stop/target contact; if either is touched, the entry bar is classified ambiguous and conservatively stop-first. Otherwise outcome scanning starts on the next completed LTF candle.",
+      outcomeStart: "HTF confirmation anchor is the HTF candle close, not its open. The lower timeframe must show a completed sweep/reclaim candle inside the HTF sweep candle; its close time is used for the session filter. The retest candle is checked for stop/target contact; if either is touched, the entry bar is classified ambiguous and conservatively stop-first. Otherwise outcome scanning starts on the next completed LTF candle.",
       sameCandleStopAndTarget: "Classified conservatively as ambiguous and counted as stop-first loss.",
       stop: "CRT engine structural stop: sweep extreme by default; optional MSS swing stop is not enabled.",
       targets: "TP1 equilibrium, TP2 opposite reference range extreme, TP3 external liquidity only when present in input (not supplied by this dataset scan).",

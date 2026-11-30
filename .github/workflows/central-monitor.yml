@@ -30,6 +30,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Checkout CRT review branch for independent CRT test suite
+        uses: actions/checkout@v4
+        with:
+          ref: review/crt-independent-engine-20261128
+          path: crt-review
+        continue-on-error: true
       - name: Run checks concurrently and consolidate results
         shell: bash
         env:
@@ -60,11 +66,14 @@ jobs:
           launch safety node tests/daily-health.test.js
           launch MT5-queue node tests/mt5-command-queue.test.js
           launch MT5-combined node tests/mt5-combined-static.test.js
-          # CRT suite: each existing test is independently run in parallel.
-          for testfile in tests/crt-synthetic.test.js tests/crt-market-adapter.test.js tests/crt-ltf-detector.test.js tests/crt-browser-integration.test.js tests/crt-backtest.test.js; do
+          # CRT suite tests run from the CRT review branch when available.
+          crt_tests=(crt-review/tests/crt-synthetic.test.js crt-review/tests/crt-market-adapter.test.js crt-review/tests/crt-ltf-detector.test.js crt-review/tests/crt-browser-integration.test.js crt-review/tests/crt-backtest.test.js)
+          crt_found=0
+          for testfile in "${crt_tests[@]}"; do
             name="CRT-${testfile##*/}"
-            if [ -f "$testfile" ]; then launch "$name" node "$testfile"; else echo "MISSING: $testfile" > "monitor-logs/$name.log"; echo "127" > "monitor-logs/$name.exit"; fi
+            if [ -f "$testfile" ]; then crt_found=1; launch "$name" bash -c "cd crt-review && node tests/${testfile##*/}"; else echo "CRT test not found in checkout" > "monitor-logs/$name.log"; echo "2" > "monitor-logs/$name.exit"; fi
           done
+          if [ "$crt_found" = "0" ]; then echo "CRT review branch checkout/tests unavailable" > monitor-logs/CRT-coverage.log; echo "2" > monitor-logs/CRT-coverage.exit; fi
           # ICT and Gold coverage is detected explicitly; absent suites are reported, not assumed green.
           shopt -s nullglob
           ict_tests=(tests/ict*.test.js tests/ict*.test.mjs)

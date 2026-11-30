@@ -182,7 +182,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     const signal = evaluateCRT({
       ...sequence.input,
       mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
-      killZoneTimestamp: sequence.input.sweep.timestamp,
+      killZoneTimestamp: killZoneTimestamp,
       sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
       options: { sessions: SESSIONS },
       ltf: evidence.ltf
@@ -236,7 +236,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     referencesChecked, htfSequencesDetected: detected, ltfEvidenceReady: ltfReady,
     rrQualifiedBeforeSweepDeduplication: rrQualified, uniqueTrades: trades.length,
     targetOutcomes: targetSummary, waitReasons: reasons,
-    sampleTrades: trades.slice(0, 5)
+    sampleTrades: trades.slice(0, 5),\n    tradeKeys: trades.map(t => t.sweepTimestamp)
   };
 }
 

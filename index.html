@@ -161,6 +161,42 @@
     <p class="muted">APA and SMC — Smart Money Concepts are separate strategies. APA, SMC or BOTH can be selected; BOTH keeps the two engines and their signals separate. Scalping prioritizes a rapid scan cycle on the selected market.</p>
   </div>
 
+  <div class="panel" id="crtPanel">
+    <h3>CRT — Candle Range Theory (independent engine)</h3>
+    <label class="check"><input type="checkbox" id="crtEnabled"> Enable CRT demo analysis</label>
+    <p class="muted">CRT runs separately from APA, SMC and ICT. It only analyses completed candles and displays BUY, SELL or WAIT. No orders are sent.</p>
+    <label for="crtMode">CRT trading mode</label>
+    <select id="crtMode"><option value="SCALPING">Scalping</option><option value="INTRADAY">Intraday</option></select>
+    <label for="crtModel">CRT model</label>
+    <select id="crtModel">
+      <option value="CLASSIC_3_CANDLE">Classic 3-Candle</option>
+      <option value="TWO_CANDLE">Two-Candle</option>
+      <option value="INSIDE_BAR">Inside-Bar</option>
+      <option value="MULTIPLE_INSIDE_CANDLES">Multiple Inside Candles</option>
+      <option value="MULTIPLE_CANDLE">Multiple-Candle</option>
+      <option value="TIME_BASED_SESSION">Time-Based / Session</option>
+    </select>
+    <label for="crtHTF">Higher timeframe (HTF)</label>
+    <select id="crtHTF"><option value="M15">M15</option><option value="H1">H1</option></select>
+    <label for="crtLTF">Lower timeframe (LTF)</label>
+    <select id="crtLTF"><option value="M1">M1</option></select>
+    <label for="crtSession">New York session filter</label>
+    <select id="crtSession">
+      <option value="LONDON_OPEN">London Open (02:00–05:00 NY)</option>
+      <option value="NEW_YORK_AM">New York AM (07:00–10:00 NY)</option>
+      <option value="ASIAN">Asian (20:00–00:00 NY)</option>
+      <option value="LONDON_CLOSE">London Close (10:00–12:00 NY)</option>
+    </select>
+    <label for="crtPivotLeft">Swing pivot candles to the left (required)</label>
+    <input id="crtPivotLeft" type="number" min="1" max="10" step="1" placeholder="Enter approved value">
+    <label for="crtPivotRight">Swing pivot candles to the right (required)</label>
+    <input id="crtPivotRight" type="number" min="1" max="10" step="1" placeholder="Enter approved value">
+    <label for="crtDisplacementRatio">Minimum displacement body / candle range (0–1, required)</label>
+    <input id="crtDisplacementRatio" type="number" min="0.01" max="1" step="0.01" placeholder="Enter approved value">
+    <button id="crtAnalyseNow" class="primary" type="button">Analyse CRT selected market</button>
+    <div id="crtSignalResult" class="result-item">CRT is disabled. Enable it to request its own market data and analyse.</div>
+  </div>
+
   <div class="panel" id="newsTradingPanel">
     <h3>Forex News Trading</h3>
     <p class="muted">Independent news strategy. It waits for the release, compares actual with forecast, then checks the live price reaction. High/medium-impact events only.</p>
@@ -437,6 +473,9 @@
   <small>Market analysis and demo testing system. Trading involves financial risk.</small>
 </footer>
 
+<script src="./crt-engine.js?v=20261130-crt-ui-1"></script>
+<script src="./crt-ltf-detector.js?v=20261130-crt-ui-1"></script>
+<script src="./crt-market-adapter.js?v=20261130-crt-ui-1"></script>
 <script src="./smc-intraday.js?v=20261120-smc-choch-count-fix-1"></script>
 <script src="./app.js?v=20261120-settings-choch-fix-1"></script>
   

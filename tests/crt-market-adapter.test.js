@@ -57,7 +57,7 @@ assert.equal(prepareCRTInput({ ...base, model: "CLASSIC_3_CANDLE",
   "CRT_LTF_CONFIRMATION_TIMESTAMP_REQUIRED");
 
 
-const closeAnchoredWait = evaluateCRTFromCandles({
+const closeAnchoredWait = evaluateCRTMarketData({
   ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
   ltfAnchor: { ...dist, epoch: 9, completed: true },
   ltf

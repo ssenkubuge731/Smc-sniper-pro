@@ -1,0 +1,85 @@
+"use strict";
+
+/**
+ * Historical CRT outcome accounting.
+ * OHLC-only, signal research; never connects to a broker or executes orders.
+ * The caller must pass candles strictly AFTER the completed retest candle.
+ */
+
+function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldingMs = Infinity }) {
+  if (!Array.isArray(candles) || !["BUY", "SELL"].includes(side) ||
+      ![entry, stopLoss, target].every(Number.isFinite) ||
+      !(side === "BUY" ? stopLoss < entry && target > entry : stopLoss > entry && target < entry)) {
+    return { outcome: "INVALID", reason: "INVALID_OUTCOME_INPUT" };
+  }
+  const risk = Math.abs(entry - stopLoss);
+  const targetR = Math.abs(target - entry) / risk;
+  let maxFavorableR = 0, maxAdverseR = 0, last = null;
+  for (const candle of candles) {
+    if (!candle || candle.completed !== true ||
+        ![candle.timestamp, candle.open, candle.high, candle.low, candle.close].every(v => v !== undefined && v !== null) ||
+        ![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite) ||
+        candle.high < Math.max(candle.open, candle.close, candle.low) ||
+        candle.low > Math.min(candle.open, candle.close, candle.high)) continue;
+    const time = typeof candle.timestamp === "number"
+      ? (Math.abs(candle.timestamp) < 1e12 ? candle.timestamp * 1000 : candle.timestamp)
+      : Date.parse(candle.timestamp);
+    if (!Number.isFinite(time)) continue;
+    if (last && time <= last.time) continue;
+    last = { candle, time };
+    const favourable = side === "BUY" ? candle.high - entry : entry - candle.low;
+    const adverse = side === "BUY" ? entry - candle.low : candle.high - entry;
+    maxFavorableR = Math.max(maxFavorableR, favourable / risk);
+    maxAdverseR = Math.max(maxAdverseR, adverse / risk);
+    const stopHit = side === "BUY" ? candle.low <= stopLoss : candle.high >= stopLoss;
+    const targetHit = side === "BUY" ? candle.high >= target : candle.low <= target;
+    // OHLC cannot reveal intrabar order. Conservative policy: stop first.
+    if (stopHit && targetHit) return {
+      outcome: "AMBIGUOUS_STOP_FIRST", resultR: -1, targetR, ambiguous: true,
+      exitPrice: stopLoss, exitTimestamp: candle.timestamp, maxFavorableR, maxAdverseR
+    };
+    if (stopHit) return {
+      outcome: "LOSS", resultR: -1, targetR, ambiguous: false,
+      exitPrice: stopLoss, exitTimestamp: candle.timestamp, maxFavorableR, maxAdverseR
+    };
+    if (targetHit) return {
+      outcome: "WIN", resultR: targetR, targetR, ambiguous: false,
+      exitPrice: target, exitTimestamp: candle.timestamp, maxFavorableR, maxAdverseR
+    };
+    if (Number.isFinite(maxHoldingMs) && time - (last.startTime ?? time) > maxHoldingMs) break;
+  }
+  if (!last) return { outcome: "NO_FUTURE_BARS", targetR, maxFavorableR, maxAdverseR };
+  const closeR = side === "BUY" ? (last.candle.close - entry) / risk : (entry - last.candle.close) / risk;
+  return {
+    outcome: "OPEN_AT_HORIZON", targetR, markToMarketR: closeR,
+    lastTimestamp: last.candle.timestamp, maxFavorableR, maxAdverseR
+  };
+}
+
+function summarizeOutcomes(results) {
+  const summary = { trades: results.length, wins: 0, losses: 0, ambiguousStopFirst: 0,
+    openAtHorizon: 0, noFutureBars: 0, invalid: 0, resolved: 0, winRatePct: null,
+    expectancyR: null, grossR: 0, averageMfeR: null, averageMaeR: null };
+  let resolvedR = 0, mfe = 0, mae = 0, excursionCount = 0;
+  for (const result of results) {
+    if (result.outcome === "WIN") { summary.wins++; resolvedR += result.resultR; }
+    else if (result.outcome === "LOSS") { summary.losses++; resolvedR -= 1; }
+    else if (result.outcome === "AMBIGUOUS_STOP_FIRST") {
+      summary.ambiguousStopFirst++; resolvedR -= 1;
+    } else if (result.outcome === "OPEN_AT_HORIZON") summary.openAtHorizon++;
+    else if (result.outcome === "NO_FUTURE_BARS") summary.noFutureBars++;
+    else summary.invalid++;
+    if (Number.isFinite(result.maxFavorableR) && Number.isFinite(result.maxAdverseR)) {
+      mfe += result.maxFavorableR; mae += result.maxAdverseR; excursionCount++;
+    }
+  }
+  summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst;
+  summary.winRatePct = summary.resolved ? Number((summary.wins / summary.resolved * 100).toFixed(2)) : null;
+  summary.expectancyR = summary.resolved ? Number((resolvedR / summary.resolved).toFixed(4)) : null;
+  summary.grossR = Number(resolvedR.toFixed(4));
+  summary.averageMfeR = excursionCount ? Number((mfe / excursionCount).toFixed(3)) : null;
+  summary.averageMaeR = excursionCount ? Number((mae / excursionCount).toFixed(3)) : null;
+  return summary;
+}
+
+module.exports = { resolveTargetOutcome, summarizeOutcomes };

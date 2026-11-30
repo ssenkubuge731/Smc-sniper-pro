@@ -65,12 +65,19 @@ jobs:
             name="CRT-${testfile##*/}"
             if [ -f "$testfile" ]; then launch "$name" node "$testfile"; else echo "MISSING: $testfile" > "monitor-logs/$name.log"; echo "127" > "monitor-logs/$name.exit"; fi
           done
-          # ICT/Gold suites are discovered without pretending absent tests passed.
-          for testfile in tests/ict*.test.js tests/ict*.test.mjs tests/gold*.test.js tests/gold*.test.mjs tests/xauusd*.test.js tests/xauusd*.test.mjs; do
-            [ -f "$testfile" ] || continue
-            name="${testfile//\//-}"
+          # ICT and Gold coverage is detected explicitly; absent suites are reported, not assumed green.
+          shopt -s nullglob
+          ict_tests=(tests/ict*.test.js tests/ict*.test.mjs)
+          gold_tests=(tests/gold*.test.js tests/gold*.test.mjs tests/xauusd*.test.js tests/xauusd*.test.mjs)
+          if [ ${#ict_tests[@]} -eq 0 ]; then echo "No ICT test suite found" > monitor-logs/ICT-coverage.log; echo "2" > monitor-logs/ICT-coverage.exit; fi
+          if [ ${#gold_tests[@]} -eq 0 ]; then echo "No Gold/XAUUSD test suite found" > monitor-logs/Gold-coverage.log; echo "2" > monitor-logs/Gold-coverage.exit; fi
+          for testfile in "${ict_tests[@]}" "${gold_tests[@]}"; do
+            name="${testfile//\\//-}"
             launch "$name" node "$testfile"
           done
+          if [ "$RUN_HISTORICAL" = "true" ]; then
+            if [ -f tests/crt-xauusd-outcome-backtest.mjs ]; then launch CRT-XAUUSD-historical-outcome node tests/crt-xauusd-outcome-backtest.mjs; else echo "Historical outcome runner not present" > monitor-logs/CRT-XAUUSD-historical-outcome.log; echo "2" > monitor-logs/CRT-XAUUSD-historical-outcome.exit; fi
+          fi
           for pid in "${!pid_names[@]}"; do wait "$pid"; done
           overall=0
           {

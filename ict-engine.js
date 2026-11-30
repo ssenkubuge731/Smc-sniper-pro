@@ -84,9 +84,13 @@ function evaluateICT(input = {}) {
   if (direction !== "BUY" && direction !== "SELL") return wait("INVALID_DIRECTION");
   if (setup.fvg.direction !== direction) return wait("FVG_DIRECTION_MISMATCH");
   const entry = Number(setup.entryPrice);
-  const stop = Number(setup.stopPrice);
-  const target = Number(setup.targetPrice);
-  if (![entry, stop, target].every(Number.isFinite)) return wait("RISK_LEVELS_MISSING");
+  if (!Number.isFinite(entry) || !Number.isFinite(setup.structuralSwingPrice) ||
+      !Number.isFinite(setup.structuralStopBuffer) || setup.structuralStopBuffer < 0 ||
+      !Array.isArray(setup.liquidityLevels)) return wait("STRUCTURAL_RISK_INPUTS_MISSING");
+  const stop = calculateStructuralStop(direction, setup.structuralSwingPrice, setup.structuralStopBuffer);
+  const targetSelection = selectLiquidityTarget(direction, entry, setup.liquidityLevels);
+  if (stop === null || !targetSelection) return wait("STRUCTURAL_RISK_LEVELS_UNAVAILABLE");
+  const target = targetSelection.price;
 
   const ote = setup.oteBand;
   if (!ote || !Number.isFinite(ote.lower) || !Number.isFinite(ote.upper) ||

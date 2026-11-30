@@ -1,4 +1,5 @@
 name: ICT synthetic tests
+# Dedicated review-branch regression workflow; no trading or deployment steps.
 on:
   push:
     branches:

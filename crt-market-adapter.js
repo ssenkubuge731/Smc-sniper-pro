@@ -49,7 +49,7 @@ function htfCloseAnchorTimestamp(candle, timeframe) {
   const duration = durationByTimeframe[String(timeframe || "").toUpperCase()];
   const openedAt = timestampMilliseconds(marketTimestamp(candle));
   if (!duration || openedAt === null) return null;
-  return openedAt + duration - 1;
+  return new Date(openedAt + duration - 1).toISOString();
 }
 
 function newYorkSessionParts(value) {

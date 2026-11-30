@@ -305,6 +305,28 @@ try {
       overlapStats.sharedModelPairs[pair] = (overlapStats.sharedModelPairs[pair] || 0) + 1;
     }
   }
+  const pairSignalCoverage = new Map();
+  for (const result of results) {
+    const pairKey = result.mode + "|" + result.timeframePair;
+    if (!pairSignalCoverage.has(pairKey)) pairSignalCoverage.set(pairKey, { modelSignalCount: 0, uniqueSweepKeys: new Set(), perModel: {} });
+    const coverage = pairSignalCoverage.get(pairKey);
+    coverage.modelSignalCount += (result.tradeKeys || []).length;
+    coverage.perModel[result.model] = (result.tradeKeys || []).length;
+    for (const sweepTimestamp of result.tradeKeys || []) coverage.uniqueSweepKeys.add(sweepTimestamp);
+  }
+  const overlapAdjustedCoverage = Object.fromEntries([...pairSignalCoverage.entries()].map(([key, value]) => [
+    key, {
+      modelSignalCount: value.modelSignalCount,
+      uniqueSweepKeysAcrossModels: value.uniqueSweepKeys.size,
+      duplicateModelSignalCount: value.modelSignalCount - value.uniqueSweepKeys.size,
+      perModelSignalCounts: value.perModel
+    }
+  ]));
+  const modelOverlapAudit = {
+    note: "Model counts are overlapping candidates, not independent trades. This coverage audit does not choose a winning model or remove signals from model-specific outcome results.",
+    pairCoverage: overlapAdjustedCoverage
+  };
+  console.log("CRT_MODEL_OVERLAP_ADJUSTED_COVERAGE " + JSON.stringify(modelOverlapAudit));
   console.log("CRT_MODEL_OVERLAP_REPORT " + JSON.stringify(overlapStats));
   const report = {
     report: "CRT XAUUSD historical trade-outcome backtest",

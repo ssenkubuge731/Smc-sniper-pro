@@ -22,7 +22,7 @@ The selected pair must be passed to `evaluateCRT` as `mode`, `htfTimeframe`, and
 
 ## Candle representation
 
-Website market candles currently use normalized OHLC records with an `epoch` timestamp. Before passing a candle to CRT, the future adapter must map:
+Website market candles use normalized OHLC records with an `epoch` timestamp. The independent adapter maps:
 
 - `open`, `high`, `low`, `close` → same numeric fields
 - `epoch` → `timestamp` (preserve the source unit; the engine accepts epoch seconds, milliseconds, ISO strings, and Date values)

@@ -67,3 +67,49 @@ test("valid candle stream returns observations but never an executable signal", 
   assert.ok(Array.isArray(result.observations.confirmedPivots));
   assert.ok(Array.isArray(result.observations.liquidityPools));
 });
+
+const sequenceCandles = [
+  { timestamp: 1, open: 9.5, high: 10, low: 9, close: 9.5 },
+  { timestamp: 2, open: 9, high: 11, low: 8, close: 9 },
+  { timestamp: 3, open: 9, high: 10, low: 9, close: 9.5 },
+  { timestamp: 4, open: 9.5, high: 10.5, low: 8.1, close: 10 },
+  { timestamp: 5, open: 10, high: 10, low: 9, close: 9.5 },
+  { timestamp: 6, open: 9, high: 10, low: 7.5, close: 8.5 },
+  { timestamp: 7, open: 9, high: 11.3, low: 8.8, close: 11.2 },
+  { timestamp: 8, open: 11, high: 13.2, low: 10.9, close: 13 },
+  { timestamp: 9, open: 13, high: 14.2, low: 12.5, close: 14 }
+];
+
+test("raw candles form a chronological sweep then later MSS, displacement and FVG", () => {
+  const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
+    candles: sequenceCandles, config });
+  const sequence = result.observations.latestSequence;
+  assert.equal(result.signal, "WAIT");
+  assert.equal(sequence.status, "OBSERVED_NOT_ENTRY");
+  assert.ok(sequence.sweep.timestamp < sequence.mss.timestamp);
+  assert.ok(sequence.mss.timestamp < sequence.displacement.timestamp);
+  assert.ok(sequence.displacement.timestamp < sequence.fvg.timestamp);
+  assert.equal(sequence.sweep.direction, "BUY");
+  assert.equal(sequence.fvg.direction, "BUY");
+});
+
+test("a sweep without a later MSS remains waiting", () => {
+  const truncated = sequenceCandles.slice(0, 6);
+  const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
+    candles: truncated, config });
+  assert.equal(result.observations.latestSequence.status, "WAITING_FOR_MSS");
+});
+
+test("MSS without a later displacement remains waiting", () => {
+  const truncated = sequenceCandles.slice(0, 7);
+  const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
+    candles: truncated, config });
+  assert.equal(result.observations.latestSequence.status, "WAITING_FOR_DISPLACEMENT");
+});
+
+test("displacement without a later directional FVG remains waiting", () => {
+  const truncated = sequenceCandles.slice(0, 8);
+  const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
+    candles: truncated, config });
+  assert.equal(result.observations.latestSequence.status, "WAITING_FOR_FVG");
+});

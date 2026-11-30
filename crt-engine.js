@@ -243,6 +243,9 @@ function validateTimeBasedSession(reference, sweep, distribution, input) {
   const sweepTime = candleTime(sweep), referenceTime = candleTime(reference);
   if (sweepTime === null || referenceTime === null) return { valid: false, reason: "SESSION_CANDLE_TIMESTAMP_REQUIRED" };
   const sessions = input.sessionNames || ["LONDON_OPEN", "NEW_YORK_AM"];
+  if (!Array.isArray(sessions) || sessions.length === 0 || sessions.some(name => !Object.prototype.hasOwnProperty.call(CRT_SESSIONS_NY, name))) {
+    return { valid: false, reason: "SESSION_NAME_NOT_RECOGNIZED" };
+  }
   if (!isInCrtKillZone(sweepTime, sessions)) return { valid: false, reason: "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW" };
   const side = classifySweep(reference, sweep).direction;
   if (sessionModel === "SESSION_SWEEP") return validateThreeCandleSequence(reference, sweep, distribution, side);

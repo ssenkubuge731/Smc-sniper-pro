@@ -253,4 +253,34 @@ function isWithinSession(timestamp, timezone, windows) {
   });
 }
 
-module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession };
+/**
+ * Structural invalidation stop from an explicitly selected swing and buffer.
+ * BUY stops sit below the swing low; SELL stops sit above the swing high.
+ */
+function calculateStructuralStop(direction, structuralSwing, buffer = 0) {
+  if (!Number.isFinite(structuralSwing) || !Number.isFinite(buffer) || buffer < 0) return null;
+  if (direction === "BUY") return structuralSwing - buffer;
+  if (direction === "SELL") return structuralSwing + buffer;
+  return null;
+}
+
+/**
+ * Select the nearest unswept liquidity target in the trade direction.
+ * Each level must be pre-classified by upstream market-structure logic.
+ */
+function selectLiquidityTarget(direction, entry, levels) {
+  if (!Number.isFinite(entry) || !Array.isArray(levels) ||
+      (direction !== "BUY" && direction !== "SELL")) return null;
+  const candidates = levels.filter((level) =>
+    level && Number.isFinite(level.price) && level.swept !== true &&
+    (direction === "BUY" ? level.price > entry : level.price < entry)
+  );
+  if (!candidates.length) return null;
+  candidates.sort((a, b) =>
+    direction === "BUY" ? a.price - b.price : b.price - a.price
+  );
+  const selected = candidates[0];
+  return { price: selected.price, type: selected.type || "UNSPECIFIED", direction };
+}
+
+module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget };

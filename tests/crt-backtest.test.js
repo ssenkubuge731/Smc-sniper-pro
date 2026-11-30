@@ -34,6 +34,24 @@ const open = resolveTargetOutcome({
 assert.equal(open.outcome, "OPEN_AT_HORIZON");
 assert.equal(open.markToMarketR, 0.4);
 
+// Regression: the runner must supply bars past the maximum holding period.
+// Without the first post-horizon candle, the result is indistinguishable from
+// the dataset ending early and must be labelled OPEN_AT_DATA_END.
+const dataEnd = resolveTargetOutcome({
+  candles: [bar(2, 100, 103, 99, 102), bar(9, 102, 104, 100, 103)],
+  side: "BUY", entry: 100, stopLoss: 95, target: 110,
+  startTimestamp: 1, maxHoldingMs: 10000
+});
+assert.equal(dataEnd.outcome, "OPEN_AT_DATA_END");
+const horizonWithBoundary = resolveTargetOutcome({
+  candles: [bar(2, 100, 103, 99, 102), bar(9, 102, 104, 100, 103),
+    bar(12, 103, 104, 101, 103)],
+  side: "BUY", entry: 100, stopLoss: 95, target: 110,
+  startTimestamp: 1, maxHoldingMs: 10000
+});
+assert.equal(horizonWithBoundary.outcome, "OPEN_AT_HORIZON");
+assert.equal(horizonWithBoundary.markToMarketR, 0.6);
+
 
 const ambiguousEntry = resolveTargetOutcome({
   candles: [bar(3, 100, 102, 99, 101)], side: "BUY",

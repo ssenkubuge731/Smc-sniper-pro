@@ -79,7 +79,9 @@ jobs:
           done
           # Read-only live endpoint smoke checks (no authentication, configuration changes, or orders).
           launch Website-HTTP curl --fail --silent --show-error --max-time 20 https://ssenkubuge731.github.io/Smc-sniper-pro/
-          launch MT5-worker-HTTP curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/
+          # Worker routes: root path is intentionally not a health endpoint (returns 404). Check public status/config routes instead.
+          launch MT5-public-status curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status
+          launch MT5-public-config curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-config
           launch Deriv-public-WebSocket timeout 12s node -e "const w=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');w.onopen=()=>process.exit(0);w.onerror=()=>process.exit(1);"
           # CRT suite tests run from the CRT review branch when available.
           crt_tests=(crt-review/tests/crt-synthetic.test.js crt-review/tests/crt-market-adapter.test.js crt-review/tests/crt-ltf-detector.test.js crt-review/tests/crt-browser-integration.test.js crt-review/tests/crt-backtest.test.js)

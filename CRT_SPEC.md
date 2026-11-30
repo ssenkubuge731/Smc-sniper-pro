@@ -81,3 +81,13 @@ All six variants have implementation paths in this review engine: Classic three-
 - DEMO / SIGNAL-ONLY. No broker order, close-position, or live-trading API calls.
 - No integration into the live strategy selector in this first review step.
 - Do not alter APA, SMC, ICT, Cloudflare workers, broker connections, or deployment settings.
+## Historical trade-outcome research (review workflow)
+- The separate crt-backtest.js module accounts for target outcomes using completed OHLC candles only. It is research tooling and does not alter the CRT signal engine or website/EA execution.
+- tests/crt-xauusd-outcome-backtest.mjs scans the 2025 XAUUSD raw-spread archive across available approved timeframe pairs: M15→M1 and H1→M5 Scalping; H4→M15/M5 and D1→H1/M15 Intraday. H4 and D1 bars are aggregated from complete UTC-aligned H1 candles.
+- Six CRT variants are tested independently. The scanner deduplicates repeated rolling-window detections to at most one counted trade per model/timeframe-pair/sweep timestamp.
+- Entry uses the CRT engine's midpoint of the retested FVG/OB. Outcome evaluation starts on the next completed LTF candle after the retest candle; no same-candle entry/exit ordering is assumed.
+- Each target is an independent single-target scenario with the structural stop still active. TP1, TP2 and TP3 are not modeled as partial exits in one combined position. TP3 is unavailable unless an external liquidity price is explicitly provided; the historical archive scan does not invent one.
+- If an OHLC candle touches stop and target in the same bar, classify it as ambiguous and conservatively count stop-first (-1R). Open trades are marked separately at the research horizon or data end and excluded from resolved win-rate/expectancy.
+- Research-only assumptions: LTF pivot left/right 2/2, displacement body/range 0.60; 24-hour Scalping and five-calendar-day Intraday holding horizons. These values are not approved permanent CRT strategy rules.
+- Session gating uses New York London Open and NY AM windows. Historical news, commissions, swap, slippage, latency, spread conversion and the user's broker feed are not available; reported results are gross OHLC price outcomes, not net tradable returns.
+- The GitHub workflow is review-branch-only. Its output must be read from the actual workflow logs; a successful run means the backtest completed, not that CRT is profitable or ready to deploy.

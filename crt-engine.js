@@ -23,7 +23,7 @@ function validateCRTModel(model = "CLASSIC_3_CANDLE") {
   if (!CRT_MODEL_VARIANTS.includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_NOT_RECOGNIZED" };
   }
-  if (selected !== "CLASSIC_3_CANDLE") {
+  if (!["CLASSIC_3_CANDLE", "TWO_CANDLE"].includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_VARIANT_NOT_IMPLEMENTED" };
   }
   return { valid: true, model: selected };
@@ -143,13 +143,13 @@ function candleTime(c) {
   return normalizeTimestamp(c.timestamp);
 }
 
-function validateLtfConfirmationSequence(distribution, ltf) {
-  const t3 = candleTime(distribution);
+function validateLtfConfirmationSequence(anchorCandle, ltf) {
+  const anchorTime = candleTime(anchorCandle);
   const mssTime = candleTime({ timestamp: ltf && ltf.mssTimestamp });
   const displacementTime = candleTime({ timestamp: ltf && ltf.displacementTimestamp });
   const retestTime = candleTime({ timestamp: ltf && ltf.retestTimestamp });
-  if (t3 === null || mssTime === null || displacementTime === null || retestTime === null ||
-      !(t3 < mssTime && mssTime <= displacementTime && displacementTime <= retestTime)) {
+  if (anchorTime === null || mssTime === null || displacementTime === null || retestTime === null ||
+      !(anchorTime < mssTime && mssTime <= displacementTime && displacementTime <= retestTime)) {
     return { valid: false, reason: "LTF_CONFIRMATION_CHRONOLOGY_INVALID" };
   }
   return { valid: true };
@@ -176,11 +176,24 @@ function validateThreeCandleSequence(reference, sweep, distribution, direction) 
 
 function evaluateCRT(input) {
   const { reference, sweep, ltf = {}, options = {} } = input || {};
+  const modelValidation = validateCRTModel(input && input.model);
+  if (!modelValidation.valid) {
+    return { signal: "WAIT", reason: modelValidation.reason };
+  }
+  const model = modelValidation.model;
   const classified = classifySweep(reference, sweep);
   if (!classified.valid) return { signal: "WAIT", reason: classified.reason };
   const side = classified.direction;
   const range = classified.range;
-  const sequence = validateThreeCandleSequence(reference, sweep, input.distributionCandle, side);
+  const sequence = model === "CLASSIC_3_CANDLE"
+    ? validateThreeCandleSequence(reference, sweep, input.distributionCandle, side)
+    : (() => {
+        const t1 = candleTime(reference);
+        const t2 = candleTime(sweep);
+        return t1 !== null && t2 !== null && t1 < t2
+          ? { valid: true }
+          : { valid: false, reason: "TWO_CANDLE_CHRONOLOGY_INVALID" };
+      })();
   const hasTimeframeSelection = input.mode !== undefined ||
     input.htfTimeframe !== undefined || input.ltfTimeframe !== undefined;
   if (hasTimeframeSelection) {
@@ -233,7 +246,8 @@ function evaluateCRT(input) {
   if (ltf.displacement !== true) {
     return { signal: "WAIT", reason: "LTF_DISPLACEMENT_NOT_CONFIRMED", direction: side };
   }
-  const ltfSequence = validateLtfConfirmationSequence(input.distributionCandle, ltf);
+  const ltfAnchor = model === "CLASSIC_3_CANDLE" ? input.distributionCandle : sweep;
+  const ltfSequence = validateLtfConfirmationSequence(ltfAnchor, ltf);
   if (!ltfSequence.valid) {
     return { signal: "WAIT", reason: ltfSequence.reason, direction: side };
   }
@@ -285,7 +299,7 @@ function evaluateCRT(input) {
   return {
     signal: side,
     reason: "CRT_SWEEP_MSS_DISPLACEMENT_RETEST_CONFIRMED",
-    setup: "THREE_CANDLE_AMD",
+    setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : "TWO_CANDLE",
     direction: side,
     swept: classified.swept,
     range,

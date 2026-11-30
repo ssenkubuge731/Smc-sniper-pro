@@ -166,6 +166,18 @@ for (const [model] of detectedModels) {
     model === "MULTIPLE_INSIDE_CANDLES" ? "2026-11-30T07:45:00Z" : "2026-11-30T07:30:00Z");
   assert.equal(detected.signal, "WAIT", "detection alone must not generate an entry signal");
 }
+// Two-Candle CRT requires only Candle 1 (reference) and Candle 2 (sweep).
+const twoCandleOnly = detectCRTSequence({
+  ...detectorBase, model: "TWO_CANDLE",
+  htfCandles: [
+    { epoch: "2026-11-30T07:00:00Z", open: 105, high: 110, low: 100, close: 106, completed: true },
+    { epoch: "2026-11-30T07:15:00Z", open: 102, high: 106, low: 98, close: 104, completed: true }
+  ]
+});
+assert.equal(twoCandleOnly.valid, true,
+  "Two-Candle CRT must not require a third completed HTF candle");
+assert.equal(twoCandleOnly.input.sweep.timestamp, "2026-11-30T07:15:00Z");
+
 const noLtfSignal = evaluateCRTFromCandles({ ...detectorBase, model: "CLASSIC_3_CANDLE" });
 assert.equal(noLtfSignal.signal, "WAIT");
 assert.equal(noLtfSignal.reason, "LTF_MSS_NOT_CONFIRMED");

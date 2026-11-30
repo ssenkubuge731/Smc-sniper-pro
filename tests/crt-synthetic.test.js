@@ -41,12 +41,52 @@ for (const model of [
   "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES",
   "MULTIPLE_CANDLE", "TIME_BASED_SESSION"
 ]) {
-  if (model === "TWO_CANDLE") continue;
+  if (model === "TWO_CANDLE" || model === "INSIDE_BAR") continue;
   assert.equal(validateCRTModel(model).reason, "CRT_MODEL_VARIANT_NOT_IMPLEMENTED");
   assert.equal(rawEvaluateCRT({ model, reference: ref, sweep: buySweep }).signal, "WAIT");
 }
 assert.equal(validateCRTModel("UNKNOWN").reason, "CRT_MODEL_NOT_RECOGNIZED");
 assert.equal(validateCRTModel("TWO_CANDLE").valid, true);
+assert.equal(validateCRTModel("INSIDE_BAR").valid, true);
+
+// Inside-bar CRT: Candle 2 remains fully inside Candle 1; Candle 3/later
+// performs the sweep. LTF confirmation must follow the sweep candle.
+const insideBar = { open: 105, high: 108, low: 102, close: 106, timestamp: 2 };
+const insideBuy = rawEvaluateCRT({
+  model: "INSIDE_BAR", reference: ref, insideBar, sweep: buySweep,
+  killZoneValid: true, ltf: goodLtfBuy, nextBuySideLiquidity: 118
+});
+assert.equal(insideBuy.signal, "BUY");
+assert.equal(insideBuy.setup, "INSIDE_BAR");
+assert.equal(insideBuy.targets.tp1, 105);
+assert.equal(insideBuy.targets.tp2, 110);
+assert.equal(insideBuy.targets.tp3, 118);
+const insideSell = rawEvaluateCRT({
+  model: "INSIDE_BAR", reference: ref, insideBar, sweep: sellSweep,
+  killZoneValid: true, ltf: goodLtfSell, nextSellSideLiquidity: 92
+});
+assert.equal(insideSell.signal, "SELL");
+assert.equal(insideSell.setup, "INSIDE_BAR");
+assert.equal(rawEvaluateCRT({
+  model: "INSIDE_BAR", reference: ref,
+  insideBar: { ...insideBar, high: 111 }, sweep: buySweep,
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "SECOND_CANDLE_NOT_INSIDE_REFERENCE_RANGE");
+assert.equal(rawEvaluateCRT({
+  model: "INSIDE_BAR", reference: ref, insideBar,
+  sweep: { ...buySweep, timestamp: 2 },
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "INSIDE_BAR_SEQUENCE_CHRONOLOGY_INVALID");
+assert.equal(rawEvaluateCRT({
+  model: "INSIDE_BAR", reference: ref, insideBar,
+  sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssTimestamp: 2 }
+}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");
+assert.equal(rawEvaluateCRT({
+  model: "INSIDE_BAR", reference: ref,
+  insideBar: { ...insideBar, low: 99 }, sweep: buySweep,
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "SECOND_CANDLE_NOT_INSIDE_REFERENCE_RANGE");
 
 // Two-candle CRT: reference range + completed sweep candle, then LTF confirmation.
 // No third HTF distribution candle is required; confirmation timestamps follow the sweep.

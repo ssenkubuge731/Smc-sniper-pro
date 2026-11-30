@@ -453,11 +453,21 @@ assert.equal(rawEvaluateCRT({
   ltf: goodLtfBuy
 }).reason, "SESSION_NAME_NOT_RECOGNIZED",
   "invalid canonical options.sessions must be rejected, not overridden by legacy sessionNames");
+const sessionSweepTime = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York
+const sessionReference = { ...ref, timestamp: sessionSweepTime - 7200000 };
+const sessionSweep = { ...buySweep, timestamp: sessionSweepTime };
+const sessionDistribution = { open: 102, high: 105, low: 101, close: 104, timestamp: sessionSweepTime + 3600000 };
+const sessionLtf = {
+  ...goodLtfBuy,
+  mssTimestamp: sessionSweepTime + 7200000,
+  displacementTimestamp: sessionSweepTime + 10800000,
+  retestTimestamp: sessionSweepTime + 14400000
+};
 assert.equal(rawEvaluateCRT({
-  model: "TIME_BASED_SESSION", reference: ref, sweep: buySweep,
-  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  model: "TIME_BASED_SESSION", reference: sessionReference, sweep: sessionSweep,
+  distributionCandle: sessionDistribution,
   options: { sessions: ["LONDON_OPEN"] }, sessionNames: ["NEW_YORK_AM"],
-  ltf: goodLtfBuy
+  ltf: sessionLtf
 }).signal, "BUY",
   "options.sessions is the canonical session selection for the session model");
 assert.equal(rawEvaluateCRT({

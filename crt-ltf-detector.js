@@ -84,4 +84,6 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
   }
   return wait("CRT_LTF_ZONE_RETEST_NOT_CONFIRMED");
 }
-module.exports={detectCRTLtfEvidence};
+const CRT_LTF_API={detectCRTLtfEvidence};
+if (typeof module !== "undefined" && module.exports) module.exports=CRT_LTF_API;
+if (typeof globalThis !== "undefined") globalThis.CRTLtfDetector=CRT_LTF_API;

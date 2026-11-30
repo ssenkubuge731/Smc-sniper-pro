@@ -84,9 +84,25 @@ function classifySweep(reference, sweep) {
   };
 }
 
+// Accept Unix seconds and milliseconds, ISO strings, and Date objects.
+function normalizeTimestamp(timestamp) {
+  if (timestamp instanceof Date) return timestamp.getTime();
+  if (typeof timestamp === "number") {
+    if (!Number.isFinite(timestamp)) return null;
+    // Epoch values below 1e12 are conventionally seconds; larger are milliseconds.
+    return Math.abs(timestamp) < 1e12 ? timestamp * 1000 : timestamp;
+  }
+  if (typeof timestamp === "string") {
+    const parsed = Date.parse(timestamp);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 // Uses America/New_York wall-clock time, so EST/EDT shifts are handled by IANA rules.
 function getNewYorkMinute(timestamp) {
-  const date = timestamp instanceof Date ? timestamp : new Date(timestamp);
+  const normalized = normalizeTimestamp(timestamp);
+  const date = normalized === null ? new Date(NaN) : new Date(normalized);
   if (!Number.isFinite(date.getTime())) return null;
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York", hour: "2-digit", minute: "2-digit",
@@ -108,9 +124,7 @@ function isInCrtKillZone(timestamp, sessions = ["LONDON_OPEN", "NEW_YORK_AM"]) {
 
 function candleTime(c) {
   if (!c) return null;
-  const value = c.timestamp;
-  const time = typeof value === "number" ? value : Date.parse(value);
-  return Number.isFinite(time) ? time : null;
+  return normalizeTimestamp(c.timestamp);
 }
 
 function validateLtfConfirmationSequence(distribution, ltf) {

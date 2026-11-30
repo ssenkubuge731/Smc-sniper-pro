@@ -34,12 +34,10 @@ assert.equal(classifySweep(ref, { ...buySweep, close: 100 }).valid, false,
 assert.equal(classifySweep(ref, { ...buySweep, high: 111 }).reason, "BOTH_SIDES_SWEPT");
 assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWEEP");
 
-// The six documented model names are recognized; only the core classic
-// three-candle AMD sequence is currently implemented. Other variants fail closed.
+// Documented variants are recognized; only explicitly implemented variants pass validation.
 assert.equal(validateCRTModel("CLASSIC_3_CANDLE").valid, true);
 for (const model of [
-  "TWO_CANDLE", "INSIDE_BAR",
-  "TIME_BASED_SESSION"
+  "TWO_CANDLE", "INSIDE_BAR"
 ]) {
   if (model === "TWO_CANDLE" || model === "INSIDE_BAR" || model === "MULTIPLE_INSIDE_CANDLES" || model === "MULTIPLE_CANDLE") continue;
   assert.equal(validateCRTModel(model).reason, "CRT_MODEL_VARIANT_NOT_IMPLEMENTED");

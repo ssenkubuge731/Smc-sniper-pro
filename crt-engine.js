@@ -7,6 +7,28 @@
  */
 "use strict";
 
+const CRT_MODEL_VARIANTS = Object.freeze([
+  "CLASSIC_3_CANDLE",
+  "TWO_CANDLE",
+  "INSIDE_BAR",
+  "MULTIPLE_INSIDE_CANDLES",
+  "MULTIPLE_CANDLE",
+  "TIME_BASED_SESSION"
+]);
+
+function validateCRTModel(model = "CLASSIC_3_CANDLE") {
+  const selected = typeof model === "string"
+    ? model.trim().toUpperCase().replace(/[ -]+/g, "_")
+    : "";
+  if (!CRT_MODEL_VARIANTS.includes(selected)) {
+    return { valid: false, reason: "CRT_MODEL_NOT_RECOGNIZED" };
+  }
+  if (selected !== "CLASSIC_3_CANDLE") {
+    return { valid: false, reason: "CRT_MODEL_VARIANT_NOT_IMPLEMENTED" };
+  }
+  return { valid: true, model: selected };
+}
+
 const CRT_TIMEFRAME_PAIRS = Object.freeze({
   SCALPING: Object.freeze({ M15: Object.freeze(["M1"]), H1: Object.freeze(["M5"]) }),
   INTRADAY: Object.freeze({ H4: Object.freeze(["M15", "M5"]), D1: Object.freeze(["H1", "M15"]) })

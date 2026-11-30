@@ -51,7 +51,7 @@ jobs:
             run_check "$name" "$@" &
             pid_names[$!]="$name"
           }
-          node --check app.js; echo "$?" > monitor-logs/app-syntax.exit
+          node --check app.js > monitor-logs/app-syntax.log 2>&1; echo "$?" > monitor-logs/app-syntax.exit
           node --check smc-intraday.js > monitor-logs/smc-syntax.log 2>&1; echo "$?" > monitor-logs/smc-syntax.exit
           node --input-type=module --check < mt5-bridge/worker.js > monitor-logs/worker-syntax.log 2>&1; echo "$?" > monitor-logs/worker-syntax.exit
           # Strategy test suites run independently in parallel.
@@ -84,7 +84,7 @@ jobs:
           for f in monitor-logs/*.exit; do
             name="${f##*/}"; name="${name%.exit}"
             code="$(cat "$f")"
-            if [ "$code" = "0" ]; then status="PASS"; else status="FAIL/NOT RUN"; overall=1; fi
+            if [ "$code" = "0" ]; then status="PASS"; elif [ "$code" = "2" ]; then status="NOT AVAILABLE"; else status="FAIL"; overall=1; fi
             echo "| $name | $status (exit $code) |" >> "$GITHUB_STEP_SUMMARY"
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"

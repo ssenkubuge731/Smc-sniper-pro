@@ -35,6 +35,23 @@ function timestampMilliseconds(value) {
   return null;
 }
 
+// HTF candle timestamps represent candle OPEN times. LTF evidence may only
+// begin at/after the HTF candle's actual close boundary. Subtract one
+// millisecond so the first LTF candle opening exactly at that boundary is
+// included by the detector's strict greater-than filter.
+function htfCloseAnchorTimestamp(candle, timeframe) {
+  const durationByTimeframe = {
+    M15: 15 * 60 * 1000,
+    H1: 60 * 60 * 1000,
+    H4: 4 * 60 * 60 * 1000,
+    D1: 24 * 60 * 60 * 1000
+  };
+  const duration = durationByTimeframe[String(timeframe || "").toUpperCase()];
+  const openedAt = timestampMilliseconds(marketTimestamp(candle));
+  if (!duration || openedAt === null) return null;
+  return openedAt + duration - 1;
+}
+
 function newYorkSessionParts(value) {
   const milliseconds = timestampMilliseconds(value);
   if (milliseconds === null) return null;
@@ -183,11 +200,18 @@ function prepareCRTInput(payload = {}) {
   const anchorRole = modelResult.model === "CLASSIC_3_CANDLE" ||
     modelResult.model === "TIME_BASED_SESSION" ? "distributionCandle" :
     modelResult.model === "MULTIPLE_CANDLE" ? "distributionCandles" : "sweep";
-  if (payload.ltfAnchor !== undefined) {
-    const anchor = mapCompletedCandle(payload.ltfAnchor, "ltfAnchor");
-    if (!anchor.valid) return anchor;
-    mapped.ltfAnchor = anchor.candle;
+  const sourceAnchor = payload.ltfAnchor !== undefined ? payload.ltfAnchor
+    : anchorRole === "distributionCandle" ? payload.distributionCandle
+      : anchorRole === "distributionCandles" && Array.isArray(payload.distributionCandles)
+        ? payload.distributionCandles[payload.distributionCandles.length - 1]
+        : payload.sweep;
+  const anchor = mapCompletedCandle(sourceAnchor, "ltfAnchor");
+  if (!anchor.valid) return anchor;
+  const closeAnchor = htfCloseAnchorTimestamp(sourceAnchor, payload.htfTimeframe);
+  if (closeAnchor === null) {
+    return { valid: false, reason: "CRT_HTF_CLOSE_BOUNDARY_UNAVAILABLE", role: "ltfAnchor" };
   }
+  mapped.ltfAnchor = { ...anchor.candle, timestamp: closeAnchor };
 
   const ltfResult = mapLtfConfirmations(payload.ltf, anchorRole);
   if (!ltfResult.valid) return ltfResult;
@@ -448,17 +472,31 @@ function evaluateCRTFromCandles(payload = {}) {
         ? detected.input.distributionCandles[detected.input.distributionCandles.length - 1]
         : detected.input.sweep;
     const anchor = payload.ltfAnchor || defaultAnchor;
+    const closeAnchor = htfCloseAnchorTimestamp(anchor, payload.htfTimeframe);
+    if (closeAnchor === null) {
+      return { signal: "WAIT", reason: "CRT_HTF_CLOSE_BOUNDARY_UNAVAILABLE",
+        execution: "SIGNAL_ONLY_DEMO", detectedModel: detected.model };
+    }
     const side = classifySweep(detected.input.reference, detected.input.sweep).direction;
     const evidence = detectCRTLtfEvidence({
-      candles: payload.ltfCandles, side, anchorTimestamp: anchor.timestamp,
+      candles: payload.ltfCandles, side, anchorTimestamp: closeAnchor,
       options: payload.ltfOptions || {}
     });
     if (!evidence.valid) return { signal: "WAIT", reason: evidence.reason, execution: "SIGNAL_ONLY_DEMO", detectedModel: detected.model };
     ltf = evidence.ltf;
   }
+  const anchor = payload.ltfAnchor || (detected.input.model === "CLASSIC_3_CANDLE" ||
+    detected.input.model === "TIME_BASED_SESSION" ? detected.input.distributionCandle :
+    detected.input.model === "MULTIPLE_CANDLE"
+      ? detected.input.distributionCandles[detected.input.distributionCandles.length - 1]
+      : detected.input.sweep);
+  const closeAnchor = htfCloseAnchorTimestamp(anchor, payload.htfTimeframe);
+  if (closeAnchor === null) {
+    return { signal: "WAIT", reason: "CRT_HTF_CLOSE_BOUNDARY_UNAVAILABLE", execution: "SIGNAL_ONLY_DEMO" };
+  }
   const merged = {
     ...detected.input,
-    ...(payload.ltfAnchor ? { ltfAnchor: payload.ltfAnchor } : {}),
+    ltfAnchor: { ...anchor, timestamp: closeAnchor },
     ...(payload.killZoneTimestamp !== undefined ? { killZoneTimestamp: payload.killZoneTimestamp } : {}),
     ltf: ltf || {}
   };
@@ -472,7 +510,7 @@ function evaluateCRTMarketData(payload = {}) {
   return evaluateCRT(prepared.input);
 }
 
-const CRT_ADAPTER_API = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };
+const CRT_ADAPTER_API = { marketTimestamp, timestampMilliseconds, htfCloseAnchorTimestamp, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };
 if (typeof module !== "undefined" && module.exports) module.exports = CRT_ADAPTER_API;
 if (typeof globalThis !== "undefined") globalThis.CRTMarketAdapter = CRT_ADAPTER_API;
 })();

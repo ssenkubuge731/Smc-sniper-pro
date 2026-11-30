@@ -4,6 +4,7 @@
 // It accepts only explicitly role-assigned, completed candles. It never infers
 // candle roles or fabricates LTF confirmations from raw OHLC.
 const { evaluateCRT, validateCRTModel, validateCRTTimeframePair, CRT_SESSIONS_NY, classifySweep, getRange } = require("./crt-engine");
+const { detectCRTLtfEvidence } = require("./crt-ltf-detector");
 
 function marketTimestamp(candle) {
   if (!candle || typeof candle !== "object") return null;
@@ -325,7 +326,23 @@ function detectCRTSequence(payload = {}) {
 function evaluateCRTFromCandles(payload = {}) {
   const detected = detectCRTSequence(payload);
   if (!detected.valid) return { signal: "WAIT", reason: detected.reason, execution: "SIGNAL_ONLY_DEMO" };
-  const merged = { ...detected.input, ltf: payload.ltf || {} };
+  let ltf = payload.ltf || null;
+  if (!ltf && Array.isArray(payload.ltfCandles)) {
+    const model = detected.input.model;
+    const anchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION"
+      ? detected.input.distributionCandle
+      : model === "MULTIPLE_CANDLE"
+        ? detected.input.distributionCandles[detected.input.distributionCandles.length - 1]
+        : detected.input.sweep;
+    const side = classifySweep(detected.input.reference, detected.input.sweep).direction;
+    const evidence = detectCRTLtfEvidence({
+      candles: payload.ltfCandles, side, anchorTimestamp: anchor.timestamp,
+      options: payload.ltfOptions || {}
+    });
+    if (!evidence.valid) return { signal: "WAIT", reason: evidence.reason, execution: "SIGNAL_ONLY_DEMO", detectedModel: detected.model };
+    ltf = evidence.ltf;
+  }
+  const merged = { ...detected.input, ltf: ltf || {} };
   const evaluated = evaluateCRT(merged);
   return { ...evaluated, detectedModel: detected.model };
 }
@@ -336,4 +353,4 @@ function evaluateCRTMarketData(payload = {}) {
   return evaluateCRT(prepared.input);
 }
 
-module.exports = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData };
+module.exports = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };

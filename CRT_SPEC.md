@@ -2,6 +2,17 @@
 
 CRT is an independent, signal-only strategy. It must not share APA, SMC, or ICT decision state.
 
+## Documented CRT model variants and implementation status
+The supplied material identifies six CRT variants:
+1. Classic three-candle AMD.
+2. Two-candle.
+3. Inside-bar.
+4. Multiple inside candles.
+5. Multiple-candle.
+6. Time-based/session (including London, New York, and Tuesday reversal).
+
+The classic three-candle AMD model is the only variant currently implemented in this review engine. The other five are explicitly recognized but return WAIT with `CRT_MODEL_VARIANT_NOT_IMPLEMENTED`; they must not silently be evaluated as the classic model. Their exact candle-selection and confirmation rules must be added from the user's supplied reference material before they can emit signals. Daily bias, weekly range, and Tuesday reversal are optional filters/sub-models, not mandatory parts of the classic AMD sequence.
+
 ## Core three-candle AMD
 1. Candle 1 is a completed reference candle. Its high/low define CRH/CRL; midpoint is equilibrium.
 2. Candle 2 must be completed. A valid bullish manipulation wicks strictly below CRL and closes strictly inside the range. A valid bearish manipulation wicks strictly above CRH and closes strictly inside. A close on or outside either boundary invalidates the reversal. A sweep of both sides is ambiguous and WAIT.
@@ -16,7 +27,7 @@ CRT is an independent, signal-only strategy. It must not share APA, SMC, or ICT 
 - Default minimum reward/risk is 2.0. Otherwise WAIT.
 
 ## Time and optional filters
-- A configured kill-zone check is mandatory by default. Prefer `killZoneTimestamp` (the manipulation candle timestamp) and validate it against `options.sessions`; when no timestamp is supplied, an adapter may pass `killZoneValid: true` only after validating the session upstream. It may be explicitly disabled only for controlled backtests (`requireKillZone: false`). Session windows are defined in New York wall-clock time using IANA America/New_York, so EST/EDT is automatic: Asian 20:00–00:00, London Open 02:00–05:00, NY AM 07:00–10:00, London Close 10:00–12:00. Start is inclusive and end is exclusive.
+- A configured kill-zone check is mandatory by default. Supported session windows are Asian accumulation 20:00–00:00, London Open 02:00–05:00, New York AM 07:00–10:00, and London Close 10:00–12:00, all in New York wall-clock time. The default entry windows remain London Open and New York AM; Asian is context/accumulation unless explicitly selected, and the selected sessions remain configurable. Prefer `killZoneTimestamp` (the manipulation candle timestamp) and validate it against `options.sessions`; when no timestamp is supplied, an adapter may pass `killZoneValid: true` only after validating the session upstream. It may be explicitly disabled only for controlled backtests (`requireKillZone: false`). Session windows are defined in New York wall-clock time using IANA America/New_York, so EST/EDT is automatic: Asian 20:00–00:00, London Open 02:00–05:00, NY AM 07:00–10:00, London Close 10:00–12:00. Start is inclusive and end is exclusive.
 - User-facing Kampala/EAT display must convert from the actual New York date; do not hardcode one EAT offset year-round.
 - Daily bias, weekly context, Tuesday reversal, key-level confluence, range quality, and news avoidance are optional inputs/filters, not requirements of the base pattern.
 - The execution session filter is configurable; it must not be hardcoded to NY AM.

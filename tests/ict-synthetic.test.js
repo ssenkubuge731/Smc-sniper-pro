@@ -5,7 +5,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp } = require("../ict-engine");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement } = require("../ict-engine");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -82,4 +82,40 @@ test("timestamp normalization accepts seconds, milliseconds, Date and ISO", () =
   assert.equal(normalizeTimestamp(new Date(2000)), 2000);
   assert.equal(normalizeTimestamp("1970-01-01T00:00:03.000Z"), 3000);
   assert.equal(normalizeTimestamp("not-a-date"), null);
+});
+
+test("bullish and bearish three-candle FVGs are detected", () => {
+  const bullish = detectFVG([
+    { open: 9, high: 10, low: 8, close: 9 },
+    { open: 10, high: 13, low: 9, close: 12 },
+    { open: 12, high: 14, low: 11, close: 13 }
+  ]);
+  assert.deepEqual(bullish, { direction: "BUY", lower: 10, upper: 11 });
+  const bearish = detectFVG([
+    { open: 13, high: 14, low: 12, close: 13 },
+    { open: 12, high: 13, low: 9, close: 10 },
+    { open: 10, high: 11, low: 8, close: 9 }
+  ]);
+  assert.deepEqual(bearish, { direction: "SELL", lower: 11, upper: 12 });
+});
+
+test("liquidity sweep requires wick through and close reclaim", () => {
+  assert.equal(detectLiquiditySweep({ open: 101, high: 103, low: 98, close: 101 }, 100, "BUY"), true);
+  assert.equal(detectLiquiditySweep({ open: 101, high: 103, low: 98, close: 99 }, 100, "BUY"), false);
+  assert.equal(detectLiquiditySweep({ open: 99, high: 102, low: 97, close: 99 }, 100, "SELL"), true);
+});
+
+test("MSS requires a close crossing the explicit swing level", () => {
+  assert.equal(detectMSS({ open: 9, high: 10, low: 8, close: 9 }, { open: 9, high: 12, low: 9, close: 11 }, 10, "BUY"), true);
+  assert.equal(detectMSS({ open: 9, high: 12, low: 9, close: 9.5 }, { open: 9, high: 11, low: 9, close: 9.8 }, 10, "BUY"), false);
+});
+
+test("displacement primitive enforces body ratio and direction", () => {
+  assert.equal(detectDisplacement({ open: 10, high: 16, low: 9, close: 15 }, "BUY", 0.6, 5), true);
+  assert.equal(detectDisplacement({ open: 10, high: 16, low: 9, close: 11 }, "BUY", 0.6, 5), false);
+});
+
+test("malformed candle inputs fail closed", () => {
+  assert.equal(detectFVG([{ open: 1, high: 0, low: 2, close: 1 }, {}, {}]), null);
+  assert.equal(detectLiquiditySweep({}, 1, "BUY"), false);
 });

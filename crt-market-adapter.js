@@ -3,7 +3,7 @@
 // Adapter boundary between website OHLC data and the independent CRT engine.
 // It accepts only explicitly role-assigned, completed candles. It never infers
 // candle roles or fabricates LTF confirmations from raw OHLC.
-const { evaluateCRT, validateCRTModel, validateCRTTimeframePair, CRT_SESSIONS_NY } = require("./crt-engine");
+const { evaluateCRT, validateCRTModel, validateCRTTimeframePair, CRT_SESSIONS_NY, classifySweep, getRange } = require("./crt-engine");
 
 function marketTimestamp(candle) {
   if (!candle || typeof candle !== "object") return null;
@@ -189,10 +189,131 @@ function prepareCRTInput(payload = {}) {
   return { valid: true, input: mapped, anchorRole, sessionReference };
 }
 
+
+function detectCRTSequence(payload = {}) {
+  const modelResult = validateCRTModel(payload.model);
+  if (!modelResult.valid) return { valid: false, signal: "WAIT", reason: modelResult.reason };
+  const mode = payload.mode;
+  const timeframe = validateCRTTimeframePair(mode, payload.htfTimeframe, payload.ltfTimeframe);
+  if (!timeframe.valid) return { valid: false, signal: "WAIT", reason: timeframe.reason };
+  if (payload.sessionModel === "TUESDAY_REVERSAL") {
+    return { valid: false, signal: "WAIT", reason: "TUESDAY_REVERSAL_REQUIRES_EXPLICIT_MONDAY_RANGE_AND_WEEKDAY_SEQUENCE" };
+  }
+  if (!Array.isArray(payload.htfCandles)) {
+    return { valid: false, signal: "WAIT", reason: "CRT_HTF_CANDLES_REQUIRED" };
+  }
+  const candles = [];
+  for (let i = 0; i < payload.htfCandles.length; i++) {
+    const mapped = mapCompletedCandle(payload.htfCandles[i], "htfCandles[" + i + "]");
+    if (!mapped.valid) continue;
+    const milliseconds = timestampMilliseconds(mapped.candle.timestamp);
+    if (milliseconds === null) continue;
+    candles.push({ candle: mapped.candle, milliseconds });
+  }
+  candles.sort((a, b) => a.milliseconds - b.milliseconds);
+  if (candles.length < 3) {
+    return { valid: false, signal: "WAIT", reason: "CRT_NOT_ENOUGH_COMPLETED_HTF_CANDLES" };
+  }
+
+  const selectedSessions = payload.options && Array.isArray(payload.options.sessions)
+    ? payload.options.sessions
+    : Array.isArray(payload.sessionNames) ? payload.sessionNames : ["LONDON_OPEN", "NEW_YORK_AM"];
+  let reference;
+  if (payload.reference) {
+    const mapped = mapCompletedCandle(payload.reference, "reference");
+    if (!mapped.valid) return { valid: false, signal: "WAIT", reason: mapped.reason };
+    reference = mapped.candle;
+  } else {
+    const selected = selectSessionReferenceCandle(payload.htfCandles, selectedSessions, payload.sessionDate || null);
+    if (!selected.valid) return { valid: false, signal: "WAIT", reason: selected.reason };
+    reference = selected.candle;
+  }
+  const referenceTime = timestampMilliseconds(reference.timestamp);
+  const referenceIndex = candles.findIndex(item => item.milliseconds === referenceTime);
+  if (referenceIndex < 0) {
+    return { valid: false, signal: "WAIT", reason: "CRT_REFERENCE_NOT_IN_HTF_SEQUENCE" };
+  }
+  const afterReference = candles.slice(referenceIndex + 1).map(item => item.candle);
+  if (!afterReference.length) {
+    return { valid: false, signal: "WAIT", reason: "CRT_SWEEP_CANDLE_NOT_FOUND" };
+  }
+
+  let insideCandles = [];
+  let sweepIndex = -1;
+  if (modelResult.model === "INSIDE_BAR" || modelResult.model === "MULTIPLE_INSIDE_CANDLES") {
+    const range = getRange(reference);
+    if (!range) return { valid: false, signal: "WAIT", reason: "INVALID_REFERENCE_OR_SWEEP_CANDLE" };
+    let cursor = 0;
+    while (cursor < afterReference.length) {
+      const candle = afterReference[cursor];
+      if (candle.high <= range.high && candle.low >= range.low) {
+        insideCandles.push(candle);
+        cursor++;
+        continue;
+      }
+      const sweep = classifySweep(reference, candle);
+      if (sweep.valid) {
+        sweepIndex = cursor;
+        break;
+      }
+      return { valid: false, signal: "WAIT", reason: "CRT_INSIDE_CONSOLIDATION_BROKEN_WITHOUT_VALID_SWEEP" };
+    }
+    const required = modelResult.model === "INSIDE_BAR" ? 1 : 2;
+    if (insideCandles.length < required) {
+      return { valid: false, signal: "WAIT", reason: modelResult.model === "INSIDE_BAR"
+        ? "CRT_INSIDE_BAR_NOT_FOUND" : "CRT_MULTIPLE_INSIDE_CANDLES_NOT_FOUND" };
+    }
+    if (sweepIndex < 0) return { valid: false, signal: "WAIT", reason: "CRT_SWEEP_CANDLE_NOT_FOUND" };
+  } else {
+    sweepIndex = afterReference.findIndex(candle => classifySweep(reference, candle).valid);
+    if (sweepIndex < 0) {
+      const invalidSweep = afterReference.find(candle => {
+        const result = classifySweep(reference, candle);
+        return result.reason === "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION" || result.reason === "BOTH_SIDES_SWEPT";
+      });
+      return { valid: false, signal: "WAIT", reason: invalidSweep
+        ? classifySweep(reference, invalidSweep).reason : "CRT_SWEEP_CANDLE_NOT_FOUND" };
+    }
+  }
+
+  const sweep = afterReference[sweepIndex];
+  const later = afterReference.slice(sweepIndex + 1);
+  const detected = {
+    model: modelResult.model, mode, htfTimeframe: payload.htfTimeframe,
+    ltfTimeframe: payload.ltfTimeframe, reference, sweep,
+    options: payload.options && typeof payload.options === "object" ? { ...payload.options } : {},
+    sessionNames: payload.sessionNames,
+    sessionModel: payload.sessionModel || "SESSION_SWEEP"
+  };
+  if (modelResult.model === "INSIDE_BAR") detected.insideBar = insideCandles[0];
+  if (modelResult.model === "MULTIPLE_INSIDE_CANDLES") detected.insideCandles = insideCandles;
+  if (modelResult.model === "CLASSIC_3_CANDLE" || modelResult.model === "TIME_BASED_SESSION") {
+    if (!later.length) return { valid: false, signal: "WAIT", reason: "CRT_DISTRIBUTION_CANDLE_NOT_FOUND" };
+    detected.distributionCandle = later[0];
+  }
+  if (modelResult.model === "MULTIPLE_CANDLE") {
+    if (later.length < 2) return { valid: false, signal: "WAIT", reason: "CRT_MULTIPLE_DISTRIBUTION_CANDLES_NOT_FOUND" };
+    detected.distributionCandles = later.slice(0, 2);
+  }
+  return { valid: true, signal: "WAIT", reason: "CRT_HTF_SEQUENCE_DETECTED_AWAITING_LTF_CONFIRMATIONS",
+    model: modelResult.model, reference, sweep, insideCandles,
+    distributionCandle: detected.distributionCandle || null,
+    distributionCandles: detected.distributionCandles || null,
+    input: detected };
+}
+
+function evaluateCRTFromCandles(payload = {}) {
+  const detected = detectCRTSequence(payload);
+  if (!detected.valid) return { signal: "WAIT", reason: detected.reason, execution: "SIGNAL_ONLY_DEMO" };
+  const merged = { ...detected.input, ltf: payload.ltf || {} };
+  const evaluated = evaluateCRT(merged);
+  return { ...evaluated, detectedModel: detected.model };
+}
+
 function evaluateCRTMarketData(payload = {}) {
   const prepared = prepareCRTInput(payload);
   if (!prepared.valid) return { signal: "WAIT", reason: prepared.reason, execution: "SIGNAL_ONLY_DEMO" };
   return evaluateCRT(prepared.input);
 }
 
-module.exports = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, prepareCRTInput, evaluateCRTMarketData };
+module.exports = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData };

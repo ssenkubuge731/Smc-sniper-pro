@@ -29,6 +29,19 @@ Website market candles currently use normalized OHLC records with an `epoch` tim
 
 Never substitute a candle's arrival/receive time for its market timestamp. All role-assigned candles must be completed candles, not an updating live candle.
 
+## Automatic session reference candle
+
+When the caller does not explicitly provide `reference`, the adapter selects Candle 1 from `htfCandles`:
+
+- Use the selected New York session list from `options.sessions`; if absent, use legacy `sessionNames`; if neither is supplied, default to London Open and New York AM.
+- Consider only candles explicitly marked `completed: true`.
+- A candle qualifies when its market OPEN timestamp falls within the selected session's New York wall-clock window.
+- Select the earliest qualifying completed candle in the latest available session date. The caller may pin a date with `sessionDate` in `YYYY-MM-DD` New York local date format.
+- Preserve the original market timestamp and OHLC. Never use receive time or an unfinished candle.
+- If no eligible candle exists, return `WAIT` with `CRT_SESSION_REFERENCE_CANDLE_NOT_FOUND`.
+
+Session windows use the engine's `America/New_York` definitions and automatically follow EST/EDT. An explicitly supplied `reference` remains authoritative; the adapter does not replace it.
+
 ## Required model evidence
 
 Every model supplies `reference` and `sweep`, plus the model-specific sequence below:

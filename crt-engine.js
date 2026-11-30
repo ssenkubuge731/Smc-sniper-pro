@@ -9,8 +9,7 @@
 
 const CRT_TIMEFRAME_PAIRS = Object.freeze({
   SCALPING: Object.freeze({ M15: Object.freeze(["M1"]), H1: Object.freeze(["M5"]) }),
-  INTRADAY: Object.freeze({ H4: Object.freeze(["M15", "M5"]), D1: Object.freeze(["H1", "M15"]) }),
-  SWING: Object.freeze({ D1: Object.freeze([]), W1: Object.freeze([]) })
+  INTRADAY: Object.freeze({ H4: Object.freeze(["M15", "M5"]), D1: Object.freeze(["H1", "M15"]) })
 });
 
 function validateCRTTimeframePair(mode, htfTimeframe, ltfTimeframe = null) {
@@ -20,11 +19,6 @@ function validateCRTTimeframePair(mode, htfTimeframe, ltfTimeframe = null) {
   const modePairs = CRT_TIMEFRAME_PAIRS[selectedMode];
   if (!modePairs || !Object.prototype.hasOwnProperty.call(modePairs, htf)) {
     return { valid: false, reason: "CRT_TIMEFRAME_PAIR_NOT_APPROVED" };
-  }
-  if (selectedMode === "SWING") {
-    return ltf === null || ltf === ""
-      ? { valid: true, mode: selectedMode, htfTimeframe: htf, ltfTimeframe: null }
-      : { valid: false, reason: "CRT_SWING_USES_DAILY_OR_WEEKLY_RANGE_MODEL" };
   }
   if (!modePairs[htf].includes(ltf)) {
     return { valid: false, reason: "CRT_TIMEFRAME_PAIR_NOT_APPROVED" };

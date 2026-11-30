@@ -37,9 +37,14 @@ function scan(candles,model,mode,htf,ltf,ltfBars) {
     if(result.valid) { counts.detectedSequences++;
       const anchor = model==="CLASSIC_3_CANDLE" ? result.input.distributionCandle.timestamp : model==="MULTIPLE_CANDLE" ? result.input.distributionCandles.at(-1).timestamp : result.input.sweep.timestamp;
       const side=classifySweep(result.input.reference,result.input.sweep).direction;
-      const anchorMs=typeof anchor==="number"?(Math.abs(anchor)<1e12?anchor*1000:anchor):Date.parse(anchor);
+      const anchorMs=typeof anchor==="number"?(Math.abs(anchor)<1e12?anchor*1000:anchor):anchor instanceof Date?anchor.getTime():Date.parse(anchor);
+      if(!Number.isFinite(anchorMs)) throw new Error("Invalid anchor timestamp: "+String(anchor));
       const horizon=mode==="SCALPING"?2*3600000:6*3600000;
-      const selected=ltfBars.filter(b=>b.timestamp>anchorMs&&b.timestamp<=anchorMs+horizon);\n      if(!Number.isFinite(anchorMs)) throw new Error("Invalid anchor timestamp: "+String(anchor));
+      // Compare normalized milliseconds throughout; source bars are UTC epoch-ms.
+      const selected=ltfBars.filter(b=>{
+        const barMs=typeof b.timestamp==="number"?(Math.abs(b.timestamp)<1e12?b.timestamp*1000:b.timestamp):Date.parse(b.timestamp);
+        return Number.isFinite(barMs)&&barMs>anchorMs&&barMs<=anchorMs+horizon;
+      });
       const ev=detectCRTLtfEvidence({candles:selected,side,anchorTimestamp:anchor,options:{pivotLeft:2,pivotRight:2,minimumDisplacementBodyRatio:0.60}});
       if(ev.valid) counts.ltfEvidenceReady++;
       const er=ev.reason||"READY"; counts.ltfReasons[er]=(counts.ltfReasons[er]||0)+1;

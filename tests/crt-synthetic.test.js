@@ -493,4 +493,29 @@ assert.equal(rawEvaluateCRT({
 }).signal, "BUY", "actual manipulation timestamp inside selected session is accepted");
 
 
-console.log("CRT synthetic tests: timeframe pairing and signal-gate assertions passed");
+
+const backtestSessionSweepOpen = Date.parse("2026-11-28T11:00:00Z"); // 06:00 New York, outside NY AM
+const backtestLtfSweepClose = Date.parse("2026-11-28T12:05:00Z"); // 07:05 New York, inside NY AM
+assert.equal(rawEvaluateCRT({
+  model: "TWO_CANDLE",
+  reference: { ...ref, timestamp: backtestSessionSweepOpen - 3600000 },
+  sweep: { ...buySweep, timestamp: backtestSessionSweepOpen },
+  killZoneTimestamp: backtestLtfSweepClose,
+  options: { sessions: ["NEW_YORK_AM"] },
+  ltf: { ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000,
+    displacementTimestamp: backtestLtfSweepClose + 120000,
+    retestTimestamp: backtestLtfSweepClose + 180000 }
+}).signal, "BUY",
+  "backtest must filter the actual LTF sweep/reclaim close in-session, not the HTF sweep candle open");
+assert.equal(rawEvaluateCRT({
+  model: "TWO_CANDLE",
+  reference: { ...ref, timestamp: backtestSessionSweepOpen - 3600000 },
+  sweep: { ...buySweep, timestamp: backtestSessionSweepOpen },
+  killZoneTimestamp: backtestSessionSweepOpen,
+  options: { sessions: ["NEW_YORK_AM"] },
+  ltf: { ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000,
+    displacementTimestamp: backtestLtfSweepClose + 120000,
+    retestTimestamp: backtestLtfSweepClose + 180000 }
+}).reason, "KILL_ZONE_NOT_CONFIRMED",
+  "HTF sweep candle open outside the kill-zone must not be used as the LTF session-confirmation timestamp");
+\nconsole.log("CRT synthetic tests: timeframe pairing and signal-gate assertions passed");

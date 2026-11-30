@@ -30,14 +30,15 @@ The engine should represent and explain these concepts independently:
 - Explain the chosen entry zone, invalidation level, stop basis, targets, and relevant liquidity objective.
 
 ## Approved mode scope
-- Scalping: supported mode; exact timeframe pairings and entry rules still require owner approval.
-- Intraday: supported mode; exact timeframe pairings and entry rules still require owner approval.
+- Scalping: supported mode; M1 and M5 are the approved timeframe set. Exact entry rules still require owner approval.
+- Intraday: supported mode; M1, M5, M15, M30, and H1 are the approved timeframe set, matching the other intraday strategy coverage. Exact entry rules still require owner approval.
 - Swing trading: not supported and must not appear as a selectable ICT mode.
 
 ## Configuration requiring strategy-owner approval
 The following are intentionally unspecified and must not be guessed:
 - Approved ICT modes: scalping and intraday only. Swing trading is explicitly excluded.
-- Allowed higher- and lower-timeframe combinations for each mode.
+- ICT Scalping timeframe set: M1 and M5.
+- ICT Intraday timeframe set: M1, M5, M15, M30, and H1, matching the other intraday strategy timeframe coverage. ICT's signal logic remains independent.
 - Exact liquidity-sweep and reclaim rules.
 - MSS swing-point definition and confirmation rules.
 - Quantitative displacement threshold.

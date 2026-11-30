@@ -1,6 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
+const vm=require("node:vm");
 const html=fs.readFileSync("index.html","utf8");
 const app=fs.readFileSync("app.js","utf8");
 const engine=fs.readFileSync("crt-engine.js","utf8");
@@ -24,4 +25,14 @@ assert.match(app,/minimumDisplacementBodyRatio:ratio/);
 assert.match(app,/DEMO ANALYSIS ONLY • NO ORDER EXECUTION/);
 assert.match(html,/DEMO MODE/);
 assert.match(app,/LIVE TRADING LOCKED/);
-console.log("CRT browser integration static tests passed");
+// Execute the three production scripts in a browser-like context with no CommonJS module.
+const browserContext=vm.createContext({console,Intl,Date});
+for(const file of ["crt-engine.js","crt-ltf-detector.js","crt-market-adapter.js"]){
+  vm.runInContext(fs.readFileSync(file,"utf8"),browserContext,{filename:file});
+}
+assert.equal(typeof browserContext.CRTSignalEngine.validateCRTTimeframePair,"function");
+assert.equal(typeof browserContext.CRTLtfDetector.detectCRTLtfEvidence,"function");
+assert.equal(typeof browserContext.CRTMarketAdapter.evaluateCRTFromCandles,"function");
+assert.equal(browserContext.CRTSignalEngine.validateCRTTimeframePair("SCALPING","M15","M1").valid,true);
+assert.equal(browserContext.CRTSignalEngine.validateCRTTimeframePair("SWING","D1","H4").valid,false);
+console.log("CRT browser integration runtime and safety tests passed");

@@ -2,6 +2,7 @@
  * Synthetic tests for the ICT signal gate.
  * Run: node --test tests/ict-synthetic.test.js
  * CI: .github/workflows/ict-synthetic-tests.yml
+ * Regression coverage includes integrated BUY and SELL risk validation.
  */
 "use strict";
 const test = require("node:test");

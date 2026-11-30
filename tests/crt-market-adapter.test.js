@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { prepareCRTInput, evaluateCRTMarketData } = require("../crt-market-adapter");
+const { prepareCRTInput, evaluateCRTMarketData, selectSessionReferenceCandle } = require("../crt-market-adapter");
 
 const ref = { epoch: 1, open: 105, high: 110, low: 100, close: 106, completed: true };
 const sweep = { epoch: 2, open: 102, high: 106, low: 98, close: 104, completed: true };
@@ -83,5 +83,36 @@ const chronologyWait = evaluateCRTMarketData({
 });
 assert.equal(chronologyWait.signal, "WAIT");
 assert.equal(chronologyWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");
+
+
+const sessionCandles = [
+  { epoch: "2026-11-30T06:45:00Z", open: 100, high: 102, low: 99, close: 101, completed: true },
+  { epoch: "2026-11-30T07:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true },
+  { epoch: "2026-11-30T07:00:00Z", open: 100, high: 103, low: 99, close: 102, completed: true },
+  { epoch: "2026-11-30T07:00:00Z", open: 100, high: 105, low: 98, close: 104, completed: false }
+];
+const selectedReference = selectSessionReferenceCandle(sessionCandles, ["LONDON_OPEN"], "2026-11-30");
+assert.equal(selectedReference.valid, true);
+assert.equal(selectedReference.session, "LONDON_OPEN");
+assert.equal(selectedReference.candle.timestamp, "2026-11-30T07:00:00Z",
+  "select the first completed candle opening within the NY session");
+const absentReference = selectSessionReferenceCandle(sessionCandles, ["NEW_YORK_AM"], "2026-11-30");
+assert.equal(absentReference.valid, true);
+assert.equal(absentReference.candle.timestamp, "2026-11-30T07:15:00Z");
+assert.equal(selectSessionReferenceCandle(sessionCandles, ["UNKNOWN"], "2026-11-30").valid, false);
+
+const autoReferencePayload = {
+  ...base, model: "CLASSIC_3_CANDLE", reference: undefined,
+  htfCandles: sessionCandles, sessionDate: "2026-11-30",
+  options: { sessions: ["LONDON_OPEN"], requireKillZone: false },
+  sweep: { epoch: "2026-11-30T07:30:00Z", open: 102, high: 106, low: 98, close: 104, completed: true },
+  distributionCandle: { epoch: "2026-11-30T07:45:00Z", open: 102, high: 105, low: 101, close: 104, completed: true },
+  ltf: { ...ltf, mssTimestamp: "2026-11-30T08:00:00Z",
+    displacementTimestamp: "2026-11-30T08:01:00Z", retestTimestamp: "2026-11-30T08:02:00Z" }
+};
+const autoPrepared = prepareCRTInput(autoReferencePayload);
+assert.equal(autoPrepared.valid, true);
+assert.equal(autoPrepared.input.reference.timestamp, "2026-11-30T07:00:00Z");
+assert.equal(autoPrepared.sessionReference.session, "LONDON_OPEN");
 
 console.log("CRT market adapter tests passed");

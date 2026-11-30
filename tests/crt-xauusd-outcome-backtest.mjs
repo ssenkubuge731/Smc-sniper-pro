@@ -268,11 +268,48 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     const comparable = trades.filter(t => t.outcomes[key] && t.mssStopOutcomes[key]);
     const base = comparable.map(t => t.outcomes[key]);
     const mss = comparable.map(t => t.mssStopOutcomes[key]);
-    if (base.length || mss.length) stopMethodComparison[key] = {
-      sweepExtreme: base.length ? summarizeOutcomes(base) : null,
-      mssStructure: mss.length ? summarizeOutcomes(mss) : null,
-      comparableTrades: mss.length
-    };
+    if (base.length || mss.length) {
+      const riskFor = (trade, method) => method === "sweep"
+        ? Math.abs(trade.entry - trade.stopLoss)
+        : trade.mssStopRiskDistance;
+      const costSensitivity = method => {
+        const source = method === "sweep" ? base : mss;
+        const selected = comparable;
+        const costs = [0, 0.10, 0.25, 0.50];
+        return costs.map(costPriceUnits => {
+          let netR = 0, count = 0, breakEvenCostTotal = 0;
+          for (let i = 0; i < source.length; i++) {
+            const result = source[i];
+            const trade = selected[i];
+            const risk = riskFor(trade, method);
+            if (!Number.isFinite(risk) || risk <= 0) continue;
+            let grossR = null;
+            if (Number.isFinite(result.resultR)) grossR = result.resultR;
+            else if (Number.isFinite(result.markToMarketR)) grossR = result.markToMarketR;
+            if (!Number.isFinite(grossR)) continue;
+            netR += grossR - costPriceUnits / risk;
+            breakEvenCostTotal += grossR * risk;
+            count++;
+          }
+          return {
+            assumedRoundTripCostPriceUnits: costPriceUnits,
+            tradesIncluded: count,
+            netExpectancyR: count ? Number((netR / count).toFixed(4)) : null,
+            breakEvenAverageRoundTripCostPriceUnits: count ? Number((breakEvenCostTotal / count).toFixed(4)) : null
+          };
+        });
+      };
+      stopMethodComparison[key] = {
+        sweepExtreme: base.length ? summarizeOutcomes(base) : null,
+        mssStructure: mss.length ? summarizeOutcomes(mss) : null,
+        comparableTrades: mss.length,
+        illustrativeCostSensitivity: {
+          units: "Gold price units per complete round trip, not broker quotes or verified spreads",
+          sweepExtreme: costSensitivity("sweep"),
+          mssStructure: costSensitivity("mss")
+        }
+      };
+    }
   }
   const riskAudit = {
     stopSourceCounts: trades.reduce((a, t) => { a[t.stopSource] = (a[t.stopSource] || 0) + 1; return a; }, {}),
@@ -283,7 +320,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     mssStopWouldBeWiderCount: trades.filter(t => t.mssStopWouldBeWider === true).length,
     mssStopWouldBeNarrowerCount: trades.filter(t => t.mssStopWouldBeWider === false && t.mssStopRiskDistance !== null).length,
     stopMethodComparison,
-    costModel: "NOT_APPLIED: no broker-specific spread, commission, swap, slippage or latency assumptions are invented.",
+    costModel: "Illustrative price-unit sensitivity only at 0, 0.10, 0.25 and 0.50 round-trip price units. These are not broker quotes; commission, swap, slippage, latency and executable bid/ask modelling remain unavailable.",
     note: "Research comparison only. MSS alternative uses the same entry and targets; no engine strategy rule is changed."
   };
   return {

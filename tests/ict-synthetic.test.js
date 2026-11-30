@@ -5,7 +5,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount } = require("../ict-engine");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession } = require("../ict-engine");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -139,4 +139,31 @@ test("premium discount classification uses explicit range equilibrium", () => {
   assert.equal(classifyPremiumDiscount(110, 80, 120).zone, "PREMIUM");
   assert.equal(classifyPremiumDiscount(100, 80, 120).zone, "EQUILIBRIUM");
   assert.equal(classifyPremiumDiscount(100, 120, 80), null);
+});
+
+test("OTE band is calculated in the correct direction from explicit swing anchors", () => {
+  assert.deepEqual(calculateOTE("BUY", 100, 200), { direction: "BUY", lower: 121, upper: 138 });
+  assert.deepEqual(calculateOTE("SELL", 100, 200), { direction: "SELL", lower: 162, upper: 179 });
+  assert.equal(calculateOTE("BUY", 200, 100), null);
+  assert.equal(calculateOTE("HOLD", 100, 200), null);
+});
+
+test("OTE rejects invalid ratios and missing anchors", () => {
+  assert.equal(calculateOTE("BUY", 1, 2, [0.8, 0.7]), null);
+  assert.equal(calculateOTE("BUY", NaN, 2), null);
+});
+
+test("session windows follow IANA timezone DST changes", () => {
+  const london = [{ start: "08:00", end: "10:00" }];
+  assert.equal(isWithinSession("2026-01-15T08:30:00Z", "Europe/London", london), true);
+  assert.equal(isWithinSession("2026-07-15T08:30:00Z", "Europe/London", london), false);
+  assert.equal(isWithinSession("2026-07-15T07:30:00Z", "Europe/London", london), true);
+});
+
+test("session helper supports overnight windows and rejects invalid inputs", () => {
+  const overnight = [{ start: "22:00", end: "02:00" }];
+  assert.equal(isWithinSession("2026-01-15T23:30:00Z", "UTC", overnight), true);
+  assert.equal(isWithinSession("2026-01-15T03:00:00Z", "UTC", overnight), false);
+  assert.equal(isWithinSession("2026-01-15T23:30:00Z", "Bad/Timezone", overnight), false);
+  assert.equal(isWithinSession("invalid", "UTC", overnight), false);
 });

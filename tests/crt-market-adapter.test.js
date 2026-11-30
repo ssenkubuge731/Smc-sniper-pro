@@ -1,0 +1,64 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { prepareCRTInput, evaluateCRTMarketData } = require("../crt-market-adapter");
+
+const ref = { epoch: 1, open: 105, high: 110, low: 100, close: 106, completed: true };
+const sweep = { epoch: 2, open: 102, high: 106, low: 98, close: 104, completed: true };
+const dist = { epoch: 3, open: 102, high: 105, low: 101, close: 104, completed: true };
+const inside = { epoch: 2, open: 104, high: 108, low: 102, close: 105, completed: true };
+const inside2 = { epoch: 3, open: 105, high: 107, low: 103, close: 106, completed: true };
+const laterSweep = { epoch: 4, open: 102, high: 106, low: 98, close: 104, completed: true };
+const laterDist = { epoch: 5, open: 102, high: 105, low: 101, close: 104, completed: true };
+const ltf = {
+  mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
+  mssTimestamp: 6, displacementTimestamp: 7, retestTimestamp: 8,
+  entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
+  currentPrice: 101, entryPrice: 101
+};
+const base = {
+  mode: "SCALPING", htfTimeframe: "M15", ltfTimeframe: "M1",
+  reference: ref, sweep, ltf, killZoneValid: true,
+  options: { requireKillZone: false }
+};
+
+const cases = [
+  ["CLASSIC_3_CANDLE", { distributionCandle: dist }],
+  ["TWO_CANDLE", {}],
+  ["INSIDE_BAR", { reference: ref, insideBar: inside, sweep: laterSweep }],
+  ["MULTIPLE_INSIDE_CANDLES", { reference: ref, insideCandles: [inside, inside2], sweep: laterSweep }],
+  ["MULTIPLE_CANDLE", { reference: ref, sweep, distributionCandles: [dist, laterDist] }],
+  ["TIME_BASED_SESSION", { distributionCandle: dist, sessionModel: "SESSION_SWEEP",
+    sessionNames: ["NEW_YORK_AM"], sweep: { ...sweep, epoch: "2026-11-28T13:00:00Z" },
+    reference: { ...ref, epoch: "2026-11-28T12:00:00Z" },
+    distributionCandle: { ...dist, epoch: "2026-11-28T14:00:00Z" },
+    ltf: { ...ltf, mssTimestamp: "2026-11-28T15:00:00Z",
+      displacementTimestamp: "2026-11-28T15:01:00Z", retestTimestamp: "2026-11-28T15:02:00Z" } }]
+];
+for (const [model, extra] of cases) {
+  const result = prepareCRTInput({ ...base, model, ...extra });
+  assert.equal(result.valid, true, model + " adapter payload should prepare");
+  assert.equal(result.input.model, model);
+  assert.equal(result.input.reference.timestamp !== undefined, true);
+  assert.equal(result.input.ltf.mssTimestamp !== undefined, true);
+}
+
+assert.equal(prepareCRTInput({ ...base, model: "CLASSIC_3_CANDLE",
+  distributionCandle: { ...dist, completed: false } }).reason, "CRT_COMPLETED_CANDLE_REQUIRED");
+assert.equal(prepareCRTInput({ ...base, model: "CLASSIC_3_CANDLE" }).reason,
+  "CRT_COMPLETED_CANDLE_REQUIRED");
+assert.equal(prepareCRTInput({ ...base, model: "MULTIPLE_INSIDE_CANDLES",
+  insideCandles: [inside] }).reason, "MULTIPLE_INSIDE_CANDLES_REQUIRED");
+assert.equal(prepareCRTInput({ ...base, model: "CLASSIC_3_CANDLE",
+  mode: "SWING", distributionCandle: dist }).reason, "CRT_TIMEFRAME_PAIR_NOT_APPROVED");
+assert.equal(prepareCRTInput({ ...base, model: "CLASSIC_3_CANDLE",
+  ltf: { ...ltf, retestTimestamp: undefined }, distributionCandle: dist }).reason,
+  "CRT_LTF_CONFIRMATION_TIMESTAMP_REQUIRED");
+
+const good = evaluateCRTMarketData({ ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist });
+assert.equal(good.signal, "BUY");
+assert.equal(good.execution, "SIGNAL_ONLY_DEMO");
+const missing = evaluateCRTMarketData({ ...base, model: "CLASSIC_3_CANDLE" });
+assert.equal(missing.signal, "WAIT");
+assert.equal(missing.reason, "CRT_COMPLETED_CANDLE_REQUIRED");
+
+console.log("CRT market adapter tests passed");

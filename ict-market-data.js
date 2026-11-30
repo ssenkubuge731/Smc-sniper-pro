@@ -7,7 +7,7 @@
  */
 "use strict";
 
-const { validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement } = require("./ict-engine");
+const { validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG } = require("./ict-engine");
 
 const MODE_TIMEFRAMES = Object.freeze({
   scalping: ["M1", "M5"],
@@ -71,14 +71,17 @@ function validateInput(input) {
   if (!MODE_TIMEFRAMES[mode]) return "UNSUPPORTED_MODE";
   if (!MODE_TIMEFRAMES[mode].includes(timeframe)) return "TIMEFRAME_NOT_ALLOWED";
   if (!instrument) return "MISSING_INSTRUMENT";
-  const required = ["swingLookback", "liquidityTolerance", "displacementBodyRatio", "minimumDisplacementRange"];
+  const required = ["swingLookback", "liquidityTolerance", "displacementBodyRatio", "minimumDisplacementRange", "fvgInvalidationRule", "setupInvalidationRule", "maximumSetupAgeBars"];
   const missingConfig = required.filter((key) => config[key] === undefined || config[key] === null);
   if (missingConfig.length) return { reason: "DETECTOR_CONFIG_REQUIRED", missingConfig };
   if (!Number.isInteger(config.swingLookback) || config.swingLookback < 1 ||
       !Number.isFinite(config.liquidityTolerance) || config.liquidityTolerance < 0 ||
       !Number.isFinite(config.displacementBodyRatio) || config.displacementBodyRatio <= 0 ||
       config.displacementBodyRatio > 1 ||
-      !Number.isFinite(config.minimumDisplacementRange) || config.minimumDisplacementRange < 0) {
+      !Number.isFinite(config.minimumDisplacementRange) || config.minimumDisplacementRange < 0 ||
+      config.fvgInvalidationRule !== "CLOSE_BEYOND_FAR_EDGE" ||
+      config.setupInvalidationRule !== "CLOSE_BEYOND_SWEEP_EXTREME" ||
+      !Number.isInteger(config.maximumSetupAgeBars) || config.maximumSetupAgeBars < 1) {
     return "INVALID_DETECTOR_CONFIG";
   }
   if (!validSeries(candles)) return "INVALID_CANDLE_SERIES";
@@ -191,5 +194,5 @@ function analyzeICTCandles(input = {}) {
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
 };

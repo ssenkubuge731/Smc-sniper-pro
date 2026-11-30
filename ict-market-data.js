@@ -97,6 +97,55 @@ function validateInput(input) {
  * displacement -> later directional FVG. The full sequence is observational
  * only; entry, OTE, kill-zone and risk checks remain in the separate gate.
  */
+/** Track the FVG from the candle after formation; no policy is implicit. */
+function trackFVGLifecycle(candles, fvg, config) {
+  if (!Array.isArray(candles) || !fvg || !config ||
+      config.fvgInvalidationRule !== "CLOSE_BEYOND_FAR_EDGE") {
+    return { status: "WAIT", reason: "FVG_LIFECYCLE_CONFIG_REQUIRED" };
+  }
+  let status = "FRESH";
+  let lastTouchedIndex = null;
+  for (let i = fvg.index + 1; i < candles.length; i += 1) {
+    const candle = candles[i];
+    const inversion = detectIFVG(fvg, candle);
+    if (inversion) return { status: "INVALIDATED", reason: "FVG_CLOSE_BEYOND_FAR_EDGE",
+      invalidatedAtIndex: i, invalidatedAt: candle.timestamp, inversion };
+    const interaction = classifyFVGInteraction(fvg, candle);
+    if (interaction === "FULLY_FILLED") {
+      status = "FULLY_MITIGATED";
+      lastTouchedIndex = i;
+    } else if (interaction === "PARTIALLY_MITIGATED" && status === "FRESH") {
+      status = "PARTIALLY_MITIGATED";
+      lastTouchedIndex = i;
+    }
+  }
+  return { status, lastTouchedIndex,
+    lastTouchedAt: lastTouchedIndex === null ? null : candles[lastTouchedIndex].timestamp };
+}
+
+/** A setup is invalid if price closes through the originating sweep extreme. */
+function trackSetupLifecycle(candles, sweep, fvg, config) {
+  if (!Array.isArray(candles) || !sweep || !fvg || !config ||
+      config.setupInvalidationRule !== "CLOSE_BEYOND_SWEEP_EXTREME" ||
+      !Number.isInteger(config.maximumSetupAgeBars) || config.maximumSetupAgeBars < 1) {
+    return { status: "WAIT", reason: "SETUP_LIFECYCLE_CONFIG_REQUIRED" };
+  }
+  const sweepCandle = candles[sweep.index];
+  if (!sweepCandle) return { status: "WAIT", reason: "SWEEP_CANDLE_MISSING" };
+  for (let i = fvg.index + 1; i < candles.length; i += 1) {
+    const invalid = sweep.direction === "BUY"
+      ? candles[i].close < sweepCandle.low
+      : candles[i].close > sweepCandle.high;
+    if (invalid) return { status: "INVALIDATED", reason: "CLOSE_BEYOND_SWEEP_EXTREME",
+      invalidatedAtIndex: i, invalidatedAt: candles[i].timestamp };
+  }
+  const ageBars = candles.length - 1 - fvg.index;
+  if (ageBars > config.maximumSetupAgeBars) {
+    return { status: "STALE", reason: "MAXIMUM_SETUP_AGE_EXCEEDED", ageBars };
+  }
+  return { status: "ACTIVE", ageBars };
+}
+
 function deriveICTSequence(candles, config) {
   const allPivots = findPivots(candles, config.swingLookback);
   const confirmedPivots = allPivots;
@@ -170,11 +219,29 @@ function deriveICTSequence(candles, config) {
         break;
       }
     }
-    sequences.push({
-      status: fvg ? "OBSERVED_NOT_ENTRY" : "WAITING_FOR_FVG",
-      reason: fvg ? "ICT_SEQUENCE_OBSERVED_NOT_ENTRY" : "WAITING_FOR_DIRECTIONAL_FVG",
-      sweep, mss, displacement, fvg
-    });
+    if (!fvg) {
+      sequences.push({ status: "WAITING_FOR_FVG", reason: "WAITING_FOR_DIRECTIONAL_FVG",
+        sweep, mss, displacement, fvg: null });
+      continue;
+    }
+    const fvgLifecycle = trackFVGLifecycle(candles, fvg, config);
+    const setupLifecycle = trackSetupLifecycle(candles, sweep, fvg, config);
+    let status = "FVG_FRESH";
+    let reason = "FVG_FRESH_UNMITIGATED";
+    if (setupLifecycle.status === "INVALIDATED" || fvgLifecycle.status === "INVALIDATED") {
+      status = "INVALIDATED";
+      reason = setupLifecycle.status === "INVALIDATED" ? setupLifecycle.reason : fvgLifecycle.reason;
+    } else if (setupLifecycle.status === "STALE") {
+      status = "STALE";
+      reason = setupLifecycle.reason;
+    } else if (fvgLifecycle.status === "FULLY_MITIGATED") {
+      status = "FULLY_MITIGATED";
+      reason = "FVG_FULLY_MITIGATED";
+    } else if (fvgLifecycle.status === "PARTIALLY_MITIGATED") {
+      status = "PARTIALLY_MITIGATED";
+      reason = "FVG_PARTIALLY_MITIGATED";
+    }
+    sequences.push({ status, reason, sweep, mss, displacement, fvg, fvgLifecycle, setupLifecycle });
   }
 
   const latestSequence = sequences[sequences.length - 1] || null;

@@ -11,7 +11,7 @@ const laterSweep = { epoch: 4, open: 102, high: 106, low: 98, close: 104, comple
 const laterDist = { epoch: 5, open: 102, high: 105, low: 101, close: 104, completed: true };
 const ltf = {
   mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
-  mssTimestamp: 6, displacementTimestamp: 7, retestTimestamp: 8,
+  mssTimestamp: 900006, displacementTimestamp: 900007, retestTimestamp: 900008,
   entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
   currentPrice: 101, entryPrice: 101
 };
@@ -66,6 +66,29 @@ assert.equal(closeAnchoredWait.signal, "WAIT");
 assert.equal(closeAnchoredWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
   "explicit LTF anchor at HTF close must reject confirmations formed before the HTF candle closes");
 
+// HTF close boundary is open time + selected HTF duration. The first LTF
+// confirmation at the exact close boundary is allowed; any earlier event waits.
+const exactCloseAllowed = evaluateCRTMarketData({
+  ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
+  ltf: { ...ltf, mssTimestamp: 900003, displacementTimestamp: 900004, retestTimestamp: 900005 }
+});
+assert.equal(exactCloseAllowed.signal, "BUY",
+  "LTF confirmation may begin at the HTF close boundary");
+
+const earlyThanClose = evaluateCRTMarketData({
+  ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
+  ltf: { ...ltf, mssTimestamp: 899999, displacementTimestamp: 900004, retestTimestamp: 900005 }
+});
+assert.equal(earlyThanClose.signal, "WAIT");
+assert.equal(earlyThanClose.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
+  "MSS before the HTF candle close must be rejected");
+
+const unsupportedHtfClose = evaluateCRTMarketData({
+  ...base, htfTimeframe: "M5", model: "CLASSIC_3_CANDLE", distributionCandle: dist
+});
+assert.equal(unsupportedHtfClose.signal, "WAIT");
+assert.equal(unsupportedHtfClose.reason, "CRT_HTF_CLOSE_BOUNDARY_UNAVAILABLE");
+
 const good = evaluateCRTMarketData({ ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist });
 assert.equal(good.signal, "BUY");
 assert.equal(good.execution, "SIGNAL_ONLY_DEMO");
@@ -76,7 +99,7 @@ assert.equal(missing.reason, "CRT_COMPLETED_CANDLE_REQUIRED");
 
 const sellLtf = {
   mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
-  mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6,
+  mssTimestamp: 900004, displacementTimestamp: 900005, retestTimestamp: 900006,
   entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
   currentPrice: 109, entryPrice: 109
 };
@@ -89,7 +112,7 @@ const sell = evaluateCRTMarketData({
 assert.equal(sell.signal, "SELL");
 const chronologyWait = evaluateCRTMarketData({
   ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
-  ltf: { ...ltf, mssTimestamp: 2, displacementTimestamp: 4, retestTimestamp: 5 }
+  ltf: { ...ltf, mssTimestamp: 900002, displacementTimestamp: 900004, retestTimestamp: 900005 }
 });
 assert.equal(chronologyWait.signal, "WAIT");
 assert.equal(chronologyWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");

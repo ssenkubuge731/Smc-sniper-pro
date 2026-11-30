@@ -132,7 +132,7 @@ function trackSetupLifecycle(candles, sweep, fvg, config) {
   }
   const sweepCandle = candles[sweep.index];
   if (!sweepCandle) return { status: "WAIT", reason: "SWEEP_CANDLE_MISSING" };
-  for (let i = fvg.index + 1; i < candles.length; i += 1) {
+  for (let i = sweep.index + 1; i < candles.length; i += 1) {
     const invalid = sweep.direction === "BUY"
       ? candles[i].close < sweepCandle.low
       : candles[i].close > sweepCandle.high;

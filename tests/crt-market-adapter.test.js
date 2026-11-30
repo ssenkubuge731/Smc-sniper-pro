@@ -56,6 +56,16 @@ assert.equal(prepareCRTInput({ ...base, model: "CLASSIC_3_CANDLE",
   ltf: { ...ltf, retestTimestamp: undefined }, distributionCandle: dist }).reason,
   "CRT_LTF_CONFIRMATION_TIMESTAMP_REQUIRED");
 
+
+const closeAnchoredWait = evaluateCRTFromCandles({
+  ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
+  ltfAnchor: { ...dist, epoch: 9, completed: true },
+  ltf
+});
+assert.equal(closeAnchoredWait.signal, "WAIT");
+assert.equal(closeAnchoredWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
+  "explicit LTF anchor at HTF close must reject confirmations formed before the HTF candle closes");
+
 const good = evaluateCRTMarketData({ ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist });
 assert.equal(good.signal, "BUY");
 assert.equal(good.execution, "SIGNAL_ONLY_DEMO");

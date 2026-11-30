@@ -53,7 +53,7 @@ Every model supplies `reference` and `sweep`, plus the model-specific sequence b
 | `INSIDE_BAR` | `insideBar` — completed candle contained within the reference range |
 | `MULTIPLE_INSIDE_CANDLES` | `insideCandles` — at least two completed candles, each inside the original reference range |
 | `MULTIPLE_CANDLE` | `distributionCandles` — at least two completed distribution candles after the sweep |
-| `TIME_BASED_SESSION` | `distributionCandle` for `SESSION_SWEEP`; Monday reference, Tuesday sweep, and Wednesday/Thursday distribution for `TUESDAY_REVERSAL` |
+| `TIME_BASED_SESSION` | `distributionCandle` for `SESSION_SWEEP`; automatically detected completed Monday HTF range, Tuesday selected-session sweep, and Wednesday/Thursday directional distribution for `TUESDAY_REVERSAL` |
 
 For Time-Based/Session, `options.sessions` is the canonical selected session list. Valid New York wall-clock names are `ASIAN`, `LONDON_OPEN`, `NEW_YORK_AM`, and `LONDON_CLOSE`. The default is London Open and New York AM. Session selection is a timing filter, not a standalone entry signal. Use IANA timezone `America/New_York` through the engine's session helpers.
 

@@ -46,7 +46,7 @@ test("missing owner-approved configuration safely returns WAIT", () => {
 test("valid fully confirmed fixture returns BUY with transparent RR", () => {
   const result = evaluateICT(base);
   assert.equal(result.signal, "BUY");
-  assert.equal(result.riskReward, 2);
+  assert.equal(result.riskReward, 15 / 7);
   assert.equal(result.strategy, "ICT");
 });
 

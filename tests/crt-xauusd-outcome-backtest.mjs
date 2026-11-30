@@ -203,9 +203,10 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     if (!entryCandle) continue;
     // Never use the retest candle's later OHLC to decide an exit. It is the
     // entry-touch candle; outcome accounting starts on the next completed bar.
-    const holdBars = ltfBars.filter(bar => bar.timestamp > retestMs &&
-      bar.timestamp <= retestMs + HOLDING_HORIZON_MS[mode]);
-    const afterRetest = holdBars;
+    // Pass the complete available post-entry history. resolveTargetOutcome
+    // needs the first candle beyond maxHoldingMs to distinguish OPEN_AT_HORIZON
+    // from OPEN_AT_DATA_END; pre-truncating at the horizon hides that boundary.
+    const afterRetest = ltfBars.slice(upperBoundTimestamp(ltfBars, retestMs));
     const targets = {};
     for (const key of ["tp1", "tp2", "tp3"]) {
       const price = signal.targets?.[key];

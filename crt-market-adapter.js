@@ -183,6 +183,12 @@ function prepareCRTInput(payload = {}) {
   const anchorRole = modelResult.model === "CLASSIC_3_CANDLE" ||
     modelResult.model === "TIME_BASED_SESSION" ? "distributionCandle" :
     modelResult.model === "MULTIPLE_CANDLE" ? "distributionCandles" : "sweep";
+  if (payload.ltfAnchor !== undefined) {
+    const anchor = mapCompletedCandle(payload.ltfAnchor, "ltfAnchor");
+    if (!anchor.valid) return anchor;
+    mapped.ltfAnchor = anchor.candle;
+  }
+
   const ltfResult = mapLtfConfirmations(payload.ltf, anchorRole);
   if (!ltfResult.valid) return ltfResult;
   mapped.ltf = ltfResult.ltf;
@@ -433,11 +439,12 @@ function evaluateCRTFromCandles(payload = {}) {
   let ltf = payload.ltf || null;
   if (!ltf && Array.isArray(payload.ltfCandles)) {
     const model = detected.input.model;
-    const anchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION"
+    const defaultAnchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION"
       ? detected.input.distributionCandle
       : model === "MULTIPLE_CANDLE"
         ? detected.input.distributionCandles[detected.input.distributionCandles.length - 1]
         : detected.input.sweep;
+    const anchor = payload.ltfAnchor || defaultAnchor;
     const side = classifySweep(detected.input.reference, detected.input.sweep).direction;
     const evidence = detectCRTLtfEvidence({
       candles: payload.ltfCandles, side, anchorTimestamp: anchor.timestamp,
@@ -446,7 +453,12 @@ function evaluateCRTFromCandles(payload = {}) {
     if (!evidence.valid) return { signal: "WAIT", reason: evidence.reason, execution: "SIGNAL_ONLY_DEMO", detectedModel: detected.model };
     ltf = evidence.ltf;
   }
-  const merged = { ...detected.input, ltf: ltf || {} };
+  const merged = {
+    ...detected.input,
+    ...(payload.ltfAnchor ? { ltfAnchor: payload.ltfAnchor } : {}),
+    ...(payload.killZoneTimestamp !== undefined ? { killZoneTimestamp: payload.killZoneTimestamp } : {}),
+    ltf: ltf || {}
+  };
   const evaluated = evaluateCRT(merged);
   return { ...evaluated, detectedModel: detected.model };
 }

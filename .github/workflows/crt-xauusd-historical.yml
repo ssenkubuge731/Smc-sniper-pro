@@ -18,5 +18,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save --no-package-lock dukascopy-node@1.51.1
+      - run: npm install --no-save --no-package-lock adm-zip csv-parse
       - run: node tests/crt-xauusd-historical.mjs

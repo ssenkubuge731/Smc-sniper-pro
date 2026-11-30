@@ -3,7 +3,7 @@
 // Adapter boundary between website OHLC data and the independent CRT engine.
 // It accepts only explicitly role-assigned, completed candles. It never infers
 // candle roles or fabricates LTF confirmations from raw OHLC.
-const { evaluateCRT, validateCRTModel, validateCRTTimeframePair } = require("./crt-engine");
+const { evaluateCRT, validateCRTModel, validateCRTTimeframePair, CRT_SESSIONS_NY } = require("./crt-engine");
 
 function marketTimestamp(candle) {
   if (!candle || typeof candle !== "object") return null;
@@ -13,6 +13,71 @@ function marketTimestamp(candle) {
         : candle.time;
   if (value === undefined || value === null || value === "") return null;
   return value;
+}
+
+
+function timestampMilliseconds(value) {
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.abs(value) < 1e12 ? value * 1000 : value;
+  }
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function newYorkSessionParts(value) {
+  const milliseconds = timestampMilliseconds(value);
+  if (milliseconds === null) return null;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date(milliseconds));
+  const get = type => parts.find(part => part.type === type)?.value;
+  return {
+    date: get("year") + "-" + get("month") + "-" + get("day"),
+    minute: Number(get("hour")) * 60 + Number(get("minute")),
+    milliseconds
+  };
+}
+
+// Select the earliest completed HTF candle whose OPEN timestamp falls inside
+// a selected New York session. With multiple dates, use the latest available
+// session instance unless the caller supplies sessionDate (YYYY-MM-DD).
+function selectSessionReferenceCandle(candles, sessions = ["LONDON_OPEN", "NEW_YORK_AM"], sessionDate = null) {
+  if (!Array.isArray(candles) || !candles.length ||
+      !Array.isArray(sessions) || !sessions.length ||
+      !sessions.every(name => Object.prototype.hasOwnProperty.call(CRT_SESSIONS_NY, name))) {
+    return { valid: false, reason: "CRT_SESSION_REFERENCE_INPUT_INVALID" };
+  }
+  const candidates = [];
+  for (const source of candles) {
+    if (!source || source.completed !== true) continue;
+    const time = newYorkSessionParts(marketTimestamp(source));
+    if (!time || (sessionDate && time.date !== sessionDate)) continue;
+    for (const name of sessions) {
+      const [start, end] = CRT_SESSIONS_NY[name];
+      if (time.minute >= start && time.minute < end) {
+        candidates.push({ source, session: name, date: time.date, milliseconds: time.milliseconds });
+      }
+    }
+  }
+  if (!candidates.length) return { valid: false, reason: "CRT_SESSION_REFERENCE_CANDLE_NOT_FOUND" };
+  const latestDate = sessionDate || candidates.reduce((latest, item) => item.date > latest ? item.date : latest, "");
+  const latestSessionCandidates = candidates.filter(item => item.date === latestDate);
+  latestSessionCandidates.sort((a, b) => a.milliseconds - b.milliseconds);
+  const first = latestSessionCandidates[0];
+  const mapped = mapCompletedCandle(first.source, "reference");
+  if (!mapped.valid) return mapped;
+  return {
+    valid: true,
+    candle: mapped.candle,
+    session: first.session,
+    sessionDate: first.date
+  };
 }
 
 function mapCompletedCandle(candle, role) {
@@ -57,6 +122,16 @@ function prepareCRTInput(payload = {}) {
   const timeframe = validateCRTTimeframePair(mode, payload.htfTimeframe, payload.ltfTimeframe);
   if (!timeframe.valid) return { valid: false, reason: timeframe.reason };
 
+  const selectedSessions = payload.options && Array.isArray(payload.options.sessions)
+    ? payload.options.sessions
+    : Array.isArray(payload.sessionNames) ? payload.sessionNames : ["LONDON_OPEN", "NEW_YORK_AM"];
+  let sessionReference = null;
+  if (!payload.reference) {
+    sessionReference = selectSessionReferenceCandle(
+      payload.htfCandles, selectedSessions, payload.sessionDate || null
+    );
+    if (!sessionReference.valid) return sessionReference;
+  }
   const roles = ["reference", "sweep"];
   if (modelResult.model === "CLASSIC_3_CANDLE" || modelResult.model === "TIME_BASED_SESSION") {
     roles.push("distributionCandle");
@@ -90,7 +165,7 @@ function prepareCRTInput(payload = {}) {
       }
       mapped[role] = list;
     } else {
-      const item = mapCompletedCandle(payload[role], role);
+      const item = mapCompletedCandle(role === "reference" && sessionReference ? sessionReference.candleSource || sessionReference.candle : payload[role], role);
       if (!item.valid) return item;
       mapped[role] = item.candle;
     }
@@ -109,7 +184,7 @@ function prepareCRTInput(payload = {}) {
     "tuesdayReversalValid"]) {
     if (payload[field] !== undefined) mapped[field] = payload[field];
   }
-  return { valid: true, input: mapped, anchorRole };
+  return { valid: true, input: mapped, anchorRole, sessionReference };
 }
 
 function evaluateCRTMarketData(payload = {}) {
@@ -118,4 +193,4 @@ function evaluateCRTMarketData(payload = {}) {
   return evaluateCRT(prepared.input);
 }
 
-module.exports = { marketTimestamp, mapCompletedCandle, prepareCRTInput, evaluateCRTMarketData };
+module.exports = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, prepareCRTInput, evaluateCRTMarketData };

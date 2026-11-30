@@ -285,6 +285,26 @@ try {
       console.log(JSON.stringify(result));
     }
   }
+  const overlapGroups = new Map();
+  for (const result of results) for (const sweepTimestamp of result.tradeKeys || []) {
+    const key = result.mode + "|" + result.timeframePair + "|" + sweepTimestamp;
+    if (!overlapGroups.has(key)) overlapGroups.set(key, new Set());
+    overlapGroups.get(key).add(result.model);
+  }
+  const overlapStats = {
+    sharedSweepKeysAcrossModels: [...overlapGroups.values()].filter(set => set.size > 1).length,
+    maximumModelsOnOneSweep: Math.max(0, ...[...overlapGroups.values()].map(set => set.size)),
+    sharedModelPairs: {}
+  };
+  for (const set of overlapGroups.values()) {
+    const models = [...set].sort();
+    if (models.length < 2) continue;
+    for (let a = 0; a < models.length; a++) for (let b = a + 1; b < models.length; b++) {
+      const pair = models[a] + " + " + models[b];
+      overlapStats.sharedModelPairs[pair] = (overlapStats.sharedModelPairs[pair] || 0) + 1;
+    }
+  }
+  console.log("CRT_MODEL_OVERLAP_REPORT " + JSON.stringify(overlapStats));
   const report = {
     report: "CRT XAUUSD historical trade-outcome backtest",
     dataset: "sepaulresearch/market-datasets XAUUSD raw-spread multi-timeframe archive",

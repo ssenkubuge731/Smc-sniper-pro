@@ -208,6 +208,24 @@ const tuesdayLtf = { ...goodLtfBuy, mssTimestamp:"2026-12-02T15:05:00Z", displac
 const tuesdayResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:tuesdaySweep, distributionCandle:wednesdayDist, sessionNames:["NEW_YORK_AM"], ltf:tuesdayLtf, nextBuySideLiquidity:118 });
 assert.equal(tuesdayResult.signal, "BUY");
 assert.equal(tuesdayResult.setup, "TUESDAY_REVERSAL");
+const prematureTuesdayLtf = {
+  ...tuesdayLtf,
+  mssTimestamp:"2026-12-01T13:35:00Z",
+  displacementTimestamp:"2026-12-01T13:40:00Z",
+  retestTimestamp:"2026-12-01T13:45:00Z"
+};
+assert.equal(rawEvaluateCRT({
+  model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL",
+  reference:mondayRange, sweep:tuesdaySweep, distributionCandle:wednesdayDist,
+  sessionNames:["NEW_YORK_AM"], ltf:prematureTuesdayLtf
+}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
+  "Tuesday reversal LTF confirmations must wait until after Wednesday/Thursday distribution");
+assert.equal(rawEvaluateCRT({
+  model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP",
+  reference:sessionRef, sweep:sessionSweep, distributionCandle:sessionDistribution,
+  sessionNames:["NOT_A_SESSION"], ltf:sessionLtf
+}).reason, "SESSION_NAME_NOT_RECOGNIZED",
+  "unknown session selections must be rejected explicitly");
 assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:{...tuesdaySweep,timestamp:"2026-11-30T13:30:00Z"}, distributionCandle:wednesdayDist, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_AND_TUESDAY_SWEEP");
 assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:tuesdaySweep, distributionCandle:{...wednesdayDist,timestamp:"2026-12-05T15:00:00Z"}, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "TUESDAY_REVERSAL_DISTRIBUTION_MUST_FOLLOW_ON_WEDNESDAY_OR_THURSDAY");
 
@@ -319,6 +337,10 @@ assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true,
   "LTF_MSS_NOT_CONFIRMED");
 assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, ltf: goodLtfBuy }).reason,
   "KILL_ZONE_NOT_CONFIRMED", "kill-zone filter is mandatory by default");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { requireKillZone: false }
+}).signal, "BUY", "kill-zone is a configurable timing filter, not a standalone signal");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, displacement: false }

@@ -236,7 +236,8 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     referencesChecked, htfSequencesDetected: detected, ltfEvidenceReady: ltfReady,
     rrQualifiedBeforeSweepDeduplication: rrQualified, uniqueTrades: trades.length,
     targetOutcomes: targetSummary, waitReasons: reasons,
-    sampleTrades: trades.slice(0, 5),\n    tradeKeys: trades.map(t => t.sweepTimestamp)
+    sampleTrades: trades.slice(0, 5),
+    tradeKeys: trades.map(t => t.sweepTimestamp)
   };
 }
 

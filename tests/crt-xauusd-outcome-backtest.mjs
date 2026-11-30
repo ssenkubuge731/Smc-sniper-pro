@@ -219,10 +219,24 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     }
     const sweepStop = side === "BUY" ? sequence.input.sweep.low : sequence.input.sweep.high;
     const mssStop = side === "BUY" ? evidence.ltf.mssSwingLow : evidence.ltf.mssSwingHigh;
-    const validMssStop = Number.isFinite(mssStop) &&
-      (side === "BUY" ? mssStop < signal.entry : mssStop > signal.entry);
+    const zone = evidence.ltf.entryZone;
+    // Match engine geometry: MSS extreme must sit beyond the full entry zone.
+    const validMssStop = Number.isFinite(mssStop) && zone &&
+      (side === "BUY" ? mssStop < zone.low : mssStop > zone.high);
     const riskDistance = Math.abs(signal.entry - signal.stopLoss);
     const mssRiskDistance = validMssStop ? Math.abs(signal.entry - mssStop) : null;
+    const mssStopTargets = {};
+    if (validMssStop) for (const key of ["tp1", "tp2", "tp3"]) {
+      const price = signal.targets?.[key];
+      if (!Number.isFinite(price)) continue;
+      mssStopTargets[key] = resolveTargetOutcome({
+        candles: afterRetest, side: signal.signal, entry: signal.entry,
+        stopLoss: mssStop, target: price, entryCandle,
+        maxHoldingMs: HOLDING_HORIZON_MS[mode], startTimestamp: retestMs
+      });
+    }
+    const mssStopRrToTp2 = validMssStop && Number.isFinite(signal.targets?.tp2) && mssRiskDistance > 0
+      ? Math.abs(signal.targets.tp2 - signal.entry) / mssRiskDistance : null;
     trades.push({
       model, mode, htf: htfName, ltf: ltfName, side: signal.signal,
       referenceTimestamp: sequence.input.reference.timestamp,
@@ -235,7 +249,8 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       sweepStopRiskDistance: Math.abs(signal.entry - sweepStop),
       mssStopRiskDistance: mssRiskDistance,
       mssStopWouldBeWider: mssRiskDistance !== null ? mssRiskDistance > riskDistance : null,
-      rrToTp2: signal.rr, outcomes: targets
+      rrToTp2: signal.rr, outcomes: targets,
+      mssStopRrToTp2, mssStopOutcomes: mssStopTargets
     });
   }
   const targetSummary = {};
@@ -245,14 +260,29 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
   }
   const sortedRisk = trades.map(t => t.riskDistance).filter(Number.isFinite).sort((a, b) => a - b);
   const quantile = q => sortedRisk.length ? Number(sortedRisk[Math.min(sortedRisk.length - 1, Math.floor((sortedRisk.length - 1) * q))].toFixed(6)) : null;
+  const mssRiskValues = trades.map(t => t.mssStopRiskDistance).filter(Number.isFinite).sort((a,b)=>a-b);
+  const mssQuantile = q => mssRiskValues.length ? Number(mssRiskValues[Math.min(mssRiskValues.length - 1, Math.floor((mssRiskValues.length - 1) * q))].toFixed(6)) : null;
+  const stopMethodComparison = {};
+  for (const key of ["tp1", "tp2", "tp3"]) {
+    const base = trades.filter(t => t.outcomes[key]).map(t => t.outcomes[key]);
+    const mss = trades.filter(t => t.mssStopOutcomes[key]).map(t => t.mssStopOutcomes[key]);
+    if (base.length || mss.length) stopMethodComparison[key] = {
+      sweepExtreme: base.length ? summarizeOutcomes(base) : null,
+      mssStructure: mss.length ? summarizeOutcomes(mss) : null,
+      comparableTrades: mss.length
+    };
+  }
   const riskAudit = {
     stopSourceCounts: trades.reduce((a, t) => { a[t.stopSource] = (a[t.stopSource] || 0) + 1; return a; }, {}),
-    riskDistancePriceQuantiles: { min: quantile(0), p10: quantile(0.10), median: quantile(0.50), p90: quantile(0.90), max: quantile(1) },
+    sweepStopRiskDistancePriceQuantiles: { min: quantile(0), p10: quantile(0.10), median: quantile(0.50), p90: quantile(0.90), max: quantile(1) },
+    mssStopRiskDistancePriceQuantiles: { min: mssQuantile(0), p10: mssQuantile(0.10), median: mssQuantile(0.50), p90: mssQuantile(0.90), max: mssQuantile(1) },
     medianRiskPctOfEntry: trades.length ? Number([...trades].map(t => t.riskPctOfEntry).filter(Number.isFinite).sort((a,b)=>a-b)[Math.floor(trades.length/2)]?.toFixed(6) ?? null) : null,
-    mssStopComparableTrades: trades.filter(t => t.mssStopRiskDistance !== null).length,
+    mssStopComparableTrades: mssRiskValues.length,
     mssStopWouldBeWiderCount: trades.filter(t => t.mssStopWouldBeWider === true).length,
     mssStopWouldBeNarrowerCount: trades.filter(t => t.mssStopWouldBeWider === false && t.mssStopRiskDistance !== null).length,
-    note: "Descriptive stop-distance audit only. No arbitrary minimum-risk threshold and no replacement of engine stop rules."
+    stopMethodComparison,
+    costModel: "NOT_APPLIED: no broker-specific spread, commission, swap, slippage or latency assumptions are invented.",
+    note: "Research comparison only. MSS alternative uses the same entry and targets; no engine strategy rule is changed."
   };
   return {
     instrument: "XAUUSD", model, mode, timeframePair: htfName + "->" + ltfName,

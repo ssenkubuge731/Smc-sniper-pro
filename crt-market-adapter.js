@@ -197,6 +197,104 @@ function prepareCRTInput(payload = {}) {
 }
 
 
+function newYorkWeekday(value) {
+  const milliseconds = timestampMilliseconds(value);
+  if (milliseconds === null) return null;
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", weekday: "long"
+  }).format(new Date(milliseconds));
+}
+
+function shiftCalendarDate(date, days) {
+  const parts = date.split("-").map(Number);
+  const value = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days));
+  return value.toISOString().slice(0, 10);
+}
+
+function isInSelectedSession(value, sessions) {
+  const time = newYorkSessionParts(value);
+  if (!time) return false;
+  return sessions.some(name => {
+    const window = CRT_SESSIONS_NY[name];
+    return window && time.minute >= window[0] && time.minute < window[1];
+  });
+}
+
+function detectTuesdayReversal(payload, model) {
+  if (!Array.isArray(payload.htfCandles)) {
+    return { valid: false, signal: "WAIT", reason: "CRT_HTF_CANDLES_REQUIRED" };
+  }
+  const selectedSessions = payload.options && Array.isArray(payload.options.sessions)
+    ? payload.options.sessions
+    : Array.isArray(payload.sessionNames) ? payload.sessionNames : ["LONDON_OPEN", "NEW_YORK_AM"];
+  if (!selectedSessions.length || !selectedSessions.every(name =>
+    Object.prototype.hasOwnProperty.call(CRT_SESSIONS_NY, name))) {
+    return { valid: false, signal: "WAIT", reason: "CRT_SESSION_SELECTION_INVALID" };
+  }
+  const completed = payload.htfCandles.map((source, index) => {
+    const mapped = mapCompletedCandle(source, "htfCandles[" + index + "]");
+    if (!mapped.valid) return null;
+    const milliseconds = timestampMilliseconds(mapped.candle.timestamp);
+    const local = newYorkSessionParts(mapped.candle.timestamp);
+    return milliseconds === null || !local ? null : {
+      candle: mapped.candle, milliseconds, date: local.date,
+      weekday: newYorkWeekday(mapped.candle.timestamp)
+    };
+  }).filter(Boolean).sort((a, b) => a.milliseconds - b.milliseconds);
+
+  const tuesdays = completed.filter(item => item.weekday === "Tuesday" &&
+    isInSelectedSession(item.candle.timestamp, selectedSessions));
+  if (!tuesdays.length) {
+    return { valid: false, signal: "WAIT", reason: "TUESDAY_REVERSAL_SESSION_SWEEP_NOT_FOUND" };
+  }
+
+  for (const tuesday of tuesdays) {
+    const mondayDate = shiftCalendarDate(tuesday.date, -1);
+    const monday = completed.filter(item => item.date === mondayDate && item.weekday === "Monday");
+    if (!monday.length) continue;
+    const mondayRange = {
+      timestamp: monday[0].candle.timestamp,
+      open: monday[0].candle.open,
+      high: Math.max(...monday.map(item => item.candle.high)),
+      low: Math.min(...monday.map(item => item.candle.low)),
+      close: monday[monday.length - 1].candle.close
+    };
+    const sweepResult = classifySweep(mondayRange, tuesday.candle);
+    if (!sweepResult.valid) {
+      if (sweepResult.reason === "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION" ||
+          sweepResult.reason === "BOTH_SIDES_SWEPT") {
+        return { valid: false, signal: "WAIT", reason: sweepResult.reason };
+      }
+      continue;
+    }
+    const distribution = completed.find(item =>
+      item.milliseconds > tuesday.milliseconds &&
+      (item.weekday === "Wednesday" || item.weekday === "Thursday") &&
+      (sweepResult.direction === "BUY"
+        ? item.candle.close > item.candle.open
+        : item.candle.close < item.candle.open));
+    if (!distribution) continue;
+
+    const input = {
+      model: model.model, mode: payload.mode,
+      htfTimeframe: payload.htfTimeframe, ltfTimeframe: payload.ltfTimeframe,
+      reference: mondayRange, sweep: tuesday.candle,
+      distributionCandle: distribution.candle,
+      options: { ...(payload.options || {}) },
+      sessionNames: selectedSessions,
+      sessionModel: "TUESDAY_REVERSAL",
+      killZoneTimestamp: tuesday.candle.timestamp
+    };
+    return {
+      valid: true, signal: "WAIT",
+      reason: "CRT_TUESDAY_REVERSAL_SEQUENCE_DETECTED_AWAITING_LTF_CONFIRMATIONS",
+      model: model.model, reference: mondayRange, sweep: tuesday.candle,
+      distributionCandle: distribution.candle, input
+    };
+  }
+  return { valid: false, signal: "WAIT", reason: "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_TUESDAY_SWEEP_AND_WEDNESDAY_THURSDAY_DISTRIBUTION" };
+}
+
 function detectCRTSequence(payload = {}) {
   const modelResult = validateCRTModel(payload.model);
   if (!modelResult.valid) return { valid: false, signal: "WAIT", reason: modelResult.reason };
@@ -204,7 +302,7 @@ function detectCRTSequence(payload = {}) {
   const timeframe = validateCRTTimeframePair(mode, payload.htfTimeframe, payload.ltfTimeframe);
   if (!timeframe.valid) return { valid: false, signal: "WAIT", reason: timeframe.reason };
   if (payload.sessionModel === "TUESDAY_REVERSAL") {
-    return { valid: false, signal: "WAIT", reason: "TUESDAY_REVERSAL_REQUIRES_EXPLICIT_MONDAY_RANGE_AND_WEEKDAY_SEQUENCE" };
+    return detectTuesdayReversal(payload, modelResult);
   }
   if (!Array.isArray(payload.htfCandles)) {
     return { valid: false, signal: "WAIT", reason: "CRT_HTF_CANDLES_REQUIRED" };

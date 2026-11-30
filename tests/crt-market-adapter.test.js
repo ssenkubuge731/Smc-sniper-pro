@@ -35,9 +35,9 @@ const cases = [
       displacementTimestamp: "2026-11-28T15:01:00Z", retestTimestamp: "2026-11-28T15:02:00Z" } }]
 ];
 for (const [model, extra] of cases) {
-  const caseLtf = model === "MULTIPLE_CANDLE"
+  const caseLtf = extra.ltf || (model === "MULTIPLE_CANDLE"
     ? { ...ltf, mssTimestamp: 906, displacementTimestamp: 907, retestTimestamp: 908 }
-    : ltf;
+    : ltf);
   const payload = { ...base, model, ...extra, ltf: caseLtf };
   const result = prepareCRTInput(payload);
   assert.equal(result.valid, true, model + " adapter payload should prepare");

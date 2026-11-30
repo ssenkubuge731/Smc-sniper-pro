@@ -248,7 +248,8 @@ function getNewYorkWeekday(timestamp) {
 function validateTimeBasedSession(reference, sweep, distribution, input) {
   const sessionModel = input.sessionModel || "SESSION_SWEEP";
   const sweepTime = candleTime(sweep), referenceTime = candleTime(reference);
-  if (sweepTime === null || referenceTime === null) return { valid: false, reason: "SESSION_CANDLE_TIMESTAMP_REQUIRED" };
+  const sessionSweepTime = candleTime({ timestamp: input.killZoneTimestamp ?? sweep.timestamp });
+  if (sweepTime === null || referenceTime === null || sessionSweepTime === null) return { valid: false, reason: "SESSION_CANDLE_TIMESTAMP_REQUIRED" };
   // One canonical setting: options.sessions. Legacy sessionNames is accepted
   // only when options.sessions is absent, preventing UI/engine disagreement.
   const configuredSessions = input.options && input.options.sessions !== undefined
@@ -259,11 +260,11 @@ function validateTimeBasedSession(reference, sweep, distribution, input) {
   if (!validateCrtSessions(configuredSessions)) {
     return { valid: false, reason: "SESSION_NAME_NOT_RECOGNIZED" };
   }
-  if (!isInCrtKillZone(sweepTime, configuredSessions)) return { valid: false, reason: "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW" };
+  if (!isInCrtKillZone(sessionSweepTime, configuredSessions)) return { valid: false, reason: "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW" };
   const side = classifySweep(reference, sweep).direction;
   if (sessionModel === "SESSION_SWEEP") return validateThreeCandleSequence(reference, sweep, distribution, side);
   if (sessionModel !== "TUESDAY_REVERSAL") return { valid: false, reason: "TIME_SESSION_MODEL_NOT_RECOGNIZED" };
-  if (getNewYorkWeekday(referenceTime) !== 1 || getNewYorkWeekday(sweepTime) !== 2)
+  if (getNewYorkWeekday(referenceTime) !== 1 || getNewYorkWeekday(sessionSweepTime) !== 2)
     return { valid: false, reason: "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_AND_TUESDAY_SWEEP" };
   const distributionTime = candleTime(distribution), distributionDay = getNewYorkWeekday(distributionTime);
   if (distributionTime === null || ![3, 4].includes(distributionDay) || !(referenceTime < sweepTime && sweepTime < distributionTime))
@@ -361,7 +362,8 @@ function evaluateCRT(input) {
   if (ltf.displacement !== true) {
     return { signal: "WAIT", reason: "LTF_DISPLACEMENT_NOT_CONFIRMED", direction: side };
   }
-  const ltfAnchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION" ? input.distributionCandle : model === "MULTIPLE_CANDLE" ? input.distributionCandles[input.distributionCandles.length - 1] : sweep;
+  const defaultLtfAnchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION" ? input.distributionCandle : model === "MULTIPLE_CANDLE" ? input.distributionCandles[input.distributionCandles.length - 1] : sweep;
+  const ltfAnchor = input.ltfAnchor || defaultLtfAnchor;
   const ltfSequence = validateLtfConfirmationSequence(ltfAnchor, ltf);
   if (!ltfSequence.valid) {
     return { signal: "WAIT", reason: ltfSequence.reason, direction: side };

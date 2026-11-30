@@ -82,7 +82,7 @@ jobs:
           # Worker routes: root path is intentionally not a health endpoint (returns 404). Check public status/config routes instead.
           launch MT5-public-status curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status
           launch MT5-public-config curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-config
-          launch Deriv-public-WebSocket timeout 12s node -e "const w=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');w.onopen=()=>process.exit(0);w.onerror=()=>process.exit(1);"
+          launch Deriv-public-WebSocket timeout 12s node -e "const w=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');w.onopen=()=>{console.log('WebSocket OPEN: public endpoint handshake succeeded');w.close();process.exit(0)};w.onerror=()=>{console.error('WebSocket ERROR: handshake failed');process.exit(1)};w.onclose=e=>console.log('WebSocket CLOSE',e.code,e.reason);"
           # CRT suite tests run from the CRT review branch when available.
           crt_tests=(crt-review/tests/crt-synthetic.test.js crt-review/tests/crt-market-adapter.test.js crt-review/tests/crt-ltf-detector.test.js crt-review/tests/crt-browser-integration.test.js crt-review/tests/crt-backtest.test.js)
           crt_found=0
@@ -123,6 +123,22 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Logs are retained as workflow artifacts for inspection." >> "$GITHUB_STEP_SUMMARY"
           exit "$overall"
+      - name: Classify coverage and broker readiness
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo ""
+            echo "## Coverage and connection readiness"
+            echo ""
+            if grep -q "No ICT test suite found" monitor-logs/ICT-coverage.log 2>/dev/null; then echo "- **ICT:** OUTSTANDING — no ICT tests detected"; fi
+            if grep -q "No Gold/XAUUSD test suite found" monitor-logs/Gold-coverage.log 2>/dev/null; then echo "- **Gold/XAUUSD:** OUTSTANDING — no historical/model test suite detected"; fi
+            if grep -q "NO_CONFIGURATION" monitor-logs/MT5-public-config.log 2>/dev/null; then echo "- **MT5 configuration:** NOT CONFIGURED — endpoint reachable, no configuration published"; elif [ -f monitor-logs/MT5-public-config.exit ] && [ "$(cat monitor-logs/MT5-public-config.exit)" = "0" ]; then echo "- **MT5 configuration:** response received; inspect artifact"; fi
+            if grep -q "NO_HEARTBEAT_RECEIVED" monitor-logs/MT5-public-status.log 2>/dev/null; then echo "- **MT5 terminal:** NOT CONNECTED — no heartbeat received"; elif [ -f monitor-logs/MT5-public-status.exit ] && [ "$(cat monitor-logs/MT5-public-status.exit)" = "0" ]; then echo "- **MT5 terminal:** status response received; inspect artifact"; fi
+            if grep -q "WebSocket OPEN" monitor-logs/Deriv-public-WebSocket.log 2>/dev/null; then echo "- **Deriv public WebSocket:** CONNECTED — handshake confirmed"; elif [ -f monitor-logs/Deriv-public-WebSocket.exit ] && [ "$(cat monitor-logs/Deriv-public-WebSocket.exit)" != "0" ]; then echo "- **Deriv public WebSocket:** FAILED/UNCONFIRMED"; fi
+            echo ""
+            echo "HTTP endpoint reachability is not treated as broker/terminal readiness."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload detailed monitor logs
         if: always()
         uses: actions/upload-artifact@v4

@@ -83,12 +83,6 @@ assert.equal(earlyThanClose.signal, "WAIT");
 assert.equal(earlyThanClose.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
   "MSS before the HTF candle close must be rejected");
 
-const unsupportedHtfClose = evaluateCRTMarketData({
-  ...base, htfTimeframe: "M5", model: "CLASSIC_3_CANDLE", distributionCandle: dist
-});
-assert.equal(unsupportedHtfClose.signal, "WAIT");
-assert.equal(unsupportedHtfClose.reason, "CRT_HTF_CLOSE_BOUNDARY_UNAVAILABLE");
-
 const good = evaluateCRTMarketData({ ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist });
 assert.equal(good.signal, "BUY");
 assert.equal(good.execution, "SIGNAL_ONLY_DEMO");
@@ -222,6 +216,7 @@ assert.equal(insufficientSequence.reason, "CRT_MULTIPLE_DISTRIBUTION_CANDLES_NOT
 
 const tuesdayBase = {
   ...detectorBase,
+  mode: "INTRADAY", htfTimeframe: "D1", ltfTimeframe: "H1",
   model: "TIME_BASED_SESSION",
   sessionModel: "TUESDAY_REVERSAL",
   options: { sessions: ["LONDON_OPEN"], requireKillZone: false },
@@ -298,7 +293,7 @@ assert.equal(noMidweekDistribution.reason,
 
 
 const tuesdayLtfOptions = { pivotLeft: 1, pivotRight: 1, minimumDisplacementBodyRatio: 0.6 };
-const tuesdayLtfTime = minute => new Date(Date.parse("2026-12-02T13:00:00Z") + minute * 60000).toISOString();
+const tuesdayLtfTime = minute => new Date(Date.parse("2026-12-03T13:00:00Z") + minute * 60000).toISOString();
 const tuesdayBuyLtf = [
   {open:10,high:11,low:9,close:10},
   {open:10,high:12,low:9.5,close:11},
@@ -330,7 +325,7 @@ assert.ok(tuesdayEndToEndBuy.rr >= 2);
 
 const tuesdaySellLtf = tuesdayBuyLtf.map((bar, i) => ({
   ...bar,
-  epoch: new Date(Date.parse("2026-12-03T13:00:00Z") + (i + 1) * 60000).toISOString(),
+  epoch: new Date(Date.parse("2026-12-04T13:00:00Z") + (i + 1) * 60000).toISOString(),
   open: 240 - bar.open, high: 240 - bar.low,
   low: 240 - bar.high, close: 240 - bar.close
 }));

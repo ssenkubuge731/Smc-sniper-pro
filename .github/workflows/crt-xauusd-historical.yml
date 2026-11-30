@@ -1,0 +1,22 @@
+name: CRT XAUUSD historical structure scan
+on:
+  push:
+    branches:
+      - review/crt-independent-engine-20261128
+    paths:
+      - "crt-engine.js"
+      - "crt-market-adapter.js"
+      - "tests/crt-xauusd-historical.mjs"
+      - ".github/workflows/crt-xauusd-historical.yml"
+  workflow_dispatch:
+jobs:
+  xauusd-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock dukascopy-node@1.51.1
+      - run: node tests/crt-xauusd-historical.mjs

@@ -6,7 +6,7 @@
  * The caller must pass candles strictly AFTER the completed retest candle.
  */
 
-function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldingMs = Infinity }) {
+function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldingMs = Infinity, startTimestamp }) {
   if (!Array.isArray(candles) || !["BUY", "SELL"].includes(side) ||
       ![entry, stopLoss, target].every(Number.isFinite) ||
       !(side === "BUY" ? stopLoss < entry && target > entry : stopLoss > entry && target < entry)) {
@@ -14,7 +14,7 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
   }
   const risk = Math.abs(entry - stopLoss);
   const targetR = Math.abs(target - entry) / risk;
-  let maxFavorableR = 0, maxAdverseR = 0, last = null;
+  const startTime = typeof startTimestamp === "number"\n    ? (Math.abs(startTimestamp) < 1e12 ? startTimestamp * 1000 : startTimestamp)\n    : Date.parse(startTimestamp);\n  let maxFavorableR = 0, maxAdverseR = 0, last = null;
   for (const candle of candles) {
     if (!candle || candle.completed !== true ||
         ![candle.timestamp, candle.open, candle.high, candle.low, candle.close].every(v => v !== undefined && v !== null) ||

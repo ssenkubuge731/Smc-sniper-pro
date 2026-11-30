@@ -25,8 +25,9 @@ const confirmedSetup = {
   entry: { confirmed: true, timestamp: 5000 },
   oteBand: { lower: 99, upper: 101 },
   entryPrice: 100,
-  stopPrice: 95,
-  targetPrice: 110
+  structuralSwingPrice: 94,
+  structuralStopBuffer: 1,
+  liquidityLevels: [{ price: 115, type: "BUY_SIDE_LIQUIDITY" }]
 };
 const base = {
   mode: "intraday",
@@ -73,8 +74,8 @@ test("scalping and intraday timeframe boundaries are enforced", () => {
 });
 
 test("bad RR geometry and insufficient RR return WAIT", () => {
-  assert.equal(evaluateICT({ ...base, setup: { ...confirmedSetup, stopPrice: 100 } }).reason, "INVALID_RISK_GEOMETRY");
-  assert.equal(evaluateICT({ ...base, setup: { ...confirmedSetup, targetPrice: 104 } }).reason, "RISK_REWARD_BELOW_MINIMUM");
+  assert.equal(evaluateICT({ ...base, setup: { ...confirmedSetup, structuralSwingPrice: 101 } }).reason, "INVALID_RISK_GEOMETRY");
+  assert.equal(evaluateICT({ ...base, setup: { ...confirmedSetup, liquidityLevels: [{ price: 104 }] } }).reason, "RISK_REWARD_BELOW_MINIMUM");
 });
 
 test("timestamp normalization accepts seconds, milliseconds, Date and ISO", () => {
@@ -232,4 +233,49 @@ test("liquidity target rejects malformed inputs", () => {
   assert.equal(selectLiquidityTarget("BUY", NaN, []), null);
   assert.equal(selectLiquidityTarget("HOLD", 100, [{ price: 90 }]), null);
   assert.equal(selectLiquidityTarget("BUY", 100, null), null);
+});
+
+test("signal gate derives BUY stop and target from structure and liquidity", () => {
+  const result = evaluateICT(base);
+  assert.equal(result.signal, "BUY");
+  assert.equal(result.stopPrice, 93);
+  assert.equal(result.targetPrice, 115);
+  assert.equal(result.targetType, "BUY_SIDE_LIQUIDITY");
+});
+
+test("signal gate derives SELL stop and target independently", () => {
+  const setup = {
+    ...confirmedSetup,
+    direction: "SELL",
+    fvg: { ...confirmedSetup.fvg, direction: "SELL" },
+    structuralSwingPrice: 106,
+    structuralStopBuffer: 1,
+    liquidityLevels: [{ price: 85, type: "SELL_SIDE_LIQUIDITY" }]
+  };
+  const result = evaluateICT({ ...base, setup });
+  assert.equal(result.signal, "SELL");
+  assert.equal(result.stopPrice, 107);
+  assert.equal(result.targetPrice, 85);
+  assert.equal(result.targetType, "SELL_SIDE_LIQUIDITY");
+});
+
+test("signal gate waits when structural stop or directional liquidity is missing", () => {
+  assert.equal(evaluateICT({ ...base, setup: { ...confirmedSetup, structuralSwingPrice: undefined } }).reason,
+    "STRUCTURAL_RISK_INPUTS_MISSING");
+  assert.equal(evaluateICT({ ...base, setup: { ...confirmedSetup, liquidityLevels: [] } }).reason,
+    "STRUCTURAL_RISK_LEVELS_UNAVAILABLE");
+  assert.equal(evaluateICT({ ...base, setup: { ...confirmedSetup, liquidityLevels: [{ price: 99 }] } }).reason,
+    "STRUCTURAL_RISK_LEVELS_UNAVAILABLE");
+});
+
+test("signal gate rejects structural stops on the wrong side of entry", () => {
+  const buyWrongSide = { ...confirmedSetup, structuralSwingPrice: 102 };
+  assert.equal(evaluateICT({ ...base, setup: buyWrongSide }).reason, "INVALID_RISK_GEOMETRY");
+  const sellWrongSide = {
+    ...confirmedSetup, direction: "SELL",
+    fvg: { ...confirmedSetup.fvg, direction: "SELL" },
+    structuralSwingPrice: 98,
+    liquidityLevels: [{ price: 85 }]
+  };
+  assert.equal(evaluateICT({ ...base, setup: sellWrongSide }).reason, "INVALID_RISK_GEOMETRY");
 });

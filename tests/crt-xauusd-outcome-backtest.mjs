@@ -264,8 +264,10 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
   const mssQuantile = q => mssRiskValues.length ? Number(mssRiskValues[Math.min(mssRiskValues.length - 1, Math.floor((mssRiskValues.length - 1) * q))].toFixed(6)) : null;
   const stopMethodComparison = {};
   for (const key of ["tp1", "tp2", "tp3"]) {
-    const base = trades.filter(t => t.outcomes[key]).map(t => t.outcomes[key]);
-    const mss = trades.filter(t => t.mssStopOutcomes[key]).map(t => t.mssStopOutcomes[key]);
+    // Compare both stop methods on the exact same eligible trade subset.
+    const comparable = trades.filter(t => t.outcomes[key] && t.mssStopOutcomes[key]);
+    const base = comparable.map(t => t.outcomes[key]);
+    const mss = comparable.map(t => t.mssStopOutcomes[key]);
     if (base.length || mss.length) stopMethodComparison[key] = {
       sweepExtreme: base.length ? summarizeOutcomes(base) : null,
       mssStructure: mss.length ? summarizeOutcomes(mss) : null,

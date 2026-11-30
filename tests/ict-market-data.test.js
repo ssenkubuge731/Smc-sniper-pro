@@ -153,3 +153,30 @@ test("lifecycle tracking fails closed when policy configuration is absent", () =
   assert.equal(trackFVGLifecycle(lifecycleCandles, bullishGap, {}).status, "WAIT");
   assert.equal(trackSetupLifecycle(lifecycleCandles, sweepRef, bullishGap, {}).status, "WAIT");
 });
+
+const bearishGap = { direction: "SELL", lower: 10, upper: 10.6, index: 2 };
+test("bearish FVG lifecycle records partial and full mitigation", () => {
+  const partial = [...lifecycleCandles, { timestamp: 6, open: 9.9, high: 10.3, low: 9.5, close: 9.8 }];
+  assert.equal(trackFVGLifecycle(partial, bearishGap, config).status, "PARTIALLY_MITIGATED");
+  const full = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 10.8, low: 9.5, close: 10.2 }];
+  assert.equal(trackFVGLifecycle(full, bearishGap, config).status, "FULLY_MITIGATED");
+});
+test("bearish FVG invalidation requires a close beyond the far edge", () => {
+  const wickOnly = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 10.8, low: 10.1, close: 10.5 }];
+  assert.notEqual(trackFVGLifecycle(wickOnly, bearishGap, config).status, "INVALIDATED");
+  const closeThrough = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 11, low: 10.4, close: 10.8 }];
+  assert.equal(trackFVGLifecycle(closeThrough, bearishGap, config).status, "INVALIDATED");
+});
+test("sell setup invalidates when a later candle closes above the sweep high", () => {
+  const sellSweep = { direction: "SELL", index: 1 };
+  const data = [...lifecycleCandles, { timestamp: 6, open: 12, high: 13, low: 11.5, close: 12.1 }];
+  assert.equal(trackSetupLifecycle(data, sellSweep, bearishGap, config).status, "INVALIDATED");
+});
+test("setup remains active exactly at maximum age and expires only beyond it", () => {
+  const exactAge = [...lifecycleCandles, { timestamp: 6, open: 12, high: 12.5, low: 11.5, close: 12 },
+    { timestamp: 7, open: 12, high: 12.5, low: 11.5, close: 12 }];
+  assert.equal(trackSetupLifecycle(exactAge, sweepRef, bullishGap,
+    { ...config, maximumSetupAgeBars: 4 }).status, "ACTIVE");
+  assert.equal(trackSetupLifecycle(exactAge, sweepRef, bullishGap,
+    { ...config, maximumSetupAgeBars: 3 }).status, "STALE");
+});

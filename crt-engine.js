@@ -23,7 +23,7 @@ function validateCRTModel(model = "CLASSIC_3_CANDLE") {
   if (!CRT_MODEL_VARIANTS.includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_NOT_RECOGNIZED" };
   }
-  if (!["CLASSIC_3_CANDLE", "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES"].includes(selected)) {
+  if (!["CLASSIC_3_CANDLE", "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES", "MULTIPLE_CANDLE"].includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_VARIANT_NOT_IMPLEMENTED" };
   }
   return { valid: true, model: selected };
@@ -207,6 +207,31 @@ function validateMultipleInsideBarsSequence(reference, insideCandles, sweep) {
   return { valid: true, insideCount: insideCandles.length };
 }
 
+function validateMultipleCandleDistribution(reference, sweep, distributionCandles, direction) {
+  if (!Array.isArray(distributionCandles) || distributionCandles.length < 2) {
+    return { valid: false, reason: "MULTIPLE_DISTRIBUTION_CANDLES_REQUIRED" };
+  }
+  if (distributionCandles.some(c => !validCandle(c))) {
+    return { valid: false, reason: "MULTIPLE_DISTRIBUTION_CANDLE_INVALID" };
+  }
+  const timestamps = [candleTime(reference), candleTime(sweep), ...distributionCandles.map(candleTime)];
+  if (timestamps.some(t => t === null) ||
+      timestamps.some((t, i) => i > 0 && t <= timestamps[i - 1])) {
+    return { valid: false, reason: "MULTIPLE_CANDLE_SEQUENCE_CHRONOLOGY_INVALID" };
+  }
+  // No fixed candle count or expansion threshold is imposed. Require the
+  // multi-candle sequence to finish with directional progress from its start.
+  const first = distributionCandles[0];
+  const last = distributionCandles[distributionCandles.length - 1];
+  const directionalProgress = direction === "BUY"
+    ? last.close > first.open
+    : last.close < first.open;
+  if (!directionalProgress) {
+    return { valid: false, reason: "MULTIPLE_CANDLE_DISTRIBUTION_NOT_CONFIRMED" };
+  }
+  return { valid: true, candleCount: distributionCandles.length };
+}
+
 function evaluateCRT(input) {
   const { reference, sweep, ltf = {}, options = {} } = input || {};
   const modelValidation = validateCRTModel(input && input.model);
@@ -224,7 +249,9 @@ function evaluateCRT(input) {
       ? validateInsideBarSequence(reference, input.insideBar, sweep)
       : model === "MULTIPLE_INSIDE_CANDLES"
         ? validateMultipleInsideBarsSequence(reference, input.insideCandles, sweep)
-        : (() => {
+        : model === "MULTIPLE_CANDLE"
+          ? validateMultipleCandleDistribution(reference, sweep, input.distributionCandles, side)
+          : (() => {
           const t1 = candleTime(reference);
           const t2 = candleTime(sweep);
           return t1 !== null && t2 !== null && t1 < t2
@@ -283,7 +310,7 @@ function evaluateCRT(input) {
   if (ltf.displacement !== true) {
     return { signal: "WAIT", reason: "LTF_DISPLACEMENT_NOT_CONFIRMED", direction: side };
   }
-  const ltfAnchor = model === "CLASSIC_3_CANDLE" ? input.distributionCandle : sweep;
+  const ltfAnchor = model === "CLASSIC_3_CANDLE" ? input.distributionCandle : model === "MULTIPLE_CANDLE" ? input.distributionCandles[input.distributionCandles.length - 1] : sweep;
   const ltfSequence = validateLtfConfirmationSequence(ltfAnchor, ltf);
   if (!ltfSequence.valid) {
     return { signal: "WAIT", reason: ltfSequence.reason, direction: side };
@@ -336,7 +363,7 @@ function evaluateCRT(input) {
   return {
     signal: side,
     reason: "CRT_SWEEP_MSS_DISPLACEMENT_RETEST_CONFIRMED",
-    setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : model === "INSIDE_BAR" ? "INSIDE_BAR" : model === "MULTIPLE_INSIDE_CANDLES" ? "MULTIPLE_INSIDE_CANDLES" : "TWO_CANDLE",
+    setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : model === "INSIDE_BAR" ? "INSIDE_BAR" : model === "MULTIPLE_INSIDE_CANDLES" ? "MULTIPLE_INSIDE_CANDLES" : model === "MULTIPLE_CANDLE" ? "MULTIPLE_CANDLE" : "TWO_CANDLE",
     direction: side,
     swept: classified.swept,
     range,

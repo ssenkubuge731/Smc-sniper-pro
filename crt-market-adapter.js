@@ -3,8 +3,12 @@
 // Adapter boundary between website OHLC data and the independent CRT engine.
 // It accepts only explicitly role-assigned, completed candles. It never infers
 // candle roles or fabricates LTF confirmations from raw OHLC.
-const { evaluateCRT, validateCRTModel, validateCRTTimeframePair, CRT_SESSIONS_NY, classifySweep, getRange } = require("./crt-engine");
-const { detectCRTLtfEvidence } = require("./crt-ltf-detector");
+const CRT_ENGINE = typeof module !== "undefined" && module.exports
+  ? require("./crt-engine") : globalThis.CRTSignalEngine;
+const CRT_LTF = typeof module !== "undefined" && module.exports
+  ? require("./crt-ltf-detector") : globalThis.CRTLtfDetector;
+const { evaluateCRT, validateCRTModel, validateCRTTimeframePair, CRT_SESSIONS_NY, classifySweep, getRange } = CRT_ENGINE;
+const { detectCRTLtfEvidence } = CRT_LTF;
 
 function marketTimestamp(candle) {
   if (!candle || typeof candle !== "object") return null;
@@ -353,4 +357,6 @@ function evaluateCRTMarketData(payload = {}) {
   return evaluateCRT(prepared.input);
 }
 
-module.exports = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };
+const CRT_ADAPTER_API = { marketTimestamp, timestampMilliseconds, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };
+if (typeof module !== "undefined" && module.exports) module.exports = CRT_ADAPTER_API;
+if (typeof globalThis !== "undefined") globalThis.CRTMarketAdapter = CRT_ADAPTER_API;

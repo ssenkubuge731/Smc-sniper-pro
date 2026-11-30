@@ -11,7 +11,7 @@ The supplied material identifies six CRT variants:
 5. Multiple-candle.
 6. Time-based/session (including London, New York, and Tuesday reversal).
 
-Classic three-candle AMD, Two-candle CRT, Inside-Bar CRT, and Multiple-inside-candles CRT are implemented in this review engine. Time-based/session variant is recognized but returns WAIT with `CRT_MODEL_VARIANT_NOT_IMPLEMENTED`; they must not silently be evaluated as another model. Daily bias, weekly range, and Tuesday reversal are optional filters/sub-models, not mandatory parts of the classic AMD sequence.
+Classic three-candle AMD, Two-candle CRT, Inside-Bar CRT, and Multiple-inside-candles CRT are implemented in this review engine. Time-Based/Session CRT supports session-window sweeps and an explicitly selected Tuesday reversal sub-model. they must not silently be evaluated as another model. Daily bias, weekly range, and Tuesday reversal are optional filters/sub-models, not mandatory parts of the classic AMD sequence.
 
 ## Core three-candle AMD
 1. Candle 1 is a completed reference candle. Its high/low define CRH/CRL; midpoint is equilibrium.
@@ -45,12 +45,20 @@ Classic three-candle AMD, Two-candle CRT, Inside-Bar CRT, and Multiple-inside-ca
 4. Only after the final distribution candle closes does the LTF confirmation sequence begin: MSS in the sweep direction, displacement, then FVG/OB retest. All LTF confirmation timestamps must follow the final distribution candle in order.
 5. BUY follows a CRL sweep; SELL follows a CRH sweep. Common SL/TP, RR, and session filters remain in force.
 
+## Time-Based/Session CRT
+- Caller supplies the reference candle/range; automatic session-range candle selection is not assumed because exact candle construction was not specified.
+- `SESSION_SWEEP`: manipulation candle must occur in the selected New York session window (default London Open or New York AM), followed by a directional completed Candle 3 and the common LTF confirmation sequence.
+- New York wall-clock windows: Asian 20:00–00:00 (accumulation context), London Open 02:00–05:00, New York AM 07:00–10:00, London Close 10:00–12:00. IANA America/New_York handles EST/EDT. Asian and London Close are not default entry windows; select them explicitly.
+- `TUESDAY_REVERSAL`: Monday reference range, Tuesday sweep during selected London/New York window, then directional distribution on Wednesday or Thursday. LTF confirmation follows that distribution. This sub-model must be selected explicitly.
+- Tuesday reversal is optional, not mandatory for other CRT models. Exact session-range candle construction and extra weekday filters remain unspecified.
+
 ## Entry and risk
 - Classic three-candle: BUY/SELL requires the directional completed Candle 3 plus LTF MSS + displacement + FVG/OB retest.
 - Two-candle: BUY after CRL sweep or SELL after CRH sweep, then LTF MSS + displacement + FVG/OB retest; no Candle 3 is required.
 - Inside-Bar: Candle 2 must remain inside Candle 1; Candle 3/later must sweep CRL (BUY) or CRH (SELL), close back inside, then LTF MSS + displacement + FVG/OB retest.
 - Multiple-inside-candles: at least two candles remain inside Candle 1’s original range; a later sweep candle must close back inside, then LTF MSS + displacement + FVG/OB retest.
 - Multiple-Candle: after the sweep candle closes back inside, at least two completed candles must develop directional distribution; LTF MSS + displacement + FVG/OB retest follows the final distribution candle.
+- Time-Based/Session: selected NY session sweep, directional Candle 3, then LTF MSS + displacement + FVG/OB retest. Tuesday reversal uses Monday range → Tuesday session sweep → Wednesday/Thursday distribution.
 - Default entry is the midpoint of the retested zone (or supplied entry price).
 - Default SL is beyond the manipulation candle extreme. Optional qualified MSS swing stop is configurable.
 - TP1 = reference range equilibrium; TP2 = opposite reference extreme; TP3 = next external liquidity if supplied.

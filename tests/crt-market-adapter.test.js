@@ -285,8 +285,8 @@ assert.ok(tuesdayEndToEndBuy.rr >= 2);
 
 const tuesdaySellLtf = tuesdayBuyLtf.map(bar => ({
   ...bar,
-  open: 210 - bar.open, high: 210 - bar.low,
-  low: 210 - bar.high, close: 210 - bar.close
+  open: 240 - bar.open, high: 240 - bar.low,
+  low: 240 - bar.high, close: 240 - bar.close
 }));
 const tuesdayEndToEndSell = evaluateCRTFromCandles({
   ...tuesdayBase,

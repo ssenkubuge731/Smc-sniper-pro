@@ -1,0 +1,99 @@
+name: SMC Sniper Pro Central Monitor
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_historical_backtests:
+        description: "Also run slow historical backtests (CRT/XAUUSD)"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 5 * * *"
+  push:
+    branches:
+      - review/central-monitor-20261201
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  parallel-health-checks:
+    name: Parallel subsystem checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run checks concurrently and consolidate results
+        shell: bash
+        env:
+          RUN_HISTORICAL: ${{ inputs.run_historical_backtests || 'false' }}
+        run: |
+          set +e
+          mkdir -p monitor-logs
+          declare -A pid_names
+          run_check() {
+            local name="$1"; shift
+            (
+              echo "=== $name ==="
+              "$@"
+            ) > "monitor-logs/$name.log" 2>&1
+            echo "$?" > "monitor-logs/$name.exit"
+          }
+          launch() {
+            local name="$1"; shift
+            run_check "$name" "$@" &
+            pid_names[$!]="$name"
+          }
+          node --check app.js; echo "$?" > monitor-logs/app-syntax.exit
+          node --check smc-intraday.js > monitor-logs/smc-syntax.log 2>&1; echo "$?" > monitor-logs/smc-syntax.exit
+          node --input-type=module --check < mt5-bridge/worker.js > monitor-logs/worker-syntax.log 2>&1; echo "$?" > monitor-logs/worker-syntax.exit
+          # Strategy test suites run independently in parallel.
+          launch APA node tests/apa-topdown.test.js
+          launch SMC node tests/smc-synthetic.test.js
+          launch safety node tests/daily-health.test.js
+          launch MT5-queue node tests/mt5-command-queue.test.js
+          launch MT5-combined node tests/mt5-combined-static.test.js
+          # CRT suite: each existing test is independently run in parallel.
+          for testfile in tests/crt-synthetic.test.js tests/crt-market-adapter.test.js tests/crt-ltf-detector.test.js tests/crt-browser-integration.test.js tests/crt-backtest.test.js; do
+            name="CRT-${testfile##*/}"
+            if [ -f "$testfile" ]; then launch "$name" node "$testfile"; else echo "MISSING: $testfile" > "monitor-logs/$name.log"; echo "127" > "monitor-logs/$name.exit"; fi
+          done
+          # ICT/Gold suites are discovered without pretending absent tests passed.
+          for testfile in tests/ict*.test.js tests/ict*.test.mjs tests/gold*.test.js tests/gold*.test.mjs tests/xauusd*.test.js tests/xauusd*.test.mjs; do
+            [ -f "$testfile" ] || continue
+            name="${testfile//\//-}"
+            launch "$name" node "$testfile"
+          done
+          for pid in "${!pid_names[@]}"; do wait "$pid"; done
+          overall=0
+          {
+            echo "# SMC Sniper Pro — Central Monitor"
+            echo ""
+            echo "Run SHA: ${GITHUB_SHA} | Branch: ${GITHUB_REF_NAME} | Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo ""
+            echo "| Check | Status |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in monitor-logs/*.exit; do
+            name="${f##*/}"; name="${name%.exit}"
+            code="$(cat "$f")"
+            if [ "$code" = "0" ]; then status="PASS"; else status="FAIL/NOT RUN"; overall=1; fi
+            echo "| $name | $status (exit $code) |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Logs are retained as workflow artifacts for inspection." >> "$GITHUB_STEP_SUMMARY"
+          exit "$overall"
+      - name: Upload detailed monitor logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: central-monitor-logs
+          path: monitor-logs/
+          if-no-files-found: warn

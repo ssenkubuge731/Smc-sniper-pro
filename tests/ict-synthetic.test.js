@@ -13,7 +13,7 @@ const approvedConfig = {
   fvgInvalidationRule: "fixture-rule",
   oteRange: [0.62, 0.79],
   sessionTimezone: "UTC",
-  killZoneWindows: [],
+  killZoneWindows: [{ start: "00:00", end: "23:59" }],
   minimumRiskReward: 2
 };
 const confirmedSetup = {
@@ -21,8 +21,9 @@ const confirmedSetup = {
   sweep: { confirmed: true, timestamp: 1000 },
   mss: { confirmed: true, timestamp: 2000 },
   displacement: { confirmed: true, timestamp: 3000 },
-  fvg: { confirmed: true, timestamp: 4000 },
+  fvg: { confirmed: true, timestamp: 4000, direction: "BUY" },
   entry: { confirmed: true, timestamp: 5000 },
+  oteBand: { lower: 99, upper: 101 },
   entryPrice: 100,
   stopPrice: 95,
   targetPrice: 110
@@ -166,4 +167,24 @@ test("session helper supports overnight windows and rejects invalid inputs", () 
   assert.equal(isWithinSession("2026-01-15T03:00:00Z", "UTC", overnight), false);
   assert.equal(isWithinSession("2026-01-15T23:30:00Z", "Bad/Timezone", overnight), false);
   assert.equal(isWithinSession("invalid", "UTC", overnight), false);
+});
+
+test("signal gate blocks entries outside the OTE band", () => {
+  const setup = { ...confirmedSetup, oteBand: { lower: 101, upper: 105 } };
+  assert.equal(evaluateICT({ ...base, setup }).reason, "ENTRY_OUTSIDE_OTE");
+});
+
+test("signal gate blocks entries outside configured kill-zone windows", () => {
+  const config = { ...approvedConfig, killZoneWindows: [{ start: "08:00", end: "10:00" }] };
+  assert.equal(evaluateICT({ ...base, config }).reason, "OUTSIDE_APPROVED_KILL_ZONE");
+});
+
+test("signal gate blocks FVG direction that conflicts with setup", () => {
+  const setup = { ...confirmedSetup, fvg: { ...confirmedSetup.fvg, direction: "SELL" } };
+  assert.equal(evaluateICT({ ...base, setup }).reason, "FVG_DIRECTION_MISMATCH");
+});
+
+test("signal gate rejects malformed ICT configuration", () => {
+  const config = { ...approvedConfig, minimumRiskReward: 0 };
+  assert.equal(evaluateICT({ ...base, config }).reason, "INVALID_ICT_CONFIGURATION");
 });

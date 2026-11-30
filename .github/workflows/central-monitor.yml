@@ -12,7 +12,7 @@ on:
     - cron: "0 5 * * *"
   push:
     branches:
-      - review/central-monitor-20261201
+      - review/central-monitor-clean-20261201
   pull_request:
     branches:
       - main
@@ -89,7 +89,7 @@ jobs:
             launch "$name" node "$testfile"
           done
           if [ "$RUN_HISTORICAL" = "true" ]; then
-            if [ -f tests/crt-xauusd-outcome-backtest.mjs ]; then launch CRT-XAUUSD-historical-outcome node tests/crt-xauusd-outcome-backtest.mjs; else echo "Historical outcome runner not present" > monitor-logs/CRT-XAUUSD-historical-outcome.log; echo "2" > monitor-logs/CRT-XAUUSD-historical-outcome.exit; fi
+            if [ -f crt-review/tests/crt-xauusd-outcome-backtest.mjs ]; then launch CRT-XAUUSD-historical-outcome bash -c "cd crt-review && node tests/crt-xauusd-outcome-backtest.mjs"; else echo "Historical outcome runner not present" > monitor-logs/CRT-XAUUSD-historical-outcome.log; echo "2" > monitor-logs/CRT-XAUUSD-historical-outcome.exit; fi
           fi
           for pid in "${!pid_names[@]}"; do wait "$pid"; done
           overall=0

@@ -164,8 +164,10 @@ function prepareCRTInput(payload = {}) {
         list.push(item.candle);
       }
       mapped[role] = list;
+    } else if (role === "reference" && sessionReference) {
+      mapped.reference = sessionReference.candle;
     } else {
-      const item = mapCompletedCandle(role === "reference" && sessionReference ? sessionReference.candleSource || sessionReference.candle : payload[role], role);
+      const item = mapCompletedCandle(payload[role], role);
       if (!item.valid) return item;
       mapped[role] = item.candle;
     }

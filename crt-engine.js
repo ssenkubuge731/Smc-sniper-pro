@@ -23,7 +23,7 @@ function validateCRTModel(model = "CLASSIC_3_CANDLE") {
   if (!CRT_MODEL_VARIANTS.includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_NOT_RECOGNIZED" };
   }
-  if (!["CLASSIC_3_CANDLE", "TWO_CANDLE", "INSIDE_BAR"].includes(selected)) {
+  if (!["CLASSIC_3_CANDLE", "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES"].includes(selected)) {
     return { valid: false, reason: "CRT_MODEL_VARIANT_NOT_IMPLEMENTED" };
   }
   return { valid: true, model: selected };
@@ -191,6 +191,22 @@ function validateInsideBarSequence(reference, insideBar, sweep) {
   return { valid: true };
 }
 
+function validateMultipleInsideBarsSequence(reference, insideCandles, sweep) {
+  if (!Array.isArray(insideCandles) || insideCandles.length < 2) {
+    return { valid: false, reason: "MULTIPLE_INSIDE_CANDLES_REQUIRED" };
+  }
+  const range = getRange(reference);
+  if (!range || insideCandles.some(c => !validCandle(c) ||
+      c.high > range.high || c.low < range.low)) {
+    return { valid: false, reason: "MULTIPLE_CANDLES_NOT_INSIDE_REFERENCE_RANGE" };
+  }
+  const times = [candleTime(reference), ...insideCandles.map(candleTime), candleTime(sweep)];
+  if (times.some(t => t === null) || times.some((t, i) => i > 0 && t <= times[i - 1])) {
+    return { valid: false, reason: "MULTIPLE_INSIDE_SEQUENCE_CHRONOLOGY_INVALID" };
+  }
+  return { valid: true, insideCount: insideCandles.length };
+}
+
 function evaluateCRT(input) {
   const { reference, sweep, ltf = {}, options = {} } = input || {};
   const modelValidation = validateCRTModel(input && input.model);
@@ -206,7 +222,9 @@ function evaluateCRT(input) {
     ? validateThreeCandleSequence(reference, sweep, input.distributionCandle, side)
     : model === "INSIDE_BAR"
       ? validateInsideBarSequence(reference, input.insideBar, sweep)
-      : (() => {
+      : model === "MULTIPLE_INSIDE_CANDLES"
+        ? validateMultipleInsideBarsSequence(reference, input.insideCandles, sweep)
+        : (() => {
           const t1 = candleTime(reference);
           const t2 = candleTime(sweep);
           return t1 !== null && t2 !== null && t1 < t2
@@ -318,7 +336,7 @@ function evaluateCRT(input) {
   return {
     signal: side,
     reason: "CRT_SWEEP_MSS_DISPLACEMENT_RETEST_CONFIRMED",
-    setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : model === "INSIDE_BAR" ? "INSIDE_BAR" : "TWO_CANDLE",
+    setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : model === "INSIDE_BAR" ? "INSIDE_BAR" : model === "MULTIPLE_INSIDE_CANDLES" ? "MULTIPLE_INSIDE_CANDLES" : "TWO_CANDLE",
     direction: side,
     swept: classified.swept,
     range,

@@ -310,6 +310,7 @@ try {
       "Unresolved trades at the research holding horizon are reported as open and excluded from resolved win-rate/expectancy.",
       "A trade's TP1/TP2/TP3 results are independent target scenarios, not a multi-partial position-management simulation.",
       "TP3 is not available unless external liquidity is explicitly provided; this dataset run does not infer it.",
+      "No minimum stop-distance/tick-size filter is applied because the source-to-broker point-size and contract specifications are unknown; unusually large R multiples require separate broker tick-size and execution review.",
       "Optional daily bias, weekly context, key-level confluence, range-quality, and historical news filters are not enabled."
     ],
     totals: results.reduce((acc, r) => {

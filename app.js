@@ -306,6 +306,8 @@ function renderCrtResult(result,symbol) {
 }
 function evaluateCRTForSymbol(symbol) {
   if(!checked("crtEnabled"))return;
+  const selected=[...tradingState.selectedSymbols];
+  if(selected.length!==1||selected[0]!==symbol)return;
   if(!window.CRTMarketAdapter){renderCrtResult({signal:"WAIT",reason:"CRT_BROWSER_MODULES_NOT_LOADED"},symbol);return;}
   const htfKey=CRT_FRAME_KEYS[valueOf("crtHTF")],ltfKey=CRT_FRAME_KEYS[valueOf("crtLTF")];
   const htfCandles=completedCrtCandles(symbol,htfKey),ltfCandles=completedCrtCandles(symbol,ltfKey);
@@ -903,6 +905,7 @@ function handleDerivMessage(data) {
       renderSMCMultiFrame(context.symbol);
     }
     analyseMainSelection(context.symbol);
+    evaluateCRTForSymbol(context.symbol);
   }
 
   if (data.msg_type === "ohlc" && data.ohlc && context) {

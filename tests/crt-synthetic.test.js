@@ -39,9 +39,9 @@ assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWE
 assert.equal(validateCRTModel("CLASSIC_3_CANDLE").valid, true);
 for (const model of [
   "TWO_CANDLE", "INSIDE_BAR",
-  "MULTIPLE_CANDLE", "TIME_BASED_SESSION"
+  "TIME_BASED_SESSION"
 ]) {
-  if (model === "TWO_CANDLE" || model === "INSIDE_BAR" || model === "MULTIPLE_INSIDE_CANDLES") continue;
+  if (model === "TWO_CANDLE" || model === "INSIDE_BAR" || model === "MULTIPLE_INSIDE_CANDLES" || model === "MULTIPLE_CANDLE") continue;
   assert.equal(validateCRTModel(model).reason, "CRT_MODEL_VARIANT_NOT_IMPLEMENTED");
   assert.equal(rawEvaluateCRT({ model, reference: ref, sweep: buySweep }).signal, "WAIT");
 }
@@ -49,6 +49,7 @@ assert.equal(validateCRTModel("UNKNOWN").reason, "CRT_MODEL_NOT_RECOGNIZED");
 assert.equal(validateCRTModel("TWO_CANDLE").valid, true);
 assert.equal(validateCRTModel("INSIDE_BAR").valid, true);
 assert.equal(validateCRTModel("MULTIPLE_INSIDE_CANDLES").valid, true);
+assert.equal(validateCRTModel("MULTIPLE_CANDLE").valid, true);
 
 // Inside-bar CRT: Candle 2 remains fully inside Candle 1; Candle 3/later
 // performs the sweep. LTF confirmation must follow the sweep candle.
@@ -133,6 +134,61 @@ assert.equal(rawEvaluateCRT({
   insideCandles, sweep: { ...buySweep, timestamp: 1.75 },
   killZoneValid: true, ltf: goodLtfBuy
 }).reason, "MULTIPLE_INSIDE_SEQUENCE_CHRONOLOGY_INVALID");
+
+
+// Multiple-Candle CRT: after the reference and sweep, distribution progresses
+// over at least two completed candles. No maximum count or numeric threshold.
+const multiDistributionBuy = [
+  { open: 104, high: 106, low: 103, close: 105, timestamp: 3 },
+  { open: 105, high: 108, low: 104, close: 107, timestamp: 3.5 }
+];
+const multiDistributionSell = [
+  { open: 106, high: 107, low: 104, close: 105, timestamp: 3 },
+  { open: 105, high: 106, low: 102, close: 103, timestamp: 3.5 }
+];
+const multiCandleBuy = rawEvaluateCRT({
+  model: "MULTIPLE_CANDLE", reference: ref, sweep: buySweep,
+  distributionCandles: multiDistributionBuy, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6 },
+  nextBuySideLiquidity: 118
+});
+assert.equal(multiCandleBuy.signal, "BUY");
+assert.equal(multiCandleBuy.setup, "MULTIPLE_CANDLE");
+assert.equal(multiCandleBuy.targets.tp1, 105);
+assert.equal(multiCandleBuy.targets.tp2, 110);
+assert.equal(multiCandleBuy.targets.tp3, 118);
+const multiCandleSell = rawEvaluateCRT({
+  model: "MULTIPLE_CANDLE", reference: ref, sweep: sellSweep,
+  distributionCandles: multiDistributionSell, killZoneValid: true,
+  ltf: { ...goodLtfSell, mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6 },
+  nextSellSideLiquidity: 92
+});
+assert.equal(multiCandleSell.signal, "SELL");
+assert.equal(multiCandleSell.setup, "MULTIPLE_CANDLE");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_CANDLE", reference: ref, sweep: buySweep,
+  distributionCandles: [multiDistributionBuy[0]], killZoneValid: true, ltf: goodLtfBuy
+}).reason, "MULTIPLE_DISTRIBUTION_CANDLES_REQUIRED");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_CANDLE", reference: ref, sweep: buySweep,
+  distributionCandles: [multiDistributionBuy[0], { ...multiDistributionBuy[1], timestamp: 3 }],
+  killZoneValid: true, ltf: goodLtfBuy
+}).reason, "MULTIPLE_CANDLE_SEQUENCE_CHRONOLOGY_INVALID");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_CANDLE", reference: ref, sweep: buySweep,
+  distributionCandles: [
+    multiDistributionBuy[0],
+    { open: 105, high: 106, low: 102, close: 103, timestamp: 3.5 }
+  ], killZoneValid: true, ltf: goodLtfBuy
+}).reason, "MULTIPLE_CANDLE_DISTRIBUTION_NOT_CONFIRMED");
+assert.equal(rawEvaluateCRT({
+  model: "MULTIPLE_CANDLE", reference: ref, sweep: buySweep,
+  distributionCandles: [
+    multiDistributionBuy[0],
+    { ...multiDistributionBuy[1], high: 108, low: 104, close: 107, timestamp: 3.5 }
+  ], killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssTimestamp: 3.5 }
+}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");
 
 // Two-candle CRT: reference range + completed sweep candle, then LTF confirmation.
 // No third HTF distribution candle is required; confirmation timestamps follow the sweep.

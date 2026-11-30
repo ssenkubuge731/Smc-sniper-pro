@@ -56,6 +56,14 @@ function evaluateICT(input = {}) {
   );
   if (missingConfig.length) return wait("ICT_RULES_NOT_APPROVED", { missingConfig });
 
+  if (!Number.isFinite(Number(config.minimumRiskReward)) || Number(config.minimumRiskReward) <= 0 ||
+      !Array.isArray(config.oteRange) || config.oteRange.length !== 2 ||
+      !config.oteRange.every(Number.isFinite) || config.oteRange[0] <= 0 ||
+      config.oteRange[1] >= 1 || config.oteRange[0] >= config.oteRange[1] ||
+      !Array.isArray(config.killZoneWindows) || config.killZoneWindows.length === 0) {
+    return wait("INVALID_ICT_CONFIGURATION");
+  }
+
   const setup = input.setup || {};
   const events = ["sweep", "mss", "displacement", "fvg", "entry"];
   const missing = events.filter((key) => !setup[key] || setup[key].confirmed !== true);
@@ -74,10 +82,20 @@ function evaluateICT(input = {}) {
 
   const direction = setup.direction;
   if (direction !== "BUY" && direction !== "SELL") return wait("INVALID_DIRECTION");
+  if (setup.fvg.direction !== direction) return wait("FVG_DIRECTION_MISMATCH");
   const entry = Number(setup.entryPrice);
   const stop = Number(setup.stopPrice);
   const target = Number(setup.targetPrice);
   if (![entry, stop, target].every(Number.isFinite)) return wait("RISK_LEVELS_MISSING");
+
+  const ote = setup.oteBand;
+  if (!ote || !Number.isFinite(ote.lower) || !Number.isFinite(ote.upper) ||
+      ote.lower >= ote.upper || entry < ote.lower || entry > ote.upper) {
+    return wait("ENTRY_OUTSIDE_OTE");
+  }
+  if (!isWithinSession(setup.entry.timestamp, config.sessionTimezone, config.killZoneWindows)) {
+    return wait("OUTSIDE_APPROVED_KILL_ZONE");
+  }
 
   const risk = Math.abs(entry - stop);
   const reward = direction === "BUY" ? target - entry : entry - target;

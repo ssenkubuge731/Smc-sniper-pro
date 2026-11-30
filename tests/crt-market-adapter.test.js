@@ -40,6 +40,8 @@ for (const [model, extra] of cases) {
   assert.equal(result.input.model, model);
   assert.equal(result.input.reference.timestamp !== undefined, true);
   assert.equal(result.input.ltf.mssTimestamp !== undefined, true);
+  const evaluated = evaluateCRTMarketData({ ...base, model, ...extra });
+  assert.equal(evaluated.signal, "BUY", model + " adapter should preserve a qualified BUY");
 }
 
 assert.equal(prepareCRTInput({ ...base, model: "CLASSIC_3_CANDLE",
@@ -60,5 +62,26 @@ assert.equal(good.execution, "SIGNAL_ONLY_DEMO");
 const missing = evaluateCRTMarketData({ ...base, model: "CLASSIC_3_CANDLE" });
 assert.equal(missing.signal, "WAIT");
 assert.equal(missing.reason, "CRT_COMPLETED_CANDLE_REQUIRED");
+
+
+const sellLtf = {
+  mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
+  mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6,
+  entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
+  currentPrice: 109, entryPrice: 109
+};
+const sell = evaluateCRTMarketData({
+  ...base, model: "CLASSIC_3_CANDLE",
+  sweep: { epoch: 2, open: 108, high: 112, low: 104, close: 106, completed: true },
+  distributionCandle: { epoch: 3, open: 108, high: 109, low: 105, close: 106, completed: true },
+  ltf: sellLtf
+});
+assert.equal(sell.signal, "SELL");
+const chronologyWait = evaluateCRTMarketData({
+  ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
+  ltf: { ...ltf, mssTimestamp: 2, displacementTimestamp: 4, retestTimestamp: 5 }
+});
+assert.equal(chronologyWait.signal, "WAIT");
+assert.equal(chronologyWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");
 
 console.log("CRT market adapter tests passed");

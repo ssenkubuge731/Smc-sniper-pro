@@ -322,7 +322,10 @@ function detectCRTSequence(payload = {}) {
     candles.push({ candle: mapped.candle, milliseconds });
   }
   candles.sort((a, b) => a.milliseconds - b.milliseconds);
-  if (candles.length < 3) {
+  // Two-Candle CRT intentionally has no third HTF candle. Other models
+  // need at least three completed HTF candles before sequence detection.
+  const minimumCandles = modelResult.model === "TWO_CANDLE" ? 2 : 3;
+  if (candles.length < minimumCandles) {
     return { valid: false, signal: "WAIT", reason: "CRT_NOT_ENOUGH_COMPLETED_HTF_CANDLES" };
   }
 

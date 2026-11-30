@@ -11,7 +11,7 @@ The supplied material identifies six CRT variants:
 5. Multiple-candle.
 6. Time-based/session (including London, New York, and Tuesday reversal).
 
-Classic three-candle AMD, Two-candle CRT, Inside-Bar CRT, and Multiple-inside-candles CRT are implemented in this review engine. Multiple-candle and Time-based/session variants are recognized but return WAIT with `CRT_MODEL_VARIANT_NOT_IMPLEMENTED`; they must not silently be evaluated as another model. Daily bias, weekly range, and Tuesday reversal are optional filters/sub-models, not mandatory parts of the classic AMD sequence.
+Classic three-candle AMD, Two-candle CRT, Inside-Bar CRT, and Multiple-inside-candles CRT are implemented in this review engine. Time-based/session variant is recognized but returns WAIT with `CRT_MODEL_VARIANT_NOT_IMPLEMENTED`; they must not silently be evaluated as another model. Daily bias, weekly range, and Tuesday reversal are optional filters/sub-models, not mandatory parts of the classic AMD sequence.
 
 ## Core three-candle AMD
 1. Candle 1 is a completed reference candle. Its high/low define CRH/CRL; midpoint is equilibrium.
@@ -38,11 +38,19 @@ Classic three-candle AMD, Two-candle CRT, Inside-Bar CRT, and Multiple-inside-ca
 4. After the sweep candle closes, require LTF MSS in the sweep direction, displacement, then FVG/OB retest. Confirmation timestamps must follow the sweep in order.
 5. SL, targets, session filters and risk checks use the common CRT rules below.
 
+## Multiple-Candle CRT
+1. Candle 1 is the completed reference candle and defines CRH, CRL, and equilibrium.
+2. A later completed manipulation candle must sweep one boundary and close strictly back inside. A double-sided sweep is ambiguous; a close on/outside the boundary invalidates.
+3. Distribution/expansion must then develop across at least two completed candles. The sequence must be chronological after the sweep and show directional progress from the first distribution candle open to the final distribution candle close. The source notes do not define an exact candle count, maximum duration, or numeric expansion threshold; the engine therefore uses no maximum count or invented distance threshold.
+4. Only after the final distribution candle closes does the LTF confirmation sequence begin: MSS in the sweep direction, displacement, then FVG/OB retest. All LTF confirmation timestamps must follow the final distribution candle in order.
+5. BUY follows a CRL sweep; SELL follows a CRH sweep. Common SL/TP, RR, and session filters remain in force.
+
 ## Entry and risk
 - Classic three-candle: BUY/SELL requires the directional completed Candle 3 plus LTF MSS + displacement + FVG/OB retest.
 - Two-candle: BUY after CRL sweep or SELL after CRH sweep, then LTF MSS + displacement + FVG/OB retest; no Candle 3 is required.
 - Inside-Bar: Candle 2 must remain inside Candle 1; Candle 3/later must sweep CRL (BUY) or CRH (SELL), close back inside, then LTF MSS + displacement + FVG/OB retest.
 - Multiple-inside-candles: at least two candles remain inside Candle 1’s original range; a later sweep candle must close back inside, then LTF MSS + displacement + FVG/OB retest.
+- Multiple-Candle: after the sweep candle closes back inside, at least two completed candles must develop directional distribution; LTF MSS + displacement + FVG/OB retest follows the final distribution candle.
 - Default entry is the midpoint of the retested zone (or supplied entry price).
 - Default SL is beyond the manipulation candle extreme. Optional qualified MSS swing stop is configurable.
 - TP1 = reference range equilibrium; TP2 = opposite reference extreme; TP3 = next external liquidity if supplied.

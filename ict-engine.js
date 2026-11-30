@@ -205,7 +205,7 @@ function calculateOTE(direction, swingLow, swingHigh, ratios = [0.62, 0.79]) {
 }
 
 function parseClock(value) {
-  if (typeof value !== "string" || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(value)) return null;
+  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
   const [hour, minute] = value.split(":").map(Number);
   return hour * 60 + minute;
 }

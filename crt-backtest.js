@@ -16,7 +16,12 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
   const targetR = Math.abs(target - entry) / risk;
   const startTime = typeof startTimestamp === "number"
     ? (Math.abs(startTimestamp) < 1e12 ? startTimestamp * 1000 : startTimestamp)
-    : Date.parse(startTimestamp);\n  let maxFavorableR = 0, maxAdverseR = 0, last = null, horizonReached = false;
+    : Date.parse(startTimestamp);
+  let maxFavorableR = 0;
+  let maxAdverseR = 0;
+  let last = null;
+  let horizonReached = false;
+
   for (const candle of candles) {
     if (!candle || candle.completed !== true ||
         ![candle.timestamp, candle.open, candle.high, candle.low, candle.close].every(v => v !== undefined && v !== null) ||
@@ -27,14 +32,21 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
       ? (Math.abs(candle.timestamp) < 1e12 ? candle.timestamp * 1000 : candle.timestamp)
       : Date.parse(candle.timestamp);
     if (!Number.isFinite(time)) continue;
+    if (Number.isFinite(maxHoldingMs) && Number.isFinite(startTime) &&
+        time - startTime > maxHoldingMs) {
+      horizonReached = true;
+      break;
+    }
     if (last && time <= last.time) continue;
     last = { candle, time };
+
     const favourable = side === "BUY" ? candle.high - entry : entry - candle.low;
     const adverse = side === "BUY" ? entry - candle.low : candle.high - entry;
     maxFavorableR = Math.max(maxFavorableR, favourable / risk);
     maxAdverseR = Math.max(maxAdverseR, adverse / risk);
     const stopHit = side === "BUY" ? candle.low <= stopLoss : candle.high >= stopLoss;
     const targetHit = side === "BUY" ? candle.high >= target : candle.low <= target;
+
     // OHLC cannot reveal intrabar order. Conservative policy: stop first.
     if (stopHit && targetHit) return {
       outcome: "AMBIGUOUS_STOP_FIRST", resultR: -1, targetR, ambiguous: true,
@@ -48,36 +60,45 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
       outcome: "WIN", resultR: targetR, targetR, ambiguous: false,
       exitPrice: target, exitTimestamp: candle.timestamp, maxFavorableR, maxAdverseR
     };
-    if (Number.isFinite(maxHoldingMs) && time - (last.startTime ?? time) > maxHoldingMs) break;
   }
+
   if (!last) return { outcome: "NO_FUTURE_BARS", targetR, maxFavorableR, maxAdverseR };
   const closeR = side === "BUY" ? (last.candle.close - entry) / risk : (entry - last.candle.close) / risk;
   return {
-    outcome: "OPEN_AT_HORIZON", targetR, markToMarketR: closeR,
-    lastTimestamp: last.candle.timestamp, maxFavorableR, maxAdverseR
+    outcome: horizonReached ? "OPEN_AT_HORIZON" : "OPEN_AT_DATA_END",
+    targetR, markToMarketR: closeR, lastTimestamp: last.candle.timestamp,
+    maxFavorableR, maxAdverseR
   };
 }
 
 function summarizeOutcomes(results) {
-  const summary = { trades: results.length, wins: 0, losses: 0, ambiguousStopFirst: 0,
-    openAtHorizon: 0, openAtDataEnd: 0, noFutureBars: 0, invalid: 0, resolved: 0, winRatePct: null,
-    expectancyR: null, grossR: 0, averageMfeR: null, averageMaeR: null };
+  const summary = {
+    trades: results.length, wins: 0, losses: 0, ambiguousStopFirst: 0,
+    openAtHorizon: 0, openAtDataEnd: 0, noFutureBars: 0, invalid: 0,
+    resolved: 0, winRatePct: null, expectancyR: null, grossR: 0,
+    averageMfeR: null, averageMaeR: null
+  };
   let resolvedR = 0, mfe = 0, mae = 0, excursionCount = 0;
   for (const result of results) {
     if (result.outcome === "WIN") { summary.wins++; resolvedR += result.resultR; }
     else if (result.outcome === "LOSS") { summary.losses++; resolvedR -= 1; }
     else if (result.outcome === "AMBIGUOUS_STOP_FIRST") {
       summary.ambiguousStopFirst++; resolvedR -= 1;
-    } else if (result.outcome === "OPEN_AT_HORIZON") summary.openAtHorizon++;\n    else if (result.outcome === "OPEN_AT_DATA_END") summary.openAtDataEnd++;
+    } else if (result.outcome === "OPEN_AT_HORIZON") summary.openAtHorizon++;
+    else if (result.outcome === "OPEN_AT_DATA_END") summary.openAtDataEnd++;
     else if (result.outcome === "NO_FUTURE_BARS") summary.noFutureBars++;
     else summary.invalid++;
     if (Number.isFinite(result.maxFavorableR) && Number.isFinite(result.maxAdverseR)) {
-      mfe += result.maxFavorableR; mae += result.maxAdverseR; excursionCount++;
+      mfe += result.maxFavorableR;
+      mae += result.maxAdverseR;
+      excursionCount++;
     }
   }
   summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst;
-  summary.winRatePct = summary.resolved ? Number((summary.wins / summary.resolved * 100).toFixed(2)) : null;
-  summary.expectancyR = summary.resolved ? Number((resolvedR / summary.resolved).toFixed(4)) : null;
+  summary.winRatePct = summary.resolved
+    ? Number((summary.wins / summary.resolved * 100).toFixed(2)) : null;
+  summary.expectancyR = summary.resolved
+    ? Number((resolvedR / summary.resolved).toFixed(4)) : null;
   summary.grossR = Number(resolvedR.toFixed(4));
   summary.averageMfeR = excursionCount ? Number((mfe / excursionCount).toFixed(3)) : null;
   summary.averageMaeR = excursionCount ? Number((mae / excursionCount).toFixed(3)) : null;

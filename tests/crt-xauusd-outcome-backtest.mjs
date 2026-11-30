@@ -123,7 +123,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     ltfReady++;
     const signal = evaluateCRTFromCandles({
       model, mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
-      reference: sequence.input.reference,
+      reference,
       htfCandles: window,
       sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
       options: { sessions: SESSIONS },

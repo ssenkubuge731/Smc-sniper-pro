@@ -338,7 +338,7 @@ function evaluateCRT(input) {
   if (ltf.displacement !== true) {
     return { signal: "WAIT", reason: "LTF_DISPLACEMENT_NOT_CONFIRMED", direction: side };
   }
-  const ltfAnchor = model === "CLASSIC_3_CANDLE" ? input.distributionCandle : model === "MULTIPLE_CANDLE" ? input.distributionCandles[input.distributionCandles.length - 1] : sweep;
+  const ltfAnchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION" ? input.distributionCandle : model === "MULTIPLE_CANDLE" ? input.distributionCandles[input.distributionCandles.length - 1] : sweep;
   const ltfSequence = validateLtfConfirmationSequence(ltfAnchor, ltf);
   if (!ltfSequence.valid) {
     return { signal: "WAIT", reason: ltfSequence.reason, direction: side };

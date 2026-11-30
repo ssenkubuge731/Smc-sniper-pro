@@ -5,7 +5,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement } = require("../ict-engine");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount } = require("../ict-engine");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -118,4 +118,25 @@ test("displacement primitive enforces body ratio and direction", () => {
 test("malformed candle inputs fail closed", () => {
   assert.equal(detectFVG([{ open: 1, high: 0, low: 2, close: 1 }, {}, {}]), null);
   assert.equal(detectLiquiditySweep({}, 1, "BUY"), false);
+});
+
+test("IFVG requires a close beyond the original gap boundary", () => {
+  const bullishGap = { direction: "BUY", lower: 10, upper: 11 };
+  assert.deepEqual(detectIFVG(bullishGap, { open: 10, high: 10.5, low: 9, close: 9.5 }),
+    { direction: "SELL", lower: 10, upper: 11, inverted: true });
+  assert.equal(detectIFVG(bullishGap, { open: 10, high: 11, low: 9, close: 10.2 }), null);
+});
+
+test("FVG interaction distinguishes untouched, partial and full fill", () => {
+  const gap = { direction: "BUY", lower: 10, upper: 11 };
+  assert.equal(classifyFVGInteraction(gap, { open: 12, high: 13, low: 12, close: 12 }), "UNTOUCHED");
+  assert.equal(classifyFVGInteraction(gap, { open: 12, high: 12, low: 10.5, close: 11 }), "PARTIALLY_MITIGATED");
+  assert.equal(classifyFVGInteraction(gap, { open: 11, high: 11.5, low: 9.8, close: 10 }), "FULLY_FILLED");
+});
+
+test("premium discount classification uses explicit range equilibrium", () => {
+  assert.deepEqual(classifyPremiumDiscount(90, 80, 120), { equilibrium: 100, zone: "DISCOUNT" });
+  assert.equal(classifyPremiumDiscount(110, 80, 120).zone, "PREMIUM");
+  assert.equal(classifyPremiumDiscount(100, 80, 120).zone, "EQUILIBRIUM");
+  assert.equal(classifyPremiumDiscount(100, 120, 80), null);
 });

@@ -16,4 +16,6 @@ jobs:
         with:
           node-version: 22
       - run: node --check ict-engine.js
+      - run: node --check ict-market-data.js
       - run: node --test tests/ict-synthetic.test.js
+      - run: node --test tests/ict-market-data.test.js

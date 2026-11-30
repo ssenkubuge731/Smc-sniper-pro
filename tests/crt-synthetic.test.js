@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { classifySweep, evaluateCRT: rawEvaluateCRT, isInCrtKillZone, getNewYorkMinute, validateCRTTimeframePair } = require("../crt-engine");
+const { classifySweep, evaluateCRT: rawEvaluateCRT, isInCrtKillZone, getNewYorkMinute, validateCRTTimeframePair, validateCRTModel } = require("../crt-engine");
 function evaluateCRT(input) {
   const side = input.sweep && input.reference && input.sweep.low < input.reference.low ? "BUY" : "SELL";
   const defaultDistribution = side === "BUY"
@@ -33,6 +33,18 @@ assert.equal(classifySweep(ref, { ...buySweep, close: 100 }).valid, false,
   "close exactly on CRL is not strictly inside");
 assert.equal(classifySweep(ref, { ...buySweep, high: 111 }).reason, "BOTH_SIDES_SWEPT");
 assert.equal(classifySweep(ref, { ...buySweep, low: 101 }).reason, "NO_RANGE_SWEEP");
+
+// The six documented model names are recognized; only the core classic
+// three-candle AMD sequence is currently implemented. Other variants fail closed.
+assert.equal(validateCRTModel("CLASSIC_3_CANDLE").valid, true);
+for (const model of [
+  "TWO_CANDLE", "INSIDE_BAR", "MULTIPLE_INSIDE_CANDLES",
+  "MULTIPLE_CANDLE", "TIME_BASED_SESSION"
+]) {
+  assert.equal(validateCRTModel(model).reason, "CRT_MODEL_VARIANT_NOT_IMPLEMENTED");
+  assert.equal(rawEvaluateCRT({ model, reference: ref, sweep: buySweep }).signal, "WAIT");
+}
+assert.equal(validateCRTModel("UNKNOWN").reason, "CRT_MODEL_NOT_RECOGNIZED");
 
 // Approved CRT timeframe pairings are explicit and mode-specific.
 for (const [mode, htf, ltf] of [

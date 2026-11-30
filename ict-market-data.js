@@ -53,9 +53,11 @@ function buildLiquidityPools(pivots, tolerance) {
       match.members += 1;
       match.price = (match.price * (match.members - 1) + pivot.price) / match.members;
       match.timestamps.push(pivot.timestamp);
+      match.confirmedAtIndex = Math.max(match.confirmedAtIndex ?? -1,
+        pivot.confirmedAtIndex ?? pivot.index ?? -1);
     } else {
       pools.push({ type: pivot.type, price: pivot.price, members: 1,
-        timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index });
+        timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1 });
     }
   }
   return pools.filter((pool) => pool.members >= 2).map((pool) => ({

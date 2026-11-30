@@ -192,18 +192,18 @@ assert.equal(rawEvaluateCRT({
 
 // Session sweep: sweep candle must occur inside the selected NY session.
 const sessionRef = { ...ref, timestamp: "2026-11-30T12:00:00Z" };
-const canonicalSessionSweep = { ...buySweep, timestamp: "2026-11-30T13:30:00Z" };
-const canonicalSessionDistribution = { open: 102, high: 106, low: 101, close: 105, timestamp: "2026-11-30T15:00:00Z" };
-const canonicalSessionLtf = { ...goodLtfBuy, mssTimestamp: "2026-11-30T15:05:00Z", displacementTimestamp: "2026-11-30T15:10:00Z", retestTimestamp: "2026-11-30T15:15:00Z" };
-const sessionResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP", reference:sessionRef, sweep:canonicalSessionSweep, distributionCandle:canonicalSessionDistribution, sessionNames:["NEW_YORK_AM"], ltf:canonicalSessionLtf, nextBuySideLiquidity:118 });
+const sessionSelectionCaseSweep = { ...buySweep, timestamp: "2026-11-30T13:30:00Z" };
+const sessionSelectionCaseDistribution = { open: 102, high: 106, low: 101, close: 105, timestamp: "2026-11-30T15:00:00Z" };
+const sessionSelectionCaseLtf = { ...goodLtfBuy, mssTimestamp: "2026-11-30T15:05:00Z", displacementTimestamp: "2026-11-30T15:10:00Z", retestTimestamp: "2026-11-30T15:15:00Z" };
+const sessionResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP", reference:sessionRef, sweep:sessionSelectionCaseSweep, distributionCandle:sessionSelectionCaseDistribution, sessionNames:["NEW_YORK_AM"], ltf:sessionSelectionCaseLtf, nextBuySideLiquidity:118 });
 assert.equal(sessionResult.signal, "BUY");
 assert.equal(sessionResult.setup, "SESSION_SWEEP");
-assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP", reference:sessionRef, sweep:{...canonicalSessionSweep,timestamp:"2026-11-30T16:00:00Z"}, distributionCandle:canonicalSessionDistribution, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW");
+assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP", reference:sessionRef, sweep:{...sessionSelectionCaseSweep,timestamp:"2026-11-30T16:00:00Z"}, distributionCandle:sessionSelectionCaseDistribution, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW");
 
 // Tuesday reversal: Monday range, Tuesday session sweep, Wed/Thu distribution.
 const mondayRange = { ...ref, timestamp:"2026-11-30T12:00:00Z" };
 const tuesdaySweep = { ...buySweep, timestamp:"2026-12-01T13:30:00Z" };
-const wednesdayDist = { ...canonicalSessionDistribution, timestamp:"2026-12-02T15:00:00Z" };
+const wednesdayDist = { ...sessionSelectionCaseDistribution, timestamp:"2026-12-02T15:00:00Z" };
 const tuesdayLtf = { ...goodLtfBuy, mssTimestamp:"2026-12-02T15:05:00Z", displacementTimestamp:"2026-12-02T15:10:00Z", retestTimestamp:"2026-12-02T15:15:00Z" };
 const tuesdayResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:tuesdaySweep, distributionCandle:wednesdayDist, sessionNames:["NEW_YORK_AM"], ltf:tuesdayLtf, nextBuySideLiquidity:118 });
 assert.equal(tuesdayResult.signal, "BUY");
@@ -222,8 +222,8 @@ assert.equal(rawEvaluateCRT({
   "Tuesday reversal LTF confirmations must wait until after Wednesday/Thursday distribution");
 assert.equal(rawEvaluateCRT({
   model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP",
-  reference:sessionRef, sweep:canonicalSessionSweep, distributionCandle:canonicalSessionDistribution,
-  sessionNames:["NOT_A_SESSION"], ltf:canonicalSessionLtf
+  reference:sessionRef, sweep:sessionSelectionCaseSweep, distributionCandle:sessionSelectionCaseDistribution,
+  sessionNames:["NOT_A_SESSION"], ltf:sessionSelectionCaseLtf
 }).reason, "SESSION_NAME_NOT_RECOGNIZED",
   "unknown session selections must be rejected explicitly");
 assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:{...tuesdaySweep,timestamp:"2026-11-30T13:30:00Z"}, distributionCandle:wednesdayDist, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_AND_TUESDAY_SWEEP");
@@ -453,21 +453,21 @@ assert.equal(rawEvaluateCRT({
   ltf: goodLtfBuy
 }).reason, "SESSION_NAME_NOT_RECOGNIZED",
   "invalid canonical options.sessions must be rejected, not overridden by legacy sessionNames");
-const canonicalSessionSweepTime = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York
-const canonicalSessionReference = { ...ref, timestamp: canonicalSessionSweepTime - 7200000 };
-const canonicalSessionSweep = { ...buySweep, timestamp: canonicalSessionSweepTime };
-const canonicalSessionDistribution = { open: 102, high: 105, low: 101, close: 104, timestamp: canonicalSessionSweepTime + 3600000 };
-const canonicalSessionLtf = {
+const sessionSelectionCaseTimestamp = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York
+const sessionSelectionCaseReference = { ...ref, timestamp: sessionSelectionCaseTimestamp - 7200000 };
+const sessionSelectionCaseSweep = { ...buySweep, timestamp: sessionSelectionCaseTimestamp };
+const sessionSelectionCaseDistribution = { open: 102, high: 105, low: 101, close: 104, timestamp: sessionSelectionCaseTimestamp + 3600000 };
+const sessionSelectionCaseLtf = {
   ...goodLtfBuy,
-  mssTimestamp: canonicalSessionSweepTime + 7200000,
-  displacementTimestamp: canonicalSessionSweepTime + 10800000,
-  retestTimestamp: canonicalSessionSweepTime + 14400000
+  mssTimestamp: sessionSelectionCaseTimestamp + 7200000,
+  displacementTimestamp: sessionSelectionCaseTimestamp + 10800000,
+  retestTimestamp: sessionSelectionCaseTimestamp + 14400000
 };
 assert.equal(rawEvaluateCRT({
-  model: "TIME_BASED_SESSION", reference: canonicalSessionReference, sweep: canonicalSessionSweep,
-  distributionCandle: canonicalSessionDistribution,
+  model: "TIME_BASED_SESSION", reference: sessionSelectionCaseReference, sweep: sessionSelectionCaseSweep,
+  distributionCandle: sessionSelectionCaseDistribution,
   options: { sessions: ["LONDON_OPEN"] }, sessionNames: ["NEW_YORK_AM"],
-  ltf: canonicalSessionLtf
+  ltf: sessionSelectionCaseLtf
 }).signal, "BUY",
   "options.sessions is the canonical session selection for the session model");
 assert.equal(rawEvaluateCRT({

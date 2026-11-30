@@ -188,4 +188,51 @@ function classifyPremiumDiscount(price, rangeLow, rangeHigh) {
   };
 }
 
-module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount };
+/** Calculate an OTE retracement band from an explicitly selected impulse leg. */
+function calculateOTE(direction, swingLow, swingHigh, ratios = [0.62, 0.79]) {
+  if (![swingLow, swingHigh].every(Number.isFinite) || swingLow >= swingHigh ||
+      !Array.isArray(ratios) || ratios.length !== 2 ||
+      !ratios.every(Number.isFinite) || ratios[0] <= 0 ||
+      ratios[1] >= 1 || ratios[0] >= ratios[1]) return null;
+  const range = swingHigh - swingLow;
+  if (direction === "BUY") {
+    return { direction, lower: swingHigh - range * ratios[1], upper: swingHigh - range * ratios[0] };
+  }
+  if (direction === "SELL") {
+    return { direction, lower: swingLow + range * ratios[0], upper: swingLow + range * ratios[1] };
+  }
+  return null;
+}
+
+function parseClock(value) {
+  if (typeof value !== "string" || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(value)) return null;
+  const [hour, minute] = value.split(":").map(Number);
+  return hour * 60 + minute;
+}
+
+/** Check local session windows using IANA timezone rules (including DST). */
+function isWithinSession(timestamp, timezone, windows) {
+  const ms = normalizeTimestamp(timestamp);
+  if (ms === null || typeof timezone !== "string" || !Array.isArray(windows) || !windows.length) return false;
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(ms));
+  } catch (_) {
+    return false;
+  }
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return false;
+  const now = hour * 60 + minute;
+  return windows.some((window) => {
+    if (!window) return false;
+    const start = parseClock(window.start);
+    const end = parseClock(window.end);
+    if (start === null || end === null || start === end) return false;
+    return start < end ? now >= start && now < end : now >= start || now < end;
+  });
+}
+
+module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession };

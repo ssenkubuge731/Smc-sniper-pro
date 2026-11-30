@@ -1,0 +1,87 @@
+"use strict";
+
+// CRT-only LTF evidence detector. All structural choices that require a
+// threshold are explicit inputs; missing settings produce WAIT, never guesses.
+function ts(c) {
+  const v = c && (c.timestamp ?? c.epoch ?? c.open_time ?? c.time);
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === "number" && Number.isFinite(v)) return Math.abs(v) < 1e12 ? v * 1000 : v;
+  if (typeof v === "string") { const n = Date.parse(v); return Number.isFinite(n) ? n : null; }
+  return null;
+}
+function valid(c) {
+  return c && c.completed === true &&
+    [c.open,c.high,c.low,c.close].every(v => Number.isFinite(Number(v))) &&
+    Number(c.high) >= Math.max(Number(c.open),Number(c.close),Number(c.low)) &&
+    Number(c.low) <= Math.min(Number(c.open),Number(c.close),Number(c.high));
+}
+function wait(reason, extra={}) { return { valid:false, signal:"WAIT", reason, ...extra }; }
+function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={}) {
+  if (!Array.isArray(candles)) return wait("CRT_LTF_CANDLES_REQUIRED");
+  if (!["BUY","SELL"].includes(side)) return wait("CRT_LTF_DIRECTION_REQUIRED");
+  const pivotLeft=options.pivotLeft, pivotRight=options.pivotRight, minBodyRatio=options.minimumDisplacementBodyRatio;
+  if (!Number.isInteger(pivotLeft)||pivotLeft<1||!Number.isInteger(pivotRight)||pivotRight<1)
+    return wait("CRT_LTF_PIVOT_SETTINGS_REQUIRED");
+  if (!Number.isFinite(minBodyRatio)||minBodyRatio<=0||minBodyRatio>1)
+    return wait("CRT_LTF_DISPLACEMENT_THRESHOLD_REQUIRED");
+  const anchor=ts({timestamp:anchorTimestamp});
+  if (anchor===null) return wait("CRT_LTF_ANCHOR_TIMESTAMP_REQUIRED");
+  const bars=candles.filter(valid).map(c=>({timestamp:c.timestamp??c.epoch??c.open_time??c.time,
+    ms:ts(c),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}))
+    .filter(c=>c.ms!==null&&c.ms>anchor).sort((a,b)=>a.ms-b.ms);
+  if (bars.length < pivotLeft+pivotRight+4) return wait("CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
+  const pivots=[];
+  for(let i=pivotLeft;i<bars.length-pivotRight;i++){
+    const x=bars[i],left=bars.slice(i-pivotLeft,i),right=bars.slice(i+1,i+1+pivotRight);
+    if(left.every(b=>x.high>b.high)&&right.every(b=>x.high>=b.high)) pivots.push({type:"HIGH",price:x.high,index:i});
+    if(left.every(b=>x.low<b.low)&&right.every(b=>x.low<=b.low)) pivots.push({type:"LOW",price:x.low,index:i});
+  }
+  const wanted=side==="BUY"?"HIGH":"LOW";
+  let mssIndex=-1,broken=null;
+  for(let i=0;i<bars.length;i++){
+    const prior=pivots.filter(p=>p.type===wanted&&p.index<i).at(-1);
+    if(prior&&(side==="BUY"?bars[i].close>prior.price:bars[i].close<prior.price)){
+      mssIndex=i;broken=prior.price;break;
+    }
+  }
+  if(mssIndex<0) return wait("CRT_LTF_MSS_NOT_CONFIRMED");
+  const mssBar=bars[mssIndex];
+  let displacementIndex=-1;
+  for(let i=mssIndex+1;i<bars.length;i++){
+    const b=bars[i],range=b.high-b.low,body=Math.abs(b.close-b.open);
+    const directional=side==="BUY"?b.close>b.open:b.close<b.open;
+    if(range>0&&directional&&body/range>=minBodyRatio){displacementIndex=i;break;}
+  }
+  if(displacementIndex<0) return wait("CRT_LTF_DISPLACEMENT_NOT_CONFIRMED");
+  const impulse=bars[displacementIndex], candidates=[];
+  // Three-candle FVG: first/third candle wicks do not overlap.
+  for(let i=Math.max(2,displacementIndex-1);i<bars.length;i++){
+    const first=bars[i-2],third=bars[i];
+    if(side==="BUY"&&first.high<third.low)candidates.push({type:"FVG",low:first.high,high:third.low,index:i});
+    if(side==="SELL"&&first.low>third.high)candidates.push({type:"FVG",low:third.high,high:first.low,index:i});
+  }
+  // Conservative OB heuristic: nearest opposing completed candle before
+  // displacement; this is a candidate definition, not a universal ICT rule.
+  for(let i=displacementIndex-1;i>=0;i--){
+    const b=bars[i],opposing=side==="BUY"?b.close<b.open:b.close>b.open;
+    if(opposing){candidates.push({type:"OB",low:b.low,high:b.high,index:displacementIndex});break;}
+  }
+  const zones=candidates.filter(z=>z.high>z.low&&z.index>=displacementIndex).sort((a,b)=>a.index-b.index);
+  if(!zones.length) return wait("CRT_LTF_FVG_OR_OB_NOT_FOUND");
+  for(const zone of zones){
+    const retest=bars.find((b,i)=>i>zone.index&&b.low<=zone.high&&b.high>=zone.low);
+    if(!retest) continue;
+    const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&p.index<=mssIndex).at(-1);
+    const ltf={mss:side==="BUY"?"BULLISH":"BEARISH",
+      ...(side==="BUY"?{brokenSwingHigh:broken,mssSwingLow:sideSwing?.price}:{brokenSwingLow:broken,mssSwingHigh:sideSwing?.price}),
+      close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,
+      displacementTimestamp:impulse.timestamp,retestTimestamp:retest.timestamp,
+      entryZone:{type:zone.type,low:zone.low,high:zone.high,retested:true},
+      entryPrice:(zone.low+zone.high)/2};
+    return {valid:true,signal:"WAIT",reason:"CRT_LTF_MSS_DISPLACEMENT_RETEST_EVIDENCE_READY",
+      side,ltf,zone,assumptions:{pivotLeft,pivotRight,minimumDisplacementBodyRatio:minBodyRatio,
+        orderBlock:"nearest opposing candle before displacement",retest:"first later completed candle whose range overlaps zone"}};
+  }
+  return wait("CRT_LTF_ZONE_RETEST_NOT_CONFIRMED");
+}
+module.exports={detectCRTLtfEvidence};

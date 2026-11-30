@@ -46,7 +46,7 @@ All six variants have implementation paths in this review engine: Classic three-
 5. BUY follows a CRL sweep; SELL follows a CRH sweep. Common SL/TP, RR, and session filters remain in force.
 
 ## Time-Based/Session CRT
-- Caller supplies the reference candle/range; automatic session-range candle selection is not assumed because exact candle construction was not specified.
+- If no explicit reference is supplied, the adapter selects the first completed HTF candle whose OPEN timestamp falls inside the selected New York session on the latest available session date. That candle defines CRH/CRL and 50% equilibrium. An explicit reference remains authoritative. This is the user-approved Candle 1 selection rule; it is a single-candle reference, not an inferred multi-candle session range.
 - `SESSION_SWEEP`: manipulation candle must occur in the selected New York session window (default London Open or New York AM), followed by a directional completed Candle 3 and the common LTF confirmation sequence.
 - New York wall-clock windows: Asian 20:00–00:00 (accumulation context), London Open 02:00–05:00, New York AM 07:00–10:00, London Close 10:00–12:00. IANA America/New_York handles EST/EDT. Asian and London Close are not default entry windows; select them explicitly.
 - `TUESDAY_REVERSAL`: Monday reference range, Tuesday sweep during selected London/New York window, then directional distribution on Wednesday or Thursday. LTF MSS, displacement, and retest timestamps must all follow the completed distribution candle; earlier confirmations are rejected. This sub-model must be selected explicitly.

@@ -89,4 +89,4 @@ Before wiring the website selector, implement and test a separate adapter that:
 5. Publishes CRT results in a separate state namespace.
 6. Has synthetic tests for each of the six models, missing data, invalid chronology, invalid timeframe pairs, and BUY/SELL/WAIT outcomes.
 
-The current website has no CRT selector or CRT market-data adapter. This contract is preparatory; no UI wiring, merge, or deployment is included.
+The independent HTF sequence detector and market-data adapter now exist on the review branch with synthetic tests. The website still has no CRT selector or connected CRT signal state; no UI wiring, merge, or deployment is included.

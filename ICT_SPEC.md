@@ -34,6 +34,40 @@ The engine should represent and explain these concepts independently:
 - Intraday: supported mode; M1, M5, M15, M30, and H1 are the approved timeframe set, matching the other intraday strategy coverage. Exact entry rules still require owner approval.
 - Swing trading: not supported and must not appear as a selectable ICT mode.
 
+
+## Proposed ICT baseline model (review only; not yet approved)
+This is a conventional ICT-style starting framework to make the draft implementable. It is a proposal for owner review, not a claim that every ICT trader uses identical rules.
+
+### Setup sequence
+1. Establish the relevant dealing range and directional context from available higher-timeframe data. If the required range/context is unavailable or contradictory, return WAIT.
+2. Mark meaningful external and internal liquidity: equal highs/lows, prior day/week highs/lows, and clearly formed session highs/lows. Do not treat every local pivot as an equally important target.
+3. Wait for price to raid a relevant liquidity level. Record the exact level, sweep extreme, candle time, and whether price closes back through the level. A touch without a raid is not a sweep.
+4. After the raid, require a market structure shift in the intended direction: a candle close through a pre-defined opposing swing point. The swing-point algorithm must be deterministic and configured; a wick-only break is not sufficient in this proposed baseline.
+5. Require displacement accompanying or following the MSS. The move should show clear directional expansion and create a same-direction three-candle FVG. The quantitative displacement threshold remains configurable and unapproved.
+6. Consider an entry only on a retracement into the qualifying FVG/OTE area, with price location consistent with premium/discount. Do not chase price if it never retraces; return WAIT.
+7. Invalidate the setup if price violates the sweep extreme or the qualifying structure/zone according to the selected model. Record the invalidation reason.
+8. Set the proposed protective stop beyond the sweep extreme (with a configurable buffer). Prefer targets at opposing, pre-marked liquidity; calculate R multiples from the actual entry and stop. Exact target sequencing and minimum R remain unapproved.
+
+### FVG / IFVG interpretation
+- Proposed standard bullish FVG: candle 1 high is below candle 3 low; the gap is the interval between those prices. Proposed bearish FVG: candle 1 low is above candle 3 high.
+- Track direction, bounds, formation time, first touch/mitigation, fill status, and invalidation. A fully traversed or invalidated gap must not be presented as fresh.
+- IFVG handling requires an explicit inversion rule (for example, a gap failing and then being reclaimed from the opposite side); exact close/confirmation requirements remain unapproved. Do not label an ordinary FVG retest as an IFVG.
+
+### Premium / discount and OTE
+- Proposed dealing-range model: use an explicitly selected, timestamped swing low and swing high; equilibrium is the 50% midpoint. For a bullish setup, prefer discount; for bearish, prefer premium.
+- OTE is a retracement confluence inside the selected impulse leg, not an independent entry signal. Exact Fibonacci band and anchor-selection algorithm require approval.
+- Never silently switch range anchors after a setup forms. If anchors are ambiguous, return WAIT.
+
+### Sessions and timeframe use
+- Scalping may evaluate M1 and M5 only; intraday may evaluate M1, M5, M15, M30, and H1 only. Do not add H4/D1 or a swing mode to ICT.
+- Session windows must be timezone-aware and DST-safe. London/New York kill-zone windows are candidate filters only until the owner approves exact clock windows and timezone convention.
+- Timeframe alignment may add confidence but must not allow a lower timeframe to overwrite a higher-timeframe invalidation. Conflicts or missing required candles produce WAIT.
+
+### Signal discipline
+- The complete proposed sequence is: relevant liquidity objective -> sweep -> MSS -> displacement -> qualifying FVG (and optional OTE/premium-discount confluence) -> retracement/entry trigger.
+- No trade solely because an FVG, OTE level, kill zone, or liquidity level exists.
+- Return WAIT when any required step is absent, occurs out of order, is stale, or is invalidated. Keep each confirmation traceable to candle timestamps and prices.
+
 ## Configuration requiring strategy-owner approval
 The following are intentionally unspecified and must not be guessed:
 - Approved ICT modes: scalping and intraday only. Swing trading is explicitly excluded.

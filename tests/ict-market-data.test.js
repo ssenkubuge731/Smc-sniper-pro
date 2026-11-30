@@ -121,22 +121,22 @@ const lifecycleCandles = [
   { timestamp: 4, open: 11, high: 13, low: 10.5, close: 12 },
   { timestamp: 5, open: 12, high: 12.5, low: 11.5, close: 12 }
 ];
-const bullishGap = { direction: "BUY", lower: 10, upper: 11, index: 2 };
+const bullishGap = { direction: "BUY", lower: 9.8, upper: 10.4, index: 2 };
 const sweepRef = { direction: "BUY", index: 1 };
 
 test("FVG lifecycle stays fresh when later candles do not touch the gap", () => {
   assert.equal(trackFVGLifecycle(lifecycleCandles, bullishGap, config).status, "FRESH");
 });
 test("FVG lifecycle records partial mitigation", () => {
-  const data = [...lifecycleCandles, { timestamp: 6, open: 11, high: 11.5, low: 10.5, close: 11 }];
+  const data = [...lifecycleCandles, { timestamp: 6, open: 11, high: 11.5, low: 10.1, close: 11 }];
   assert.equal(trackFVGLifecycle(data, bullishGap, config).status, "PARTIALLY_MITIGATED");
 });
 test("FVG lifecycle records full mitigation", () => {
-  const data = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 11, low: 9.8, close: 10.2 }];
+  const data = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 11, low: 9.7, close: 10.2 }];
   assert.equal(trackFVGLifecycle(data, bullishGap, config).status, "FULLY_MITIGATED");
 });
 test("FVG lifecycle invalidates on a close beyond its far edge", () => {
-  const data = [...lifecycleCandles, { timestamp: 6, open: 10, high: 10.2, low: 9.5, close: 9.8 }];
+  const data = [...lifecycleCandles, { timestamp: 6, open: 10, high: 10.2, low: 9.5, close: 9.7 }];
   assert.equal(trackFVGLifecycle(data, bullishGap, config).status, "INVALIDATED");
 });
 test("setup lifecycle invalidates on a close beyond the sweep extreme", () => {

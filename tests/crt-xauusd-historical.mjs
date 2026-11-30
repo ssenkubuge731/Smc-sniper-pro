@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const { detectCRTSequence } = require("../crt-market-adapter.js");
+const { detectCRTSequence, detectCRTLtfEvidence } = require("../crt-market-adapter.js");
+const { classifySweep } = require("../crt-engine.js");
 const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-datasets/main/data/xauusd/xauusd_raw_spread_multitf.zip";
 const FROM = Date.UTC(2025, 0, 1), TO = Date.UTC(2026, 0, 1), WINDOW = 16;
 
@@ -27,13 +28,13 @@ function parseCsv(text) {
   assert.ok(candles.length>100,"Insufficient 2025 candles");
   return candles;
 }
-function scan(candles,model,mode,htf,ltf) {
-  const counts={referencesChecked:0,detectedSequences:0,reasons:{}};
+function scan(candles,model,mode,htf,ltf,ltfBars) {
+  const counts={referencesChecked:0,detectedSequences:0,ltfEvidenceReady:0,ltfReasons:{},reasons:{}};
   for(let i=0;i<candles.length-WINDOW;i++){
     const window=candles.slice(i,i+WINDOW);
     const result=detectCRTSequence({model,mode,htfTimeframe:htf,ltfTimeframe:ltf,reference:window[0],htfCandles:window});
     counts.referencesChecked++;
-    if(result.valid) counts.detectedSequences++;
+    if(result.valid) { counts.detectedSequences++;\n      const anchor = model==="CLASSIC_3_CANDLE" ? result.input.distributionCandle.timestamp : model==="MULTIPLE_CANDLE" ? result.input.distributionCandles.at(-1).timestamp : result.input.sweep.timestamp;\n      const side=classifySweep(result.input.reference,result.input.sweep).direction;\n      const anchorMs=Date.parse(anchor);\n      const horizon=mode==="SCALPING"?2*3600000:6*3600000;\n      const selected=ltfBars.filter(b=>b.timestamp>anchorMs&&b.timestamp<=anchorMs+horizon);\n      const ev=detectCRTLtfEvidence({candles:selected,side,anchorTimestamp:anchor,options:{pivotLeft:2,pivotRight:2,minimumDisplacementBodyRatio:0.60}});\n      if(ev.valid) counts.ltfEvidenceReady++;\n      const er=ev.reason||"READY"; counts.ltfReasons[er]=(counts.ltfReasons[er]||0)+1;\n    }
     const reason=result.reason||"UNSPECIFIED";
     counts.reasons[reason]=(counts.reasons[reason]||0)+1;
   }
@@ -73,6 +74,6 @@ try {
     cases.push({model,mode:"INTRADAY",htf:"H4",ltf:"M15",bars:h4});
     cases.push({model,mode:"SCALPING",htf:"M15",ltf:"M1",bars:m15});
   }
-  for(const c of cases) console.log(JSON.stringify({instrument:"XAUUSD",model:c.model,mode:c.mode,htf:c.htf,ltf:c.ltf,...scan(c.bars,c.model,c.mode,c.htf,c.ltf)}));
-  console.log("SCOPE LIMIT: HTF structure scan only. No LTF confirmation, entries, SL/TP, spread/slippage-adjusted P&L or profitability claims. LTF pivot/displacement thresholds remain unset pending approval.");
+  for(const c of cases) console.log(JSON.stringify({instrument:"XAUUSD",model:c.model,mode:c.mode,htf:c.htf,ltf:c.ltf,...scan(c.bars,c.model,c.mode,c.htf,c.ltf,c.mode==="SCALPING"?m1:m15)}));
+  console.log("SCOPE LIMIT: HTF structure scan only. No LTF confirmation, entries, SL/TP, spread/slippage-adjusted P&L or profitability claims. LTF exploratory test parameters: pivot left/right 2/2, displacement body/range 0.60; not permanent strategy rules. Evidence counts are not trade results or profitability.");
 } finally { await rm(temp,{recursive:true,force:true}); }

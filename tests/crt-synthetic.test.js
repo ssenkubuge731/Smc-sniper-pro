@@ -43,12 +43,10 @@ for (const [mode, htf, ltf] of [
   assert.equal(validateCRTTimeframePair(mode, htf, ltf).valid, true,
     `approved pairing ${mode} ${htf}->${ltf}`);
 }
-assert.equal(validateCRTTimeframePair("SWING", "D1").valid, true);
-assert.equal(validateCRTTimeframePair("SWING", "W1").valid, true);
 for (const [mode, htf, ltf] of [
   ["SCALPING", "M15", "M5"], ["SCALPING", "H4", "M1"],
   ["INTRADAY", "D1", "M5"], ["INTRADAY", "H1", "M5"],
-  ["SWING", "W1", "H4"], ["UNKNOWN", "H4", "M5"]
+  ["SWING", "D1", null], ["SWING", "W1", null], ["SWING", "W1", "H4"], ["UNKNOWN", "H4", "M5"]
 ]) {
   assert.equal(validateCRTTimeframePair(mode, htf, ltf).valid, false,
     `reject unapproved pairing ${mode} ${htf}->${ltf}`);

@@ -155,21 +155,28 @@ test("lifecycle tracking fails closed when policy configuration is absent", () =
 });
 
 const bearishGap = { direction: "SELL", lower: 10, upper: 10.6, index: 2 };
+const bearishLifecycleCandles = [
+  { timestamp: 1, open: 10, high: 11, low: 9, close: 10 },
+  { timestamp: 2, open: 10, high: 12, low: 9.5, close: 11 },
+  { timestamp: 3, open: 11, high: 11, low: 9, close: 10 },
+  { timestamp: 4, open: 9.5, high: 9.8, low: 9, close: 9.2 },
+  { timestamp: 5, open: 9.2, high: 9.7, low: 8.9, close: 9.4 }
+];
 test("bearish FVG lifecycle records partial and full mitigation", () => {
-  const partial = [...lifecycleCandles, { timestamp: 6, open: 9.9, high: 10.3, low: 9.5, close: 9.8 }];
+  const partial = [...bearishLifecycleCandles, { timestamp: 6, open: 9.9, high: 10.3, low: 9.5, close: 9.8 }];
   assert.equal(trackFVGLifecycle(partial, bearishGap, config).status, "PARTIALLY_MITIGATED");
-  const full = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 10.8, low: 9.5, close: 10.2 }];
+  const full = [...bearishLifecycleCandles, { timestamp: 6, open: 10.5, high: 10.8, low: 9.5, close: 10.2 }];
   assert.equal(trackFVGLifecycle(full, bearishGap, config).status, "FULLY_MITIGATED");
 });
 test("bearish FVG invalidation requires a close beyond the far edge", () => {
-  const wickOnly = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 10.8, low: 10.1, close: 10.5 }];
+  const wickOnly = [...bearishLifecycleCandles, { timestamp: 6, open: 10.5, high: 10.8, low: 10.1, close: 10.5 }];
   assert.notEqual(trackFVGLifecycle(wickOnly, bearishGap, config).status, "INVALIDATED");
-  const closeThrough = [...lifecycleCandles, { timestamp: 6, open: 10.5, high: 11, low: 10.4, close: 10.8 }];
+  const closeThrough = [...bearishLifecycleCandles, { timestamp: 6, open: 10.5, high: 11, low: 10.4, close: 10.8 }];
   assert.equal(trackFVGLifecycle(closeThrough, bearishGap, config).status, "INVALIDATED");
 });
 test("sell setup invalidates when a later candle closes above the sweep high", () => {
   const sellSweep = { direction: "SELL", index: 1 };
-  const data = [...lifecycleCandles, { timestamp: 6, open: 12, high: 13, low: 11.5, close: 12.1 }];
+  const data = [...bearishLifecycleCandles, { timestamp: 6, open: 12, high: 13, low: 11.5, close: 12.1 }];
   assert.equal(trackSetupLifecycle(data, sellSweep, bearishGap, config).status, "INVALIDATED");
 });
 test("setup remains active exactly at maximum age and expires only beyond it", () => {

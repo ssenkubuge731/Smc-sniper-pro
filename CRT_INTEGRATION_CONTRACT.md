@@ -59,7 +59,11 @@ For Time-Based/Session, `options.sessions` is the canonical selected session lis
 
 ## LTF confirmation payload
 
-The LTF structure detector must provide explicit evidence; the engine does not calculate these fields from raw candles:
+The CRT-only `crt-ltf-detector.js` can derive this evidence from completed LTF OHLC candles when `evaluateCRTFromCandles` receives `ltfCandles` and explicit `ltfOptions`. A caller may instead provide a precomputed `ltf` evidence object. The detector is independent of SMC/APA/ICT state and never treats an unfinished candle as evidence.
+
+The detector requires explicit `pivotLeft`, `pivotRight`, and `minimumDisplacementBodyRatio` settings. It does not silently choose swing-pivot widths or displacement thresholds. It identifies MSS as a completed close through the most recent confirmed opposite swing using those pivot settings; displacement as a later directional candle meeting the configured body/range ratio; FVG using a three-candle non-overlap; and OB as a conservative heuristic (nearest opposing candle before displacement). A later completed candle must overlap the candidate zone to establish a retest. These are explicit implementation definitions, not claims that every source video uses identical definitions. Missing settings or evidence return WAIT.
+
+The LTF detector provides the following evidence fields to the engine:
 
 - `mss`: `BULLISH` or `BEARISH`
 - `brokenSwingHigh` for bullish MSS or `brokenSwingLow` for bearish MSS
@@ -89,4 +93,4 @@ Before wiring the website selector, implement and test a separate adapter that:
 5. Publishes CRT results in a separate state namespace.
 6. Has synthetic tests for each of the six models, missing data, invalid chronology, invalid timeframe pairs, and BUY/SELL/WAIT outcomes.
 
-The independent HTF sequence detector and market-data adapter now exist on the review branch with synthetic tests. The website still has no CRT selector or connected CRT signal state; no UI wiring, merge, or deployment is included.
+The independent HTF sequence detector, CRT-only LTF evidence detector, and candle adapter now exist on the review branch with synthetic tests. The website still has no CRT selector or connected CRT signal state; no UI wiring, merge, or deployment is included.

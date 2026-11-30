@@ -476,8 +476,8 @@ assert.equal(rawEvaluateCRT({
   distributionCandle: sessionCanonicalRegressionDistribution,
   killZoneTimestamp: Date.parse("2026-11-28T13:00:00Z"),
   options: { sessions: ["LONDON_OPEN"] }, ltf: sessionCanonicalRegressionLtf
-}).reason, "KILL_ZONE_NOT_CONFIRMED",
-  "explicit killZoneTimestamp must use the same canonical session selection");
+}).reason, "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW",
+  "explicit killZoneTimestamp must use the same canonical session selection in session-model validation");
 assert.equal(rawEvaluateCRT({
   reference: ref, sweep: buySweep,
   distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },

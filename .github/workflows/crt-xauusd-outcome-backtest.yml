@@ -9,6 +9,9 @@ on:
       - "crt-ltf-detector.js"
       - "crt-backtest.js"
       - "tests/crt-backtest.test.js"
+      - "tests/crt-market-adapter.test.js"
+      - "tests/crt-synthetic.test.js"
+      - "CRT_SPEC.md"
       - "tests/crt-xauusd-outcome-backtest.mjs"
       - ".github/workflows/crt-xauusd-outcome-backtest.yml"
   workflow_dispatch:

@@ -53,8 +53,15 @@ function aggregateHourly(hourly, periodHours) {
   }
   const output = [];
   for (const [timestamp, bars] of groups) {
-    if (bars.length !== periodHours) continue;
-    if (!bars.every((bar, i) => bar.timestamp === timestamp + i * 3600000)) continue;
+    // Forex has occasional daily maintenance gaps; retain a UTC D1 bar only
+    // when at least 20 of that date's 24 hourly bars are present. H4 remains
+    // strict: all four consecutive hourly candles are required.
+    if (periodHours === 24) {
+      if (bars.length < 20) continue;
+    } else {
+      if (bars.length !== periodHours) continue;
+      if (!bars.every((bar, i) => bar.timestamp === timestamp + i * 3600000)) continue;
+    }
     output.push({
       timestamp, open: bars[0].open,
       high: Math.max(...bars.map(x => x.high)),
@@ -199,6 +206,7 @@ try {
   }
   const m1 = load("m1"), m5 = load("m5"), m15 = load("m15"), h1 = load("h1");
   const h4 = aggregateHourly(h1, 4), d1 = aggregateHourly(h1, 24);
+  assert.ok(d1.length > 100, "Not enough valid UTC D1 aggregates from H1 history");
   for (const [name, bars] of [["M1", m1], ["M5", m5], ["M15", m15],
     ["H1", h1], ["H4 derived from H1", h4], ["D1 derived from H1", d1]]) {
     console.log(JSON.stringify({ dataset: name, candles: bars.length,

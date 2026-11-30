@@ -66,6 +66,17 @@ jobs:
           launch safety node tests/daily-health.test.js
           launch MT5-queue node tests/mt5-command-queue.test.js
           launch MT5-combined node tests/mt5-combined-static.test.js
+          # Automatic test discovery: every newly added test file is monitored.
+          # Existing explicitly launched tests and CRT external checkout tests are excluded to avoid duplicate runs.
+          shopt -s nullglob
+          discovered_tests=(tests/*.test.js tests/*.test.mjs tests/*.spec.js tests/*.spec.mjs)
+          for testfile in "${discovered_tests[@]}"; do
+            case "$testfile" in
+              tests/apa-topdown.test.js|tests/smc-synthetic.test.js|tests/daily-health.test.js|tests/mt5-command-queue.test.js|tests/mt5-combined-static.test.js) continue ;;
+            esac
+            name="AUTO-${testfile//\//-}"
+            launch "$name" node "$testfile"
+          done
           # Read-only live endpoint smoke checks (no authentication, configuration changes, or orders).
           launch Website-HTTP curl --fail --silent --show-error --max-time 20 https://ssenkubuge731.github.io/Smc-sniper-pro/
           launch MT5-worker-HTTP curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/

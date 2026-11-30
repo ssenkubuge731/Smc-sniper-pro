@@ -265,15 +265,18 @@ function detectCRTSequence(payload = {}) {
     }
     if (sweepIndex < 0) return { valid: false, signal: "WAIT", reason: "CRT_SWEEP_CANDLE_NOT_FOUND" };
   } else {
-    sweepIndex = afterReference.findIndex(candle => classifySweep(reference, candle).valid);
-    if (sweepIndex < 0) {
-      const invalidSweep = afterReference.find(candle => {
-        const result = classifySweep(reference, candle);
-        return result.reason === "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION" || result.reason === "BOTH_SIDES_SWEPT";
-      });
-      return { valid: false, signal: "WAIT", reason: invalidSweep
-        ? classifySweep(reference, invalidSweep).reason : "CRT_SWEEP_CANDLE_NOT_FOUND" };
+    for (let i = 0; i < afterReference.length; i++) {
+      const result = classifySweep(reference, afterReference[i]);
+      if (result.valid) {
+        sweepIndex = i;
+        break;
+      }
+      if (result.reason === "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION" ||
+          result.reason === "BOTH_SIDES_SWEPT") {
+        return { valid: false, signal: "WAIT", reason: result.reason };
+      }
     }
+    if (sweepIndex < 0) return { valid: false, signal: "WAIT", reason: "CRT_SWEEP_CANDLE_NOT_FOUND" };
   }
 
   const sweep = afterReference[sweepIndex];

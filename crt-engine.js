@@ -129,12 +129,19 @@ function getNewYorkMinute(timestamp) {
   return hour * 60 + minute;
 }
 
+function validateCrtSessions(sessions) {
+  return Array.isArray(sessions) && sessions.length > 0 &&
+    sessions.every(name => typeof name === "string" &&
+      Object.prototype.hasOwnProperty.call(CRT_SESSIONS_NY, name));
+}
+
 function isInCrtKillZone(timestamp, sessions = ["LONDON_OPEN", "NEW_YORK_AM"]) {
+  if (!validateCrtSessions(sessions)) return false;
   const minute = getNewYorkMinute(timestamp);
   if (minute === null) return false;
   return sessions.some(name => {
     const window = CRT_SESSIONS_NY[name];
-    return window && minute >= window[0] && minute < window[1];
+    return minute >= window[0] && minute < window[1];
   });
 }
 
@@ -242,11 +249,17 @@ function validateTimeBasedSession(reference, sweep, distribution, input) {
   const sessionModel = input.sessionModel || "SESSION_SWEEP";
   const sweepTime = candleTime(sweep), referenceTime = candleTime(reference);
   if (sweepTime === null || referenceTime === null) return { valid: false, reason: "SESSION_CANDLE_TIMESTAMP_REQUIRED" };
-  const sessions = input.sessionNames || ["LONDON_OPEN", "NEW_YORK_AM"];
-  if (!Array.isArray(sessions) || sessions.length === 0 || sessions.some(name => !Object.prototype.hasOwnProperty.call(CRT_SESSIONS_NY, name))) {
+  // One canonical setting: options.sessions. Legacy sessionNames is accepted
+  // only when options.sessions is absent, preventing UI/engine disagreement.
+  const configuredSessions = input.options && input.options.sessions !== undefined
+    ? input.options.sessions
+    : input.sessionNames !== undefined
+      ? input.sessionNames
+      : ["LONDON_OPEN", "NEW_YORK_AM"];
+  if (!validateCrtSessions(configuredSessions)) {
     return { valid: false, reason: "SESSION_NAME_NOT_RECOGNIZED" };
   }
-  if (!isInCrtKillZone(sweepTime, sessions)) return { valid: false, reason: "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW" };
+  if (!isInCrtKillZone(sweepTime, configuredSessions)) return { valid: false, reason: "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW" };
   const side = classifySweep(reference, sweep).direction;
   if (sessionModel === "SESSION_SWEEP") return validateThreeCandleSequence(reference, sweep, distribution, side);
   if (sessionModel !== "TUESDAY_REVERSAL") return { valid: false, reason: "TIME_SESSION_MODEL_NOT_RECOGNIZED" };
@@ -299,11 +312,18 @@ function evaluateCRT(input) {
 
   // Prefer validating the manipulation candle's actual timestamp. A prevalidated
   // boolean remains available for adapters that perform session validation upstream.
-  const sessionNames = options.sessions || ["LONDON_OPEN", "NEW_YORK_AM"];
-  const killZoneConfirmed = model === "TIME_BASED_SESSION"
-    ? isInCrtKillZone(sweep.timestamp, input.sessionNames || sessionNames)
-    : input.killZoneTimestamp !== undefined
-      ? isInCrtKillZone(input.killZoneTimestamp, sessionNames)
+  const sessionNames = options.sessions !== undefined
+    ? options.sessions
+    : input.sessionNames !== undefined
+      ? input.sessionNames
+      : ["LONDON_OPEN", "NEW_YORK_AM"];
+  if (!validateCrtSessions(sessionNames)) {
+    return { signal: "WAIT", reason: "SESSION_NAME_NOT_RECOGNIZED", direction: side };
+  }
+  const killZoneConfirmed = input.killZoneTimestamp !== undefined
+    ? isInCrtKillZone(input.killZoneTimestamp, sessionNames)
+    : model === "TIME_BASED_SESSION"
+      ? isInCrtKillZone(sweep.timestamp, sessionNames)
       : input.killZoneValid === true;
   if (options.requireKillZone !== false && !killZoneConfirmed) {
     return { signal: "WAIT", reason: "KILL_ZONE_NOT_CONFIRMED", direction: side };

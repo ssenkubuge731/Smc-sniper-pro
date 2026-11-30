@@ -12,14 +12,10 @@ on:
     - cron: "0 5 * * *"
   push:
     branches:
-      - 'review/**'
-      - 'upgrade/**'
-      - 'fix/**'
-      - 'feature/**'
-      - 'hotfix/**'
+      - '**'
   pull_request:
     branches:
-      - main
+      - '**'
     types: [opened, reopened, synchronize, ready_for_review]
 permissions:
   contents: read

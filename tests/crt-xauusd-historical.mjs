@@ -34,7 +34,16 @@ function scan(candles,model,mode,htf,ltf,ltfBars) {
     const window=candles.slice(i,i+WINDOW);
     const result=detectCRTSequence({model,mode,htfTimeframe:htf,ltfTimeframe:ltf,reference:window[0],htfCandles:window});
     counts.referencesChecked++;
-    if(result.valid) { counts.detectedSequences++;\n      const anchor = model==="CLASSIC_3_CANDLE" ? result.input.distributionCandle.timestamp : model==="MULTIPLE_CANDLE" ? result.input.distributionCandles.at(-1).timestamp : result.input.sweep.timestamp;\n      const side=classifySweep(result.input.reference,result.input.sweep).direction;\n      const anchorMs=Date.parse(anchor);\n      const horizon=mode==="SCALPING"?2*3600000:6*3600000;\n      const selected=ltfBars.filter(b=>b.timestamp>anchorMs&&b.timestamp<=anchorMs+horizon);\n      const ev=detectCRTLtfEvidence({candles:selected,side,anchorTimestamp:anchor,options:{pivotLeft:2,pivotRight:2,minimumDisplacementBodyRatio:0.60}});\n      if(ev.valid) counts.ltfEvidenceReady++;\n      const er=ev.reason||"READY"; counts.ltfReasons[er]=(counts.ltfReasons[er]||0)+1;\n    }
+    if(result.valid) { counts.detectedSequences++;
+      const anchor = model==="CLASSIC_3_CANDLE" ? result.input.distributionCandle.timestamp : model==="MULTIPLE_CANDLE" ? result.input.distributionCandles.at(-1).timestamp : result.input.sweep.timestamp;
+      const side=classifySweep(result.input.reference,result.input.sweep).direction;
+      const anchorMs=Date.parse(anchor);
+      const horizon=mode==="SCALPING"?2*3600000:6*3600000;
+      const selected=ltfBars.filter(b=>b.timestamp>anchorMs&&b.timestamp<=anchorMs+horizon);
+      const ev=detectCRTLtfEvidence({candles:selected,side,anchorTimestamp:anchor,options:{pivotLeft:2,pivotRight:2,minimumDisplacementBodyRatio:0.60}});
+      if(ev.valid) counts.ltfEvidenceReady++;
+      const er=ev.reason||"READY"; counts.ltfReasons[er]=(counts.ltfReasons[er]||0)+1;
+    }
     const reason=result.reason||"UNSPECIFIED";
     counts.reasons[reason]=(counts.reasons[reason]||0)+1;
   }

@@ -442,6 +442,31 @@ assert.equal(isInCrtKillZone(Date.parse("2026-11-28T10:00:00Z"), ["LONDON_OPEN"]
   "London session end is exclusive");
 assert.equal(isInCrtKillZone(Date.parse("2026-11-28T13:00:00Z"), ["ASIAN"]), false,
   "selected session list is respected");
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T07:00:00Z"), ["NOT_A_SESSION"]), false,
+  "unknown session names fail closed");
+assert.equal(isInCrtKillZone(Date.parse("2026-11-28T07:00:00Z"), "LONDON_OPEN"), false,
+  "session selection must be an array");
+assert.equal(rawEvaluateCRT({
+  model: "TIME_BASED_SESSION", reference: ref, sweep: buySweep,
+  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  options: { sessions: ["NOT_A_SESSION"] }, sessionNames: ["LONDON_OPEN"],
+  ltf: goodLtfBuy
+}).reason, "SESSION_NAME_NOT_RECOGNIZED",
+  "invalid canonical options.sessions must be rejected, not overridden by legacy sessionNames");
+assert.equal(rawEvaluateCRT({
+  model: "TIME_BASED_SESSION", reference: ref, sweep: buySweep,
+  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  options: { sessions: ["LONDON_OPEN"] }, sessionNames: ["NEW_YORK_AM"],
+  ltf: goodLtfBuy
+}).signal, "BUY",
+  "options.sessions is the canonical session selection for the session model");
+assert.equal(rawEvaluateCRT({
+  model: "TIME_BASED_SESSION", reference: ref, sweep: buySweep,
+  distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
+  killZoneTimestamp: Date.parse("2026-11-28T13:00:00Z"),
+  options: { sessions: ["LONDON_OPEN"] }, ltf: goodLtfBuy
+}).reason, "KILL_ZONE_NOT_CONFIRMED",
+  "explicit killZoneTimestamp must use the same canonical session selection");
 assert.equal(rawEvaluateCRT({
   reference: ref, sweep: buySweep,
   distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },

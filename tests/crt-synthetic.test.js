@@ -518,4 +518,5 @@ assert.equal(rawEvaluateCRT({
     retestTimestamp: backtestLtfSweepClose + 180000 }
 }).reason, "KILL_ZONE_NOT_CONFIRMED",
   "HTF sweep candle open outside the kill-zone must not be used as the LTF session-confirmation timestamp");
-\nconsole.log("CRT synthetic tests: timeframe pairing and signal-gate assertions passed");
+
+console.log("CRT synthetic tests: timeframe pairing and signal-gate assertions passed");

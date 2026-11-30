@@ -6,7 +6,7 @@
  * The caller must pass candles strictly AFTER the completed retest candle.
  */
 
-function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldingMs = Infinity, startTimestamp }) {
+function resolveTargetOutcome({ candles, side, entry, stopLoss, target, entryCandle, maxHoldingMs = Infinity, startTimestamp }) {
   if (!Array.isArray(candles) || !["BUY", "SELL"].includes(side) ||
       ![entry, stopLoss, target].every(Number.isFinite) ||
       !(side === "BUY" ? stopLoss < entry && target > entry : stopLoss > entry && target < entry)) {
@@ -21,6 +21,19 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
   let maxAdverseR = 0;
   let last = null;
   let horizonReached = false;
+
+  if (entryCandle && entryCandle.completed === true &&
+      [entryCandle.open, entryCandle.high, entryCandle.low, entryCandle.close].every(Number.isFinite)) {
+    const entryStopHit = side === "BUY" ? entryCandle.low <= stopLoss : entryCandle.high >= stopLoss;
+    const entryTargetHit = side === "BUY" ? entryCandle.high >= target : entryCandle.low <= target;
+    const favourable = side === "BUY" ? entryCandle.high - entry : entry - entryCandle.low;
+    const adverse = side === "BUY" ? entry - entryCandle.low : entryCandle.high - entry;
+    if (entryStopHit || entryTargetHit) return {
+      outcome: "AMBIGUOUS_ENTRY_BAR_STOP_FIRST", resultR: -1, targetR, ambiguous: true,
+      entryTimestamp: entryCandle.timestamp,
+      maxFavorableR: Math.max(0, favourable / risk), maxAdverseR: Math.max(0, adverse / risk)
+    };
+  }
 
   for (const candle of candles) {
     if (!candle || candle.completed !== true ||
@@ -74,7 +87,7 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, maxHoldi
 function summarizeOutcomes(results) {
   const summary = {
     trades: results.length, wins: 0, losses: 0, ambiguousStopFirst: 0,
-    openAtHorizon: 0, openAtDataEnd: 0, noFutureBars: 0, invalid: 0,
+    ambiguousEntryBar: 0, openAtHorizon: 0, openAtDataEnd: 0, noFutureBars: 0, invalid: 0,
     resolved: 0, winRatePct: null, expectancyR: null, grossR: 0,
     averageMfeR: null, averageMaeR: null
   };
@@ -94,7 +107,7 @@ function summarizeOutcomes(results) {
       excursionCount++;
     }
   }
-  summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst;
+  summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst + summary.ambiguousEntryBar;
   summary.winRatePct = summary.resolved
     ? Number((summary.wins / summary.resolved * 100).toFixed(2)) : null;
   summary.expectancyR = summary.resolved

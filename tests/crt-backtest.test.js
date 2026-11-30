@@ -49,13 +49,15 @@ const beyondHorizon = resolveTargetOutcome({
 });
 assert.equal(beyondHorizon.outcome, "NO_FUTURE_BARS");
 
-const summary = summarizeOutcomes([win, loss, ambiguous, open]);
-assert.equal(summary.trades, 4);
+const summary = summarizeOutcomes([win, loss, ambiguous, open, ambiguousEntry]);
+assert.equal(summary.trades, 5);
 assert.equal(summary.wins, 1);
 assert.equal(summary.losses, 1);
 assert.equal(summary.ambiguousStopFirst, 1);
+assert.equal(summary.ambiguousEntryBar, 1);
 assert.equal(summary.openAtHorizon, 1);
-assert.equal(summary.resolved, 3);
-assert.equal(summary.winRatePct, 33.33);
-assert.equal(summary.expectancyR, -0.4);
+assert.equal(summary.resolved, 4);
+assert.equal(summary.winRatePct, 25);
+assert.equal(summary.expectancyR, -0.55);
+assert.equal(summary.invalid, 0);
 console.log("CRT backtest outcome accounting tests passed");

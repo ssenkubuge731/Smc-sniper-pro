@@ -50,6 +50,7 @@ assert.equal(validateCRTModel("TWO_CANDLE").valid, true);
 assert.equal(validateCRTModel("INSIDE_BAR").valid, true);
 assert.equal(validateCRTModel("MULTIPLE_INSIDE_CANDLES").valid, true);
 assert.equal(validateCRTModel("MULTIPLE_CANDLE").valid, true);
+assert.equal(validateCRTModel("TIME_BASED_SESSION").valid, true);
 
 // Inside-bar CRT: Candle 2 remains fully inside Candle 1; Candle 3/later
 // performs the sweep. LTF confirmation must follow the sweep candle.
@@ -189,6 +190,28 @@ assert.equal(rawEvaluateCRT({
   ], killZoneValid: true,
   ltf: { ...goodLtfBuy, mssTimestamp: 3.5 }
 }).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");
+
+
+// Session sweep: sweep candle must occur inside the selected NY session.
+const sessionRef = { ...ref, timestamp: "2026-11-30T12:00:00Z" };
+const sessionSweep = { ...buySweep, timestamp: "2026-11-30T13:30:00Z" };
+const sessionDistribution = { open: 102, high: 106, low: 101, close: 105, timestamp: "2026-11-30T15:00:00Z" };
+const sessionLtf = { ...goodLtfBuy, mssTimestamp: "2026-11-30T15:05:00Z", displacementTimestamp: "2026-11-30T15:10:00Z", retestTimestamp: "2026-11-30T15:15:00Z" };
+const sessionResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP", reference:sessionRef, sweep:sessionSweep, distributionCandle:sessionDistribution, sessionNames:["NEW_YORK_AM"], ltf:sessionLtf, nextBuySideLiquidity:118 });
+assert.equal(sessionResult.signal, "BUY");
+assert.equal(sessionResult.setup, "SESSION_SWEEP");
+assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP", reference:sessionRef, sweep:{...sessionSweep,timestamp:"2026-11-30T16:00:00Z"}, distributionCandle:sessionDistribution, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "SESSION_SWEEP_OUTSIDE_SELECTED_WINDOW");
+
+// Tuesday reversal: Monday range, Tuesday session sweep, Wed/Thu distribution.
+const mondayRange = { ...ref, timestamp:"2026-11-30T12:00:00Z" };
+const tuesdaySweep = { ...buySweep, timestamp:"2026-12-01T13:30:00Z" };
+const wednesdayDist = { ...sessionDistribution, timestamp:"2026-12-02T15:00:00Z" };
+const tuesdayLtf = { ...goodLtfBuy, mssTimestamp:"2026-12-02T15:05:00Z", displacementTimestamp:"2026-12-02T15:10:00Z", retestTimestamp:"2026-12-02T15:15:00Z" };
+const tuesdayResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:tuesdaySweep, distributionCandle:wednesdayDist, sessionNames:["NEW_YORK_AM"], ltf:tuesdayLtf, nextBuySideLiquidity:118 });
+assert.equal(tuesdayResult.signal, "BUY");
+assert.equal(tuesdayResult.setup, "TUESDAY_REVERSAL");
+assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:{...tuesdaySweep,timestamp:"2026-11-30T13:30:00Z"}, distributionCandle:wednesdayDist, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "TUESDAY_REVERSAL_REQUIRES_MONDAY_RANGE_AND_TUESDAY_SWEEP");
+assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:tuesdaySweep, distributionCandle:{...wednesdayDist,timestamp:"2026-12-05T15:00:00Z"}, sessionNames:["NEW_YORK_AM"], ltf:goodLtfBuy }).reason, "TUESDAY_REVERSAL_DISTRIBUTION_MUST_FOLLOW_ON_WEDNESDAY_OR_THURSDAY");
 
 // Two-candle CRT: reference range + completed sweep candle, then LTF confirmation.
 // No third HTF distribution candle is required; confirmation timestamps follow the sweep.

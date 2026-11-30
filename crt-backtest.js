@@ -97,6 +97,8 @@ function summarizeOutcomes(results) {
     else if (result.outcome === "LOSS") { summary.losses++; resolvedR -= 1; }
     else if (result.outcome === "AMBIGUOUS_STOP_FIRST") {
       summary.ambiguousStopFirst++; resolvedR -= 1;
+    } else if (result.outcome === "AMBIGUOUS_ENTRY_BAR_STOP_FIRST") {
+      summary.ambiguousEntryBar++; resolvedR -= 1;
     } else if (result.outcome === "OPEN_AT_HORIZON") summary.openAtHorizon++;
     else if (result.outcome === "OPEN_AT_DATA_END") summary.openAtDataEnd++;
     else if (result.outcome === "NO_FUTURE_BARS") summary.noFutureBars++;

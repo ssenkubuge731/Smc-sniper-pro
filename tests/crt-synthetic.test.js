@@ -453,21 +453,21 @@ assert.equal(rawEvaluateCRT({
   ltf: goodLtfBuy
 }).reason, "SESSION_NAME_NOT_RECOGNIZED",
   "invalid canonical options.sessions must be rejected, not overridden by legacy sessionNames");
-const canonicalWindowTestTimestamp = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York
-const canonicalWindowTestReference = { ...ref, timestamp: canonicalWindowTestTimestamp - 7200000 };
-const canonicalWindowTestSweep = { ...buySweep, timestamp: canonicalWindowTestTimestamp };
-const canonicalWindowTestDistribution = { open: 102, high: 105, low: 101, close: 104, timestamp: canonicalWindowTestTimestamp + 3600000 };
-const canonicalWindowTestLtf = {
+const sessionCanonicalRegressionTimestamp = Date.parse("2026-11-28T07:00:00Z"); // 02:00 New York
+const sessionCanonicalRegressionReference = { ...ref, timestamp: sessionCanonicalRegressionTimestamp - 7200000 };
+const sessionCanonicalRegressionSweep = { ...buySweep, timestamp: sessionCanonicalRegressionTimestamp };
+const sessionCanonicalRegressionDistribution = { open: 102, high: 105, low: 101, close: 104, timestamp: sessionCanonicalRegressionTimestamp + 3600000 };
+const sessionCanonicalRegressionLtf = {
   ...goodLtfBuy,
-  mssTimestamp: canonicalWindowTestTimestamp + 7200000,
-  displacementTimestamp: canonicalWindowTestTimestamp + 10800000,
-  retestTimestamp: canonicalWindowTestTimestamp + 14400000
+  mssTimestamp: sessionCanonicalRegressionTimestamp + 7200000,
+  displacementTimestamp: sessionCanonicalRegressionTimestamp + 10800000,
+  retestTimestamp: sessionCanonicalRegressionTimestamp + 14400000
 };
 assert.equal(rawEvaluateCRT({
-  model: "TIME_BASED_SESSION", reference: canonicalWindowTestReference, sweep: canonicalWindowTestSweep,
-  distributionCandle: canonicalWindowTestDistribution,
+  model: "TIME_BASED_SESSION", reference: sessionCanonicalRegressionReference, sweep: sessionCanonicalRegressionSweep,
+  distributionCandle: sessionCanonicalRegressionDistribution,
   options: { sessions: ["LONDON_OPEN"] }, sessionNames: ["NEW_YORK_AM"],
-  ltf: canonicalWindowTestLtf
+  ltf: sessionCanonicalRegressionLtf
 }).signal, "BUY",
   "options.sessions is the canonical session selection for the session model");
 assert.equal(rawEvaluateCRT({

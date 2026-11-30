@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const require = createRequire(import.meta.url);
+const { detectCRTSequence, detectCRTLtfEvidence, timestampMilliseconds } = require("../crt-market-adapter.js");
+const { evaluateCRTFromCandles } = require("../crt-market-adapter.js");
+const { classifySweep } = require("../crt-engine.js");
+const { resolveTargetOutcome, summarizeOutcomes } = require("../crt-backtest.js");
+
+const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-datasets/main/data/xauusd/xauusd_raw_spread_multitf.zip";
+const FROM = Date.UTC(2025, 0, 1), TO = Date.UTC(2026, 0, 1);
+const HTF_WINDOW = 16;
+const LTF_CONFIRMATION_HORIZON_MS = { SCALPING: 2 * 3600000, INTRADAY: 6 * 3600000 };
+// Research-only maximum holding horizons, not CRT strategy rules.
+const HOLDING_HORIZON_MS = { SCALPING: 24 * 3600000, INTRADAY: 5 * 24 * 3600000 };
+const LTF_OPTIONS = { pivotLeft: 2, pivotRight: 2, minimumDisplacementBodyRatio: 0.60 };
+const SESSIONS = ["LONDON_OPEN", "NEW_YORK_AM"];
+
+function parseCsv(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const header = lines.shift().split(",").map(x => x.trim().toLowerCase());
+  const ix = Object.fromEntries(header.map((x, i) => [x, i]));
+  for (const key of ["time", "open", "high", "low", "close"])
+    assert.ok(ix[key] !== undefined, "CSV missing " + key);
+  const candles = lines.map((line, i) => {
+    const cells = line.split(",");
+    const rawTime = cells[ix.time].trim();
+    const timestamp = Date.parse(rawTime.includes("T") ? rawTime : rawTime.replace(" ", "T") + "Z");
+    const open = Number(cells[ix.open]), high = Number(cells[ix.high]);
+    const low = Number(cells[ix.low]), close = Number(cells[ix.close]);
+    assert.ok(Number.isFinite(timestamp) && [open, high, low, close].every(Number.isFinite),
+      "Invalid CSV candle row " + (i + 2));
+    assert.ok(high >= Math.max(open, close, low) && low <= Math.min(open, close, high),
+      "Invalid OHLC row " + (i + 2));
+    return { timestamp, open, high, low, close, completed: true };
+  }).filter(c => c.timestamp >= FROM && c.timestamp < TO).sort((a, b) => a.timestamp - b.timestamp);
+  for (let i = 1; i < candles.length; i++)
+    assert.ok(candles[i].timestamp > candles[i - 1].timestamp, "Duplicate timestamps");
+  assert.ok(candles.length > 100, "Insufficient 2025 candles");
+  return candles;
+}
+
+function aggregateHourly(hourly, periodHours) {
+  const duration = periodHours * 3600000, groups = new Map();
+  for (const candle of hourly) {
+    const start = Math.floor(candle.timestamp / duration) * duration;
+    if (!groups.has(start)) groups.set(start, []);
+    groups.get(start).push(candle);
+  }
+  const output = [];
+  for (const [timestamp, bars] of groups) {
+    if (bars.length !== periodHours) continue;
+    if (!bars.every((bar, i) => bar.timestamp === timestamp + i * 3600000)) continue;
+    output.push({
+      timestamp, open: bars[0].open,
+      high: Math.max(...bars.map(x => x.high)),
+      low: Math.min(...bars.map(x => x.low)),
+      close: bars[bars.length - 1].close, completed: true
+    });
+  }
+  return output.sort((a, b) => a.timestamp - b.timestamp);
+}
+
+function timeOf(value) { return timestampMilliseconds(value); }
+
+function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
+  const seenSweeps = new Set(), trades = [], reasons = {};
+  let referencesChecked = 0, detected = 0, ltfReady = 0, rrQualified = 0;
+  const ltfWindow = LTF_CONFIRMATION_HORIZON_MS[mode];
+  for (let i = 0; i < htfBars.length - 2; i++) {
+    const window = htfBars.slice(i, i + HTF_WINDOW);
+    const reference = htfBars[i];
+    const sequence = detectCRTSequence({
+      model, mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
+      reference, htfCandles: window,
+      sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
+      options: { sessions: SESSIONS }
+    });
+    referencesChecked++;
+    if (!sequence.valid) {
+      const reason = sequence.reason || "UNKNOWN";
+      reasons[reason] = (reasons[reason] || 0) + 1;
+      continue;
+    }
+    detected++;
+    const anchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION"
+      ? sequence.input.distributionCandle
+      : model === "MULTIPLE_CANDLE"
+        ? sequence.input.distributionCandles.at(-1)
+        : sequence.input.sweep;
+    const anchorMs = timeOf(anchor.timestamp);
+    if (!Number.isFinite(anchorMs)) continue;
+    const ltfWindowBars = ltfBars.filter(bar =>
+      bar.timestamp > anchorMs && bar.timestamp <= anchorMs + ltfWindow);
+    const side = classifySweep(sequence.input.reference, sequence.input.sweep).direction;
+    const evidence = detectCRTLtfEvidence({
+      candles: ltfWindowBars, side, anchorTimestamp: anchor.timestamp,
+      options: LTF_OPTIONS
+    });
+    if (!evidence.valid) {
+      const reason = evidence.reason || "LTF_EVIDENCE_NOT_READY";
+      reasons[reason] = (reasons[reason] || 0) + 1;
+      continue;
+    }
+    ltfReady++;
+    const signal = evaluateCRTFromCandles({
+      model, mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
+      reference: sequence.input.reference,
+      htfCandles: window,
+      sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
+      options: { sessions: SESSIONS },
+      ltfCandles: ltfWindowBars, ltfOptions: LTF_OPTIONS
+    });
+    if (!["BUY", "SELL"].includes(signal.signal)) {
+      const reason = signal.reason || "ENGINE_WAIT";
+      reasons[reason] = (reasons[reason] || 0) + 1;
+      continue;
+    }
+    rrQualified++;
+    const sweepKey = String(sequence.input.sweep.timestamp);
+    if (seenSweeps.has(sweepKey)) continue;
+    seenSweeps.add(sweepKey);
+
+    const retestMs = timeOf(evidence.ltf.retestTimestamp);
+    if (!Number.isFinite(retestMs)) continue;
+    // Never use the retest candle's later OHLC to decide an exit. It is the
+    // entry-touch candle; outcome accounting starts on the next completed bar.
+    const holdBars = ltfBars.filter(bar => bar.timestamp > retestMs &&
+      bar.timestamp <= retestMs + HOLDING_HORIZON_MS[mode]);
+    const afterRetest = holdBars;
+    const targets = {};
+    for (const key of ["tp1", "tp2", "tp3"]) {
+      const price = signal.targets?.[key];
+      if (!Number.isFinite(price)) continue;
+      targets[key] = resolveTargetOutcome({
+        candles: afterRetest, side: signal.signal, entry: signal.entry,
+        stopLoss: signal.stopLoss, target: price,
+        maxHoldingMs: HOLDING_HORIZON_MS[mode], startTimestamp: retestMs
+      });
+    }
+    trades.push({
+      model, mode, htf: htfName, ltf: ltfName, side: signal.signal,
+      referenceTimestamp: sequence.input.reference.timestamp,
+      sweepTimestamp: sequence.input.sweep.timestamp,
+      retestTimestamp: evidence.ltf.retestTimestamp,
+      entry: signal.entry, stopLoss: signal.stopLoss, targets: signal.targets,
+      rrToTp2: signal.rr, outcomes: targets
+    });
+  }
+  const targetSummary = {};
+  for (const key of ["tp1", "tp2", "tp3"]) {
+    const available = trades.filter(t => t.outcomes[key]).map(t => t.outcomes[key]);
+    if (available.length) targetSummary[key] = summarizeOutcomes(available);
+  }
+  return {
+    instrument: "XAUUSD", model, mode, timeframePair: htfName + "->" + ltfName,
+    referencesChecked, htfSequencesDetected: detected, ltfEvidenceReady: ltfReady,
+    rrQualifiedBeforeSweepDeduplication: rrQualified, uniqueTrades: trades.length,
+    targetOutcomes: targetSummary, waitReasons: reasons,
+    sampleTrades: trades.slice(0, 5)
+  };
+}
+
+const temp = await mkdtemp(join(tmpdir(), "xauusd-crt-outcomes-"));
+try {
+  const archive = join(temp, "xauusd.zip");
+  console.log("Downloading XAUUSD multi-timeframe raw-spread archive.");
+  const response = await fetch(ARCHIVE_URL);
+  assert.ok(response.ok, "Archive HTTP " + response.status);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.ok(bytes.length > 1000000, "Archive unexpectedly small");
+  await writeFile(archive, bytes);
+  const entries = execFileSync("unzip", ["-Z1", archive], { encoding: "utf8" }).trim().split(/\r?\n/);
+  function load(tf) {
+    const entry = entries.find(x => x.toLowerCase().endsWith("xauusd_" + tf + ".csv"));
+    assert.ok(entry, "Archive missing XAUUSD " + tf + " CSV");
+    const csv = execFileSync("unzip", ["-p", archive, entry], {
+      encoding: "utf8", maxBuffer: 256 * 1024 * 1024
+    });
+    return parseCsv(csv);
+  }
+  const m1 = load("m1"), m5 = load("m5"), m15 = load("m15"), h1 = load("h1");
+  const h4 = aggregateHourly(h1, 4), d1 = aggregateHourly(h1, 24);
+  for (const [name, bars] of [["M1", m1], ["M5", m5], ["M15", m15],
+    ["H1", h1], ["H4 derived from H1", h4], ["D1 derived from H1", d1]]) {
+    console.log(JSON.stringify({ dataset: name, candles: bars.length,
+      from: bars[0] ? new Date(bars[0].timestamp).toISOString() : null,
+      to: bars.at(-1) ? new Date(bars.at(-1).timestamp).toISOString() : null }));
+  }
+  const pairs = [
+    { mode: "SCALPING", htfName: "M15", ltfName: "M1", htfBars: m15, ltfBars: m1 },
+    { mode: "SCALPING", htfName: "H1", ltfName: "M5", htfBars: h1, ltfBars: m5 },
+    { mode: "INTRADAY", htfName: "H4", ltfName: "M15", htfBars: h4, ltfBars: m15 },
+    { mode: "INTRADAY", htfName: "H4", ltfName: "M5", htfBars: h4, ltfBars: m5 },
+    { mode: "INTRADAY", htfName: "D1", ltfName: "H1", htfBars: d1, ltfBars: h1 },
+    { mode: "INTRADAY", htfName: "D1", ltfName: "M15", htfBars: d1, ltfBars: m15 }
+  ];
+  const results = [];
+  for (const pair of pairs) {
+    for (const model of ["CLASSIC_3_CANDLE", "TWO_CANDLE", "INSIDE_BAR",
+      "MULTIPLE_INSIDE_CANDLES", "MULTIPLE_CANDLE", "TIME_BASED_SESSION"]) {
+      const result = scanPair({ ...pair, model });
+      results.push(result);
+      console.log(JSON.stringify(result));
+    }
+  }
+  const report = {
+    report: "CRT XAUUSD historical trade-outcome backtest",
+    dataset: "sepaulresearch/market-datasets XAUUSD raw-spread multi-timeframe archive",
+    period: "2025-01-01 through 2025-12-31 UTC",
+    source: ARCHIVE_URL,
+    dataFeedCaveat: "External historical OTC raw-spread feed; not the user's broker feed.",
+    assumptions: {
+      entry: "Engine entry price, the midpoint of the retested FVG/OB zone.",
+      outcomeStart: "Only candles strictly after the completed retest candle are evaluated; retest-candle SL/TP order is not inferred.",
+      sameCandleStopAndTarget: "Classified conservatively as ambiguous and counted as stop-first loss.",
+      stop: "CRT engine structural stop: sweep extreme by default; optional MSS swing stop is not enabled.",
+      targets: "TP1 equilibrium, TP2 opposite reference range extreme, TP3 external liquidity only when present in input (not supplied by this dataset scan).",
+      minimumRR: "Engine default minimum 2R to TP2.",
+      sessions: "New York London Open 02:00-05:00 and NY AM 07:00-10:00 only; IANA America/New_York handles DST.",
+      ltfConfirmation: "Exploratory pivotLeft=2, pivotRight=2, displacement body/range=0.60; not user-approved permanent strategy thresholds.",
+      maxHolding: "Scalping 24 hours; Intraday 5 calendar days. Research horizons only, not CRT strategy rules.",
+      duplicateControl: "At most one counted trade per model/timeframe pair/sweep timestamp; repeated rolling-window detections of the same sweep are deduplicated.",
+      news: "Historical high-impact news data not available; news filter is not simulated.",
+      costs: "Gross price outcomes only. No spread conversion, commission, swap, slippage, or execution latency adjustment.",
+      candleAggregation: "H4 and D1 are aggregated from complete UTC-aligned H1 candles; broker session alignment may differ."
+    },
+    limitations: [
+      "This is a historical OHLC research simulation, not a live execution test or profitability guarantee.",
+      "Unresolved trades at the research holding horizon are reported as open and excluded from resolved win-rate/expectancy.",
+      "A trade's TP1/TP2/TP3 results are independent target scenarios, not a multi-partial position-management simulation.",
+      "TP3 is not available unless external liquidity is explicitly provided; this dataset run does not infer it.",
+      "Optional daily bias, weekly context, key-level confluence, range-quality, and historical news filters are not enabled."
+    ],
+    totals: results.reduce((acc, r) => {
+      acc.referencesChecked += r.referencesChecked;
+      acc.htfSequencesDetected += r.htfSequencesDetected;
+      acc.ltfEvidenceReady += r.ltfEvidenceReady;
+      acc.uniqueTrades += r.uniqueTrades;
+      return acc;
+    }, { referencesChecked: 0, htfSequencesDetected: 0, ltfEvidenceReady: 0, uniqueTrades: 0 }),
+    results
+  };
+  console.log("CRT_BACKTEST_REPORT " + JSON.stringify(report));
+} finally {
+  await rm(temp, { recursive: true, force: true });
+}

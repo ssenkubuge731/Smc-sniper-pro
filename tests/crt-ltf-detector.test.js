@@ -20,6 +20,8 @@ assert.equal(buy.side,"BUY");
 assert.equal(buy.ltf.mss,"BULLISH");
 assert.equal(buy.ltf.displacement,true);
 assert.equal(buy.ltf.entryZone.type,"FVG");
+assert.equal(buy.zone.index,6,"FVG must be completed by the candle immediately after the detected displacement candle");
+assert.equal(buy.ltf.displacementTimestamp,buyBars[5].epoch,"FVG middle candle must be the confirmed displacement candle");
 assert.equal(buy.ltf.entryZone.retested,true);
 assert.ok(buy.ltf.mssTimestamp<buy.ltf.displacementTimestamp);
 assert.ok(buy.ltf.displacementTimestamp<buy.ltf.retestTimestamp);

@@ -23,6 +23,8 @@ assert.equal(buy.ltf.entryZone.type,"FVG");
 assert.equal(buy.ltf.entryZone.retested,true);
 assert.ok(buy.ltf.mssTimestamp<buy.ltf.displacementTimestamp);
 assert.ok(buy.ltf.displacementTimestamp<buy.ltf.retestTimestamp);
+const edgeOnlyRetest=buyBars.map((bar,i)=>i===buyBars.length-1?{...bar,low:13.3}:bar);
+assert.equal(detectCRTLtfEvidence({...base,side:"BUY",candles:edgeOnlyRetest}).reason,"CRT_LTF_ZONE_RETEST_NOT_CONFIRMED","Zone-edge overlap must not count when the configured midpoint entry was not touched");
 const sellBars=buyBars.map(b=>({...b,open:30-b.open,high:30-b.low,low:30-b.high,close:30-b.close}));
 const sell=detectCRTLtfEvidence({...base,side:"SELL",candles:sellBars});
 assert.equal(sell.valid,true,sell.reason);

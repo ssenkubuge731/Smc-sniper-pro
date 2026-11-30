@@ -300,6 +300,8 @@ function evaluateCRT(input) {
 
 module.exports = {
   CRT_SESSIONS_NY,
+  CRT_MODEL_VARIANTS,
+  validateCRTModel,
   CRT_TIMEFRAME_PAIRS,
   validateCRTTimeframePair,
   getRange,

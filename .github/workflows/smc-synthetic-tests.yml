@@ -23,6 +23,8 @@ jobs:
       - run: node --input-type=module --check < mt5-bridge/worker.js
       - run: node --check crt-engine.js
       - run: node tests/crt-synthetic.test.js
+      - run: node --check crt-market-adapter.js
+      - run: node tests/crt-market-adapter.test.js
       - run: node tests/smc-synthetic.test.js
       - run: node tests/apa-topdown.test.js
       - run: node tests/mt5-command-queue.test.js

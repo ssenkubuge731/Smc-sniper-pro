@@ -35,7 +35,7 @@ const goodLtfSell = {
   entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true, provenance: { kind: "OB",
     originCandle: { sourceIndex: 4, timestamp: 4.5, open: 109, high: 109.2, low: 108.8, close: 109.1, completed: true },
     interveningCandles: [],
-    displacementCandle: { sourceIndex: 5, timestamp: 5, open: 109.1, high: 109.2, low: 108.7, close: 108.8, completed: true } } },
+    displacementCandle: { sourceIndex: 5, timestamp: 5, open: 109.1, high: 109.2, low: 108.7, close: 108.75, completed: true } } },
   displacementBodyRatioThreshold: 0.6,
   retestCandle: { timestamp: 6, open: 109, high: 109.2, low: 108.8, close: 109, completed: true },
   currentPrice: 109, entryPrice: 109

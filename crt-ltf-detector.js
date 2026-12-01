@@ -33,13 +33,13 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
   const pivots=[];
   for(let i=pivotLeft;i<bars.length-pivotRight;i++){
     const x=bars[i],left=bars.slice(i-pivotLeft,i),right=bars.slice(i+1,i+1+pivotRight);
-    if(left.every(b=>x.high>b.high)&&right.every(b=>x.high>=b.high)) pivots.push({type:"HIGH",price:x.high,index:i});
-    if(left.every(b=>x.low<b.low)&&right.every(b=>x.low<=b.low)) pivots.push({type:"LOW",price:x.low,index:i});
+    if(left.every(b=>x.high>b.high)&&right.every(b=>x.high>=b.high)) pivots.push({type:"HIGH",price:x.high,index:i,confirmedAt:i+pivotRight});
+    if(left.every(b=>x.low<b.low)&&right.every(b=>x.low<=b.low)) pivots.push({type:"LOW",price:x.low,index:i,confirmedAt:i+pivotRight});
   }
   const wanted=side==="BUY"?"HIGH":"LOW";
   let mssIndex=-1,broken=null;
   for(let i=0;i<bars.length;i++){
-    const prior=pivots.filter(p=>p.type===wanted&&p.index<i).at(-1);
+    const prior=pivots.filter(p=>p.type===wanted&&p.index<i&&p.confirmedAt<i).at(-1);
     if(prior&&(side==="BUY"?bars[i].close>prior.price:bars[i].close<prior.price)){
       mssIndex=i;broken=prior.price;break;
     }
@@ -80,7 +80,7 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
     // retest candle to cross the midpoint before marking the retest executable.
     const retest=bars.find((b,i)=>i>zone.index&&b.low<=entryPrice&&b.high>=entryPrice);
     if(!retest) continue;
-    const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&p.index<=mssIndex).at(-1);
+    const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&p.index<mssIndex&&p.confirmedAt<mssIndex).at(-1);
     const ltf={mss:side==="BUY"?"BULLISH":"BEARISH",
       ...(side==="BUY"?{brokenSwingHigh:broken,mssSwingLow:sideSwing?.price}:{brokenSwingLow:broken,mssSwingHigh:sideSwing?.price}),
       close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,

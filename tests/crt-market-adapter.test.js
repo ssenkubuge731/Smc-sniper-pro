@@ -201,8 +201,7 @@ for (const [model] of detectedModels) {
       ? [sequenceCandles[0],
         { epoch: "2026-11-30T07:15:00Z", open: 104, high: 108, low: 102, close: 105, completed: true },
         { epoch: "2026-11-30T07:30:00Z", open: 105, high: 109, low: 103, close: 106, completed: true },
-        { epoch: "2026-11-30T07:45:00Z", open: 102, high: 106, low: 98, close: 104, completed: true },
-        sequenceCandles[3]]
+        { epoch: "2026-11-30T07:45:00Z", open: 102, high: 106, low: 98, close: 104, completed: true }]
       : sequenceCandles;
   const detected = detectCRTSequence({ ...detectorBase, model, htfCandles: inputCandles });
   assert.equal(detected.valid, true, model + " sequence should be detected");

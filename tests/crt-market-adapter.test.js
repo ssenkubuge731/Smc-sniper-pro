@@ -388,4 +388,11 @@ const tuesdayEarlyLtf = evaluateCRTFromCandles({
 assert.equal(tuesdayEarlyLtf.signal, "WAIT");
 assert.equal(tuesdayEarlyLtf.reason, "CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
 
+
+assert.equal(detectCRTSequence({...detectorBase,htfCandles:[sequenceCandles[0],sequenceCandles[2],sequenceCandles[1],...sequenceCandles.slice(3)]}).reason,
+  "CRT_HTF_CANDLE_TIMESTAMP_ORDER_INVALID", "out-of-order HTF feed must not be silently sorted");
+assert.equal(detectCRTSequence({...detectorBase,htfCandles:[...sequenceCandles.slice(0,2),sequenceCandles[1],...sequenceCandles.slice(2)]}).reason,
+  "CRT_HTF_CANDLE_TIMESTAMP_ORDER_INVALID", "duplicate HTF timestamps must fail closed");
+assert.equal(selectSessionReferenceCandle([{...sessionCandles[0],completed:false}],["LONDON_OPEN"],"2026-11-30").reason,
+  "CRT_SESSION_REFERENCE_CANDLE_NOT_FOUND", "an incomplete HTF candle cannot be selected as the reference");
 console.log("CRT market adapter tests passed");

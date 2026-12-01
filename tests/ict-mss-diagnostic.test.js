@@ -14,7 +14,7 @@ const bars=[
 {timestamp:9,open:11.5,high:13,low:10,close:12.5}
 ];
 test("diagnostic rejects too-short series and is report-only",()=>{
- const r=diagnoseMSS([],{});assert.equal(r.ok,false);assert.equal(r.reason,"INSUFFICIENT_CANDLES");
+ const r=diagnoseMSS([],{});assert.equal(r.ok,false);assert.equal(r.reason,"INVALID_DIAGNOSTIC_INPUT");
 });
 test("pool sweep only counted after pool confirmation (no future pivots)",()=>{
  const r=diagnoseMSS(bars,{swingLookback:1,liquidityTolerance:0.2});
@@ -25,7 +25,7 @@ test("pool sweep only counted after pool confirmation (no future pivots)",()=>{
 test("events are unique by sweep candle, not replay snapshot repetitions",()=>{
  const r=diagnoseMSS(bars,{swingLookback:1,liquidityTolerance:0.2});
  const ids=r.events.map(e=>e.id);assert.equal(new Set(ids).size,ids.length);
- assert.equal(r.uniqueSweepEvents,r.events.length);
+ assert.equal(r.uniqueSweepCandleEvents,r.events.length);
 });
 test("MSS variant fields are diagnostics and never trade signals",()=>{
  const r=diagnoseMSS(bars,{swingLookback:1,liquidityTolerance:0.2});

@@ -9,8 +9,11 @@ const { detectLiquiditySweep, detectMSS } = require("./ict-engine");
 function diagnoseMSS(candles, config = {}) {
   const lookback = config.swingLookback ?? 3;
   const tolerance = config.liquidityTolerance ?? 0.5;
-  if (!Array.isArray(candles) || candles.length < lookback * 2 + 2) {
-    return { ok: false, reason: "INSUFFICIENT_CANDLES", events: [] };
+  const lagWindows = config.lagWindowsBars ?? [5, 15, 30, 60, 120, 240, 1440];
+  if (!Array.isArray(candles) || !Number.isInteger(lookback) || lookback < 1 ||
+      candles.length < lookback * 2 + 2 || !Number.isFinite(tolerance) || tolerance < 0 ||
+      !Array.isArray(lagWindows) || lagWindows.some(n => !Number.isInteger(n) || n < 1)) {
+    return { ok: false, reason: "INVALID_DIAGNOSTIC_INPUT", events: [] };
   }
   const pivots = findPivots(candles, lookback);
   const pools = buildLiquidityPools(pivots, tolerance);
@@ -49,7 +52,15 @@ function diagnoseMSS(candles, config = {}) {
   }
   const unique = events.filter(e=>!e.ambiguous);
   const count=(pred)=>unique.filter(pred).length;
-  const lags=unique.map(e=>e.alternatives.strictLagBars).filter(Number.isFinite);
-  return { ok:true, candleCount:candles.length, pivotCount:pivots.length, liquidityPoolCount:pools.length, uniqueSweepEvents:events.length, ambiguousSweepEvents:events.filter(e=>e.ambiguous).length, uniqueNonAmbiguousSweeps:unique.length, metrics:{ strictCloseMSSFound:count(e=>e.alternatives.strictCloseMSSIndex!==null), sameCandleCloseCrossCandidates:count(e=>e.alternatives.sameCandleCloseCross), laterWickBreakCandidates:count(e=>e.alternatives.wickBreakAfterSweepIndex!==null), strictMSSLagBars:{min:lags.length?Math.min(...lags):null,median:lags.length?lags.slice().sort((a,b)=>a-b)[Math.floor(lags.length/2)]:null,max:lags.length?Math.max(...lags):null}}, events };
+  const lags=unique.map(e=>e.alternatives.strictLagBars).filter(Number.isFinite).sort((a,b)=>a-b);
+  const lagStats={min:lags.length?lags[0]:null,median:lags.length?lags[Math.floor(lags.length/2)]:null,p75:lags.length?lags[Math.floor(lags.length*.75)]:null,p90:lags.length?lags[Math.floor(lags.length*.9)]:null,p95:lags.length?lags[Math.floor(lags.length*.95)]:null,p99:lags.length?lags[Math.floor(lags.length*.99)]:null,max:lags.length?lags[lags.length-1]:null};
+  const strictFound=count(e=>e.alternatives.strictCloseMSSIndex!==null);
+  return { ok:true, candleCount:candles.length, pivotCount:pivots.length, liquidityPoolCount:pools.length,
+    uniqueSweepCandleEvents:events.length, ambiguousSweepEvents:events.filter(e=>e.ambiguous).length, nonAmbiguousSweepCandleEvents:unique.length,
+    metrics:{ strictCloseMSSFound:strictFound, strictCloseMSSWithinLagWindows:Object.fromEntries(lagWindows.map(w=>[w, count(e=>Number.isFinite(e.alternatives.strictLagBars)&&e.alternatives.strictLagBars<=w)])), strictMSSLagBars:lagStats,
+      sameCandleCloseCrossCandidates:count(e=>e.alternatives.sameCandleCloseCross), laterWickBreakCandidates:count(e=>e.alternatives.wickBreakAfterSweepIndex!==null),
+      alternativeOldestPivotMSSFound:count(e=>e.alternatives.alternatePivotSelections.oldestConfirmed.strictCloseMSSIndex!==null),
+      alternativeOldestPivotSameCandleCandidates:count(e=>e.alternatives.alternatePivotSelections.oldestConfirmed.sameCandleCloseCross),
+      caveat:"Sweep counts are candle events, not deduplicated liquidity-pool episodes. MSS candidates may be far later than the sweep; lag windows expose this association risk. These alternatives are diagnostic only."}, events };
 }
 module.exports={diagnoseMSS};

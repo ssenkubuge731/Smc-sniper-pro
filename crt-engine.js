@@ -397,6 +397,7 @@ function evaluateCRT(input) {
     brokenPivot.type === expectedBrokenType &&
     stopPivot.type === expectedStopType &&
     Number.isFinite(brokenPivot.price) && Number.isFinite(stopPivot.price) &&
+    brokenPivot.price === (side === "BUY" ? ltf.brokenSwingHigh : ltf.brokenSwingLow) &&
     stopPivot.price === structureExtreme &&
     Number.isInteger(brokenPivot.index) && Number.isInteger(stopPivot.index) &&
     Number.isInteger(brokenPivot.confirmedAt) && Number.isInteger(stopPivot.confirmedAt) &&

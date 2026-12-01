@@ -399,6 +399,14 @@ assert.equal(evaluateCRT({
   ltf: { ...goodLtfBuy, mssSwingLow: 99 },
   options: { useMssSwingStop: true }
 }).signal, "BUY", "valid MSS stop below the entry zone is accepted");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: sellSweep, killZoneValid: true,
+  ltf: { ...goodLtfSell, mssSwingHigh: 109.5 },
+  options: { useMssSwingStop: true, requireKillZone: false }
+}).signal, "SELL", "valid MSS stop above the SELL entry zone is accepted");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy
+}).signal, "BUY", "default sweep-stop mode remains unchanged");
 
 
 assert.equal(evaluateCRT({

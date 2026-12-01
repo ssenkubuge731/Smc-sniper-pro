@@ -48,20 +48,35 @@ function validateCandleTimestampOrder(candles) {
   return { valid: true };
 }
 
-// HTF candle timestamps represent candle OPEN times. LTF evidence may only
-// begin at/after the HTF candle's actual close boundary. Subtract one
-// millisecond so the first LTF candle opening exactly at that boundary is
-// included by the detector's strict greater-than filter.
+// HTF candle timestamps represent candle OPEN times. Prefer the feed's
+// explicit close boundary when supplied. D1 candles must provide that boundary:
+// broker daily bars can be 23/25 hours across server DST changes and may not
+// close at open + 24h. Intraday periods use elapsed duration only when the feed
+// has no explicit boundary. Subtract 1ms because the LTF detector uses > anchor.
 function htfCloseAnchorTimestamp(candle, timeframe) {
+  if (!candle || typeof candle !== "object") return null;
+  const explicitClose = candle.closeTimestamp !== undefined ? candle.closeTimestamp
+    : candle.close_timestamp !== undefined ? candle.close_timestamp
+      : candle.closeTime !== undefined ? candle.closeTime
+        : candle.close_time !== undefined ? candle.close_time
+          : candle.end_time !== undefined ? candle.end_time
+            : candle.period_end;
+  const openedAt = timestampMilliseconds(marketTimestamp(candle));
+  if (openedAt === null) return null;
+  if (explicitClose !== undefined && explicitClose !== null && explicitClose !== "") {
+    const closedAt = timestampMilliseconds(explicitClose);
+    if (closedAt === null || closedAt <= openedAt) return null;
+    return new Date(closedAt - 1).toISOString();
+  }
+  const normalizedTimeframe = String(timeframe || "").toUpperCase();
+  if (normalizedTimeframe === "D1") return null;
   const durationByTimeframe = {
     M15: 15 * 60 * 1000,
     H1: 60 * 60 * 1000,
-    H4: 4 * 60 * 60 * 1000,
-    D1: 24 * 60 * 60 * 1000
+    H4: 4 * 60 * 60 * 1000
   };
-  const duration = durationByTimeframe[String(timeframe || "").toUpperCase()];
-  const openedAt = timestampMilliseconds(marketTimestamp(candle));
-  if (!duration || openedAt === null) return null;
+  const duration = durationByTimeframe[normalizedTimeframe];
+  if (!duration) return null;
   return new Date(openedAt + duration - 1).toISOString();
 }
 

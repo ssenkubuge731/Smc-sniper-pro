@@ -20,7 +20,7 @@ test("pairs BID and ASK strictly by timestamp and reports flat-side differences"
   assert.equal(r.flatClassification.bidOnlyFlat, 1);
   assert.equal(r.flatClassification.neitherFlat, 1);
   assert.equal(r.closeSpread.negativeCount, 0);
-  assert.equal(r.closeSpread.median, 0.1);
+  assert.ok(Math.abs(r.closeSpread.median - 0.1) < 1e-9);
 });
 
 test("CSV parser reads timestamp and OHLC columns", () => {

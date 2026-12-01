@@ -26,11 +26,18 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
     return wait("CRT_LTF_DISPLACEMENT_THRESHOLD_REQUIRED");
   const anchor=ts({timestamp:anchorTimestamp});
   if (anchor===null) return wait("CRT_LTF_ANCHOR_TIMESTAMP_REQUIRED");
+  let previousInputTime=null;
+  for(const candle of candles){
+    const inputTime=ts(candle);
+    if(inputTime===null|| (previousInputTime!==null&&inputTime<=previousInputTime))
+      return wait("CRT_LTF_CANDLE_TIMESTAMP_ORDER_INVALID");
+    previousInputTime=inputTime;
+  }
   const bars=candles.map((c,sourceIndex)=>({sourceIndex,timestamp:c.timestamp??c.epoch??c.open_time??c.time,
     ms:ts(c),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),completed:c.completed===true}))
     .filter(c=>c.completed&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&
       c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)&&c.ms!==null&&c.ms>anchor)
-    .sort((a,b)=>a.ms-b.ms);
+    ;
   if (bars.length < pivotLeft+pivotRight+4) return wait("CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
   const pivots=[];
   for(let i=pivotLeft;i<bars.length-pivotRight;i++){

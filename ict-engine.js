@@ -303,4 +303,112 @@ function selectLiquidityTarget(direction, entry, levels) {
   return { price: selected.price, type: selected.type || "UNSPECIFIED", direction };
 }
 
-module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget };
+
+/** BPR is the actual overlap between one bullish and one bearish FVG. */
+function detectBPR(bullishGap, bearishGap) {
+  const validGap = (gap, direction) => gap && gap.direction === direction &&
+    Number.isFinite(gap.lower) && Number.isFinite(gap.upper) && gap.lower < gap.upper;
+  if (!validGap(bullishGap, "BUY") || !validGap(bearishGap, "SELL")) return null;
+  const lower = Math.max(bullishGap.lower, bearishGap.lower);
+  const upper = Math.min(bullishGap.upper, bearishGap.upper);
+  if (lower >= upper) return null;
+  return { lower, upper, midpoint: (lower + upper) / 2, type: "BPR" };
+}
+
+/**
+ * Identify the last opposing candle before a supplied displacement candle.
+ * Zone bounds are deliberately explicit: the source material has not selected
+ * body-only versus full-candle bounds.
+ */
+function detectOrderBlock(candles, displacementIndex, direction, boundsMode) {
+  if (!Array.isArray(candles) || !Number.isInteger(displacementIndex) ||
+      displacementIndex <= 0 || displacementIndex >= candles.length ||
+      !["BUY", "SELL"].includes(direction) ||
+      !["BODY", "FULL_CANDLE"].includes(boundsMode)) return null;
+  const displacement = candles[displacementIndex];
+  if (!validCandle(displacement)) return null;
+  for (let i = displacementIndex - 1; i >= 0; i -= 1) {
+    const candle = candles[i];
+    if (!validCandle(candle)) return null;
+    const opposing = direction === "BUY" ? candle.close < candle.open : candle.close > candle.open;
+    if (!opposing) continue;
+    return {
+      direction, index: i, timestamp: candle.timestamp ?? null,
+      lower: boundsMode === "BODY" ? Math.min(candle.open, candle.close) : candle.low,
+      upper: boundsMode === "BODY" ? Math.max(candle.open, candle.close) : candle.high,
+      boundsMode, status: "ORDER_BLOCK_CANDIDATE"
+    };
+  }
+  return null;
+}
+
+/**
+ * Observe a failed order block and a later retest. This is a candidate marker,
+ * not an entry trigger; exact breaker confirmation policy remains unapproved.
+ */
+function detectBreakerBlock(orderBlock, breakCandle, retestCandle) {
+  if (!orderBlock || !["BUY", "SELL"].includes(orderBlock.direction) ||
+      !Number.isFinite(orderBlock.lower) || !Number.isFinite(orderBlock.upper) ||
+      orderBlock.lower >= orderBlock.upper || !validCandle(breakCandle) ||
+      !validCandle(retestCandle)) return null;
+  const failed = orderBlock.direction === "BUY"
+    ? breakCandle.close < orderBlock.lower
+    : breakCandle.close > orderBlock.upper;
+  if (!failed) return null;
+  const retested = retestCandle.high >= orderBlock.lower && retestCandle.low <= orderBlock.upper;
+  if (!retested) return null;
+  return {
+    direction: orderBlock.direction === "BUY" ? "SELL" : "BUY",
+    lower: orderBlock.lower, upper: orderBlock.upper,
+    status: "BREAKER_CANDIDATE_WAIT_FOR_OWNER_RETEST_RULE"
+  };
+}
+
+/**
+ * SMT divergence observation on two explicitly paired, same-window candles.
+ * Caller must supply the chosen instruments and correlation relationship.
+ */
+function detectSMTDivergence(previousA, currentA, previousB, currentB, direction, relationship = "POSITIVE") {
+  if (![previousA, currentA, previousB, currentB].every(validCandle) ||
+      !["BUY", "SELL"].includes(direction) ||
+      !["POSITIVE", "INVERSE"].includes(relationship)) return null;
+  let divergent;
+  if (relationship === "POSITIVE") {
+    divergent = direction === "SELL"
+      ? currentA.high > previousA.high && currentB.high <= previousB.high
+      : currentA.low < previousA.low && currentB.low >= previousB.low;
+  } else {
+    divergent = direction === "SELL"
+      ? currentA.high > previousA.high && currentB.low >= previousB.low
+      : currentA.low < previousA.low && currentB.high <= previousB.high;
+  }
+  return divergent ? { direction, relationship, status: "SMT_DIVERGENCE_OBSERVED" } : null;
+}
+
+const ICT_ENTRY_MODELS = Object.freeze({
+  SWEEP_MSS_FVG: ["sweep", "mss", "displacement", "fvg"],
+  SWEEP_BPR: ["sweep", "bpr"],
+  SMT_MSS_IFVG: ["smt", "mss", "ifvg"],
+  SMT_MSS_BREAKER: ["smt", "mss", "breaker"],
+  SWEEP_MSS_BREAKER_FVG: ["sweep", "mss", "breaker", "fvg"]
+});
+
+/**
+ * Match the five owner-supplied model combinations. Even a complete match
+ * remains WAIT until unresolved entry, stop, target, session and risk rules
+ * have been owner-approved and wired into the separate signal gate.
+ */
+function detectICTEntryModels(observations = {}) {
+  return Object.entries(ICT_ENTRY_MODELS).map(([model, required]) => {
+    const missing = required.filter((key) => observations[key]?.confirmed !== true);
+    return {
+      model,
+      signal: "WAIT",
+      status: missing.length ? "INCOMPLETE_MODEL" : "PATTERN_OBSERVED_RULES_PENDING",
+      reason: missing.length ? "MODEL_CONFIRMATIONS_MISSING" : "OWNER_RULES_NOT_FINALIZED",
+      missingConfirmations: missing
+    };
+  });
+}
+
+module.exports = { MODE_TIMEFRAMES, normalizeTimestamp, evaluateICT, validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, ICT_ENTRY_MODELS, detectICTEntryModels };

@@ -1,0 +1,14 @@
+name: ICT sweep episode tests (review only)
+on:
+  push:
+    branches: [review/ict-sweep-episodes-20261201]
+  workflow_dispatch:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/ict-sweep-episodes.test.js

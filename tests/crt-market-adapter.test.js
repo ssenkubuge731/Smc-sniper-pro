@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { prepareCRTInput, evaluateCRTMarketData, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles } = require("../crt-market-adapter");
+const { prepareCRTInput, evaluateCRTMarketData, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, htfCloseAnchorTimestamp } = require("../crt-market-adapter");
 
 const ref = { epoch: 1, open: 105, high: 110, low: 100, close: 106, completed: true };
 const sweep = { epoch: 2, open: 102, high: 106, low: 98, close: 104, completed: true };
@@ -242,6 +242,24 @@ assert.equal(insufficientSequence.valid, false);
 assert.equal(insufficientSequence.reason, "CRT_MULTIPLE_DISTRIBUTION_CANDLES_NOT_FOUND");
 
 
+// Intraday candles can use elapsed duration, but D1 must use the broker's
+// explicit period close so DST/server-day boundaries cannot leak future data.
+assert.equal(htfCloseAnchorTimestamp({ epoch: "2026-12-01T10:00:00Z" }, "H1"),
+  "2026-12-01T10:59:59.999Z");
+assert.equal(htfCloseAnchorTimestamp({ epoch: "2026-12-01T08:00:00Z" }, "H4"),
+  "2026-12-01T11:59:59.999Z");
+assert.equal(htfCloseAnchorTimestamp({ epoch: "2026-12-01T08:00:00Z" }, "M15"),
+  "2026-12-01T08:14:59.999Z");
+assert.equal(htfCloseAnchorTimestamp({ epoch: "2026-03-08T05:00:00Z" }, "D1"), null,
+  "D1 without broker close metadata must fail closed across DST");
+assert.equal(htfCloseAnchorTimestamp({
+  epoch: "2026-03-08T05:00:00Z", close_time: "2026-03-09T04:00:00Z"
+}, "D1"), "2026-03-09T03:59:59.999Z",
+  "explicit 23-hour broker D1 candle boundary must be honored");
+assert.equal(htfCloseAnchorTimestamp({
+  epoch: "2026-03-08T05:00:00Z", closeTime: "2026-03-08T04:59:59Z"
+}, "D1"), null, "a close boundary before candle open must be rejected");
+
 const tuesdayBase = {
   ...detectorBase,
   mode: "INTRADAY", htfTimeframe: "D1", ltfTimeframe: "H1",
@@ -251,7 +269,7 @@ const tuesdayBase = {
   htfCandles: [
     { epoch: "2026-11-30T13:00:00Z", open: 105, high: 110, low: 100, close: 106, completed: true },
     { epoch: "2026-12-01T07:30:00Z", open: 102, high: 106, low: 98, close: 104, completed: true },
-    { epoch: "2026-12-02T13:00:00Z", open: 104, high: 109, low: 103, close: 108, completed: true }
+    { epoch: "2026-12-02T13:00:00Z", close_time: "2026-12-03T13:00:00Z", open: 104, high: 109, low: 103, close: 108, completed: true }
   ]
 };
 const tuesdayBuy = detectCRTSequence(tuesdayBase);
@@ -268,7 +286,7 @@ const tuesdaySell = detectCRTSequence({
   htfCandles: [
     tuesdayBase.htfCandles[0],
     { epoch: "2026-12-01T07:30:00Z", open: 108, high: 112, low: 104, close: 106, completed: true },
-    { epoch: "2026-12-03T13:00:00Z", open: 108, high: 109, low: 103, close: 104, completed: true }
+    { epoch: "2026-12-03T13:00:00Z", close_time: "2026-12-04T13:00:00Z", open: 108, high: 109, low: 103, close: 104, completed: true }
   ]
 });
 assert.equal(tuesdaySell.valid, true, "Tuesday high sweep with Thursday bearish distribution should be detected");
@@ -342,7 +360,7 @@ const tuesdayEndToEndBuy = evaluateCRTFromCandles({
   htfCandles: [
     {epoch:"2026-11-30T13:00:00Z",open:110,high:135,low:100,close:115,completed:true},
     {epoch:"2026-12-01T07:30:00Z",open:102,high:116,low:90,close:110,completed:true},
-    {epoch:"2026-12-02T13:00:00Z",open:110,high:120,low:108,close:118,completed:true}
+    {epoch:"2026-12-02T13:00:00Z",close_time:"2026-12-03T13:00:00Z",open:110,high:120,low:108,close:118,completed:true}
   ],
   ltfCandles: tuesdayBuyLtf, ltfOptions: tuesdayLtfOptions
 });
@@ -362,7 +380,7 @@ const tuesdayEndToEndSell = evaluateCRTFromCandles({
   htfCandles: [
     {epoch:"2026-11-30T13:00:00Z",open:125,high:135,low:100,close:120,completed:true},
     {epoch:"2026-12-01T07:30:00Z",open:130,high:145,low:115,close:125,completed:true},
-    {epoch:"2026-12-03T13:00:00Z",open:125,high:127,low:115,close:118,completed:true}
+    {epoch:"2026-12-03T13:00:00Z",close_time:"2026-12-04T13:00:00Z",open:125,high:127,low:115,close:118,completed:true}
   ],
   ltfCandles: tuesdaySellLtf, ltfOptions: tuesdayLtfOptions
 });

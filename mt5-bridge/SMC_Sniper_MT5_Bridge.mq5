@@ -230,7 +230,17 @@ bool SendMarketData(const string symbol,const string timeframe,const ENUM_TIMEFR
    for(int i=0;i<copied;i++)
    {
       if(i>0)payload+=",";
-      payload+="{"+CharToString(34)+"epoch"+CharToString(34)+":"+IntegerToString((long)rates[i].time)+","+CharToString(34)+"open"+CharToString(34)+":"+DoubleToString(rates[i].open,digits)+","+CharToString(34)+"high"+CharToString(34)+":"+DoubleToString(rates[i].high,digits)+","+CharToString(34)+"low"+CharToString(34)+":"+DoubleToString(rates[i].low,digits)+","+CharToString(34)+"close"+CharToString(34)+":"+DoubleToString(rates[i].close,digits)+"}";
+      // A completed bar's conservative boundary is the next broker bar open.
+      // For the newest completed bar, use the current forming bar open. This
+      // avoids assuming fixed 24-hour D1 sessions across weekends/DST.
+      datetime closeBoundary=(i+1<copied)?rates[i+1].time:iTime(symbol,tf,0);
+      if(closeBoundary<=rates[i].time)
+      {
+         Print("MT5 candle publish: close boundary unavailable/invalid for ",symbol," ",timeframe,
+               " epoch=",rates[i].time," boundary=",closeBoundary);
+         return false;
+      }
+      payload+="{"+CharToString(34)+"epoch"+CharToString(34)+":"+IntegerToString((long)rates[i].time)+","+CharToString(34)+"closeTimestamp"+CharToString(34)+":"+IntegerToString((long)closeBoundary)+","+CharToString(34)+"open"+CharToString(34)+":"+DoubleToString(rates[i].open,digits)+","+CharToString(34)+"high"+CharToString(34)+":"+DoubleToString(rates[i].high,digits)+","+CharToString(34)+"low"+CharToString(34)+":"+DoubleToString(rates[i].low,digits)+","+CharToString(34)+"close"+CharToString(34)+":"+DoubleToString(rates[i].close,digits)+"}";
    }
    payload+="]}";
    char data[],result[];int n=StringToCharArray(payload,data,0,WHOLE_ARRAY,CP_UTF8);if(n>0)ArrayResize(data,n-1);

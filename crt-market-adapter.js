@@ -139,12 +139,19 @@ function mapCompletedCandle(candle, role) {
     return { valid: false, reason: "CRT_COMPLETED_CANDLE_REQUIRED", role };
   }
   const timestamp = marketTimestamp(candle);
+  const closeBoundary = candle.closeTimestamp !== undefined ? candle.closeTimestamp
+    : candle.close_timestamp !== undefined ? candle.close_timestamp
+      : candle.closeTime !== undefined ? candle.closeTime
+        : candle.close_time !== undefined ? candle.close_time
+          : candle.end_time !== undefined ? candle.end_time
+            : candle.period_end;
   const mapped = {
     timestamp,
     open: Number(candle.open),
     high: Number(candle.high),
     low: Number(candle.low),
-    close: Number(candle.close)
+    close: Number(candle.close),
+    ...(closeBoundary !== undefined ? { closeTimestamp: closeBoundary } : {})
   };
   if (timestamp === null || ![mapped.open, mapped.high, mapped.low, mapped.close].every(Number.isFinite) ||
       mapped.high < Math.max(mapped.open, mapped.close, mapped.low) ||

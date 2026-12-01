@@ -1,0 +1,29 @@
+name: ICT real XAUUSD M1 acquisition and replay
+# Download real historical candles transiently in CI; no dataset committed and no execution/deployment.
+on:
+  push:
+    branches:
+      - review/ict-independent-engine-20261128
+  workflow_dispatch:
+jobs:
+  acquire-validate-replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Acquire real XAUUSD M1 candles from Dukascopy
+        run: npx --yes dukascopy-node@1.51.1 -i xauusd -from 2025-01-01 -to 2025-01-08 -t m1 -f csv -v
+      - name: Confirm downloaded file exists
+        run: find download -type f -name 'xauusd-m1-bid-*.csv' -print -quit | grep .
+      - name: Validate candle data and run ICT observational replay
+        run: |
+          DATA_FILE="$(find download -type f -name 'xauusd-m1-bid-*.csv' -print -quit)"
+          node ict-real-data-replay.js "$DATA_FILE" | tee ict-real-data-report.json
+      - name: Upload replay report only (raw market data remains transient)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-xauusd-m1-real-data-report
+          path: ict-real-data-report.json
+          if-no-files-found: error

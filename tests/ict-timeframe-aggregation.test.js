@@ -37,7 +37,7 @@ test("missing M1 candle omits bucket instead of fabricating a bar", () => {
 });
 
 test("partial first and last buckets are omitted", () => {
-  const r = aggregateM1Candles(series(7, 2 * MIN), "M5");
+  const r = aggregateM1Candles(series(12, 2 * MIN), "M5");
   assert.equal(r.outputCount, 1);
   assert.equal(r.skippedIncompleteBuckets, 2);
   assert.equal(r.candles[0].timestamp, 5 * MIN);

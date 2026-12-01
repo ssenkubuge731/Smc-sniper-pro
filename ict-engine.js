@@ -351,6 +351,13 @@ function detectBreakerBlock(orderBlock, breakCandle, retestCandle) {
       !Number.isFinite(orderBlock.lower) || !Number.isFinite(orderBlock.upper) ||
       orderBlock.lower >= orderBlock.upper || !validCandle(breakCandle) ||
       !validCandle(retestCandle)) return null;
+  const timestampValues = [orderBlock.timestamp, breakCandle.timestamp, retestCandle.timestamp];
+  const hasTimestamp = timestampValues.some((value) => value !== undefined && value !== null);
+  if (hasTimestamp) {
+    if (timestampValues.some((value) => value === undefined || value === null)) return null;
+    const times = timestampValues.map(normalizeTimestamp);
+    if (times.some((time) => time === null) || !(times[0] < times[1] && times[1] < times[2])) return null;
+  }
   const failed = orderBlock.direction === "BUY"
     ? breakCandle.close < orderBlock.lower
     : breakCandle.close > orderBlock.upper;

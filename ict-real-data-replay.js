@@ -32,7 +32,7 @@ const cfg={
 const replay=runICTReplay({instrument:"XAUUSD",mode:"intraday",timeframe:"M1",candles,config:cfg,windowCandles:500,evaluationInterval:5});
 const filtered=filterLongFlatRuns(candles,5);
 const filteredReplay=runICTReplay({instrument:"XAUUSD",mode:"intraday",timeframe:"M1",candles:filtered.candles,config:cfg,windowCandles:500,evaluationInterval:5});
-const report={
+const statusPercentages=replay.replay.statusCounts;\nconst report={
  ok:true,source:"Public Dukascopy-derived mirror; bid M1 CSV (source provenance not independently authenticated)",
  file:path.basename(file),instrument:"XAUUSD",timeframe:"M1",timezone:"UTC",
  candleCount:candles.length,
@@ -43,6 +43,6 @@ const report={
   flatCandles,flatCandlePercent:Number((flatCandles/candles.length*100).toFixed(2)),flatStreakCount:flatStreaks.length,maxFlatStreakBars:flatStreaks.length?Math.max(...flatStreaks.map(s=>s.length)):0,flatStreakSamples:flatStreaks.sort((a,b)=>b.length-a.length).slice(0,20),longFlatRunBarsAtLeast5:flatStreaks.filter(s=>s.length>=5).reduce((n,s)=>n+s.length,0),
   gapsOverOneMinute:gaps.length,largestGapMinutes:gaps.length?Math.max(...gaps.map(g=>g.minutes)):0,
   gapSamples:gaps.slice(0,20)},
- replay:{raw:{signal:replay.signal,reason:replay.reason,...replay.replay},sensitivityFiltered:{removedBars:filtered.removedBars,removedRuns:filtered.removedRuns,thresholdFlatRunBars:filtered.threshold,remainingCandles:filtered.candles.length,signal:filteredReplay.signal,reason:filteredReplay.reason,...filteredReplay.replay}}
+ replay:{raw:{signal:replay.signal,reason:replay.reason,...replay.replay,statusPercentages:Object.fromEntries(Object.entries(replay.replay.statusCounts).map(([k,v])=>[k,Number((v/replay.replay.evaluatedPrefixes*100).toFixed(2))]))},sensitivityFiltered:{removedBars:filtered.removedBars,removedRuns:filtered.removedRuns,thresholdFlatRunBars:filtered.threshold,remainingCandles:filtered.candles.length,signal:filteredReplay.signal,reason:filteredReplay.reason,...filteredReplay.replay,statusPercentages:Object.fromEntries(Object.entries(filteredReplay.replay.statusCounts).map(([k,v])=>[k,Number((v/filteredReplay.replay.evaluatedPrefixes*100).toFixed(2))]))}}
 };
 console.log(JSON.stringify(report,null,2));

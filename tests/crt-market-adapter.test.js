@@ -43,13 +43,15 @@ for (const [model, extra] of cases) {
   const caseLtfRaw = extra.ltf || (model === "MULTIPLE_CANDLE"
     ? { ...ltf, mssTimestamp: 906, displacementTimestamp: 907, retestTimestamp: 908 }
     : ltf);
+  const shiftSeconds = (value, delta) => typeof value === "number"
+    ? value + delta : new Date(Date.parse(value) + delta * 1000).toISOString();
   const caseLtf = { ...caseLtfRaw,
     entryZone: { ...caseLtfRaw.entryZone, provenance: { ...caseLtfRaw.entryZone.provenance,
       displacementCandle: { ...caseLtfRaw.entryZone.provenance.displacementCandle, timestamp: caseLtfRaw.displacementTimestamp },
       ...(caseLtfRaw.entryZone.type === "FVG" ? {
-        firstCandle: { ...caseLtfRaw.entryZone.provenance.firstCandle, timestamp: caseLtfRaw.displacementTimestamp - 0.5 },
-        thirdCandle: { ...caseLtfRaw.entryZone.provenance.thirdCandle, timestamp: caseLtfRaw.displacementTimestamp + 0.5 }
-      } : { originCandle: { ...caseLtfRaw.entryZone.provenance.originCandle, timestamp: caseLtfRaw.displacementTimestamp - 0.5 } })
+        firstCandle: { ...caseLtfRaw.entryZone.provenance.firstCandle, timestamp: shiftSeconds(caseLtfRaw.displacementTimestamp, -0.5) },
+        thirdCandle: { ...caseLtfRaw.entryZone.provenance.thirdCandle, timestamp: shiftSeconds(caseLtfRaw.displacementTimestamp, 0.5) }
+      } : { originCandle: { ...caseLtfRaw.entryZone.provenance.originCandle, timestamp: shiftSeconds(caseLtfRaw.displacementTimestamp, -0.5) } })
     } },
     retestCandle: { ...caseLtfRaw.retestCandle, timestamp: caseLtfRaw.retestTimestamp } };
   const payload = { ...base, model, ...extra, ltf: caseLtf };

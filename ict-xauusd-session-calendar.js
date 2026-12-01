@@ -1,6 +1,7 @@
 /**
  * Dukascopy XAU/USD session mask using America/New_York local time.
  * Sunday 18:00 through Friday 17:00; daily break 17:00-18:00.
+ * Reference: Dukascopy JForex Trading Sessions (XAU America/New_York 18:00-17:00).
  * Holiday-specific closures are NOT modeled by this baseline mask.
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  */

@@ -1,0 +1,34 @@
+name: ICT out-of-sample replay (review only)
+on:
+  push:
+    branches: [review/ict-out-of-sample-20261202]
+  workflow_dispatch:
+jobs:
+  oos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run ICT regression suite
+        run: node --test tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-episode-mss-bounded.test.js tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-historical-data-audit.test.js
+      - name: Download held-out February-April 2025 XAUUSD BID M1
+        run: |
+          mkdir -p data/oos
+          for month in 2025_02 2025_03 2025_04; do
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/oos/xauusd_bid_m1_${month}.csv"
+            test -s "data/oos/xauusd_bid_m1_${month}.csv"
+          done
+      - name: Audit held-out monthly files
+        run: |
+          for file in data/oos/*.csv; do
+            node ict-historical-data-audit-replay.js "$file"
+          done
+      - name: Run fixed-rule chronological holdout
+        run: node ict-out-of-sample-runner.js data/oos/xauusd_bid_m1_2025_02.csv data/oos/xauusd_bid_m1_2025_03.csv data/oos/xauusd_bid_m1_2025_04.csv | tee ict-oos-results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-oos-feb-apr-2025
+          path: ict-oos-results.json
+          if-no-files-found: error

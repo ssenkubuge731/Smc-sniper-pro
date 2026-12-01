@@ -19,3 +19,5 @@ jobs:
       - run: node --check ict-market-data.js
       - run: node --test tests/ict-synthetic.test.js
       - run: node --test tests/ict-market-data.test.js
+      - run: node --check ict-replay.js
+      - run: node --test tests/ict-replay.test.js

@@ -35,7 +35,7 @@ function importHistoricalCSV(text, options={}) {
   for(let row=1;row<lines.length;row++){
     try {
       const cells=parseCSVLine(lines[row],delimiter);
-      const rawTime=ti>=0?cells[ti]:(cells[di]+" "+(cells[idx("clock")]>=0?cells[idx("clock")]:cells[idx("time")]>=0?cells[idx("time")]: ""));
+      const rawTime=ti>=0?cells[ti]:(di>=0 && clocki>=0?cells[di]+" "+cells[clocki]:cells[di]);
       const timestamp=parseTimestamp(rawTime);
       const candle={timestamp,open:Number(cells[oi]),high:Number(cells[hi]),low:Number(cells[li]),close:Number(cells[ci])};
       if(!Number.isFinite(timestamp)||![candle.open,candle.high,candle.low,candle.close].every(Number.isFinite)||

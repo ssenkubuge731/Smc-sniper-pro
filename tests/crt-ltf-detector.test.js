@@ -37,4 +37,22 @@ assert.equal(detectCRTLtfEvidence({side:"BUY",anchorTimestamp:0,candles:buyBars}
 assert.equal(detectCRTLtfEvidence({...base,side:"BUY",options:{pivotLeft:1,pivotRight:1},candles:buyBars}).reason,"CRT_LTF_DISPLACEMENT_THRESHOLD_REQUIRED");
 assert.equal(detectCRTLtfEvidence({...base,side:"BUY",candles:buyBars.map(x=>({...x,completed:false}))}).reason,"CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
 assert.equal(detectCRTLtfEvidence({...base,side:"BUY",anchorTimestamp:9,candles:buyBars}).reason,"CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
-console.log("CRT LTF detector tests passed");
+
+// Regression: an apparent MSS may not break a pivot until that pivot's right-side
+// confirmation candles have completed. This prevents forward-looking pivot use.
+const unconfirmedPivotBars = [
+  {epoch:1,open:10,high:11,low:9,close:10,completed:true},
+  {epoch:2,open:10,high:12,low:9.5,close:11,completed:true},
+  {epoch:3,open:11,high:11.5,low:8,close:9,completed:true},
+  {epoch:4,open:9,high:10,low:8.5,close:9.5,completed:true},
+  {epoch:5,open:9.5,high:11,low:9,close:10.5,completed:true},
+  // A high at candle 5 is not confirmed until candle 6 closes. Candle 6
+  // closes above it, so it must NOT be retroactively treated as MSS.
+  {epoch:6,open:10.5,high:13,low:10,close:12.8,completed:true},
+  {epoch:7,open:12.8,high:14,low:12.7,close:13.9,completed:true},
+  {epoch:8,open:13.8,high:14.2,low:13.5,close:14,completed:true},
+  {epoch:9,open:13.8,high:13.9,low:13.2,close:13.4,completed:true}
+];
+assert.notEqual(detectCRTLtfEvidence({...base,side:"BUY",candles:unconfirmedPivotBars}).ltf?.mssTimestamp, 6,
+  "MSS cannot use a pivot whose right-side confirmation completes on/after the break candle");
+\nconsole.log("CRT LTF detector tests passed");

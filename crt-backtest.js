@@ -120,4 +120,80 @@ function summarizeOutcomes(results) {
   return summary;
 }
 
-module.exports = { resolveTargetOutcome, summarizeOutcomes };
+/**
+ * One-position CRT research model: realize 50% at +1R, then continue the
+ * remaining half toward the supplied target with the original stop unchanged.
+ * A target below 1R is treated as a full-position target (it precedes the
+ * partial milestone). Conservative OHLC ambiguity policy remains stop-first.
+ * This is accounting only; no broker/position-management execution.
+ */
+function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entryCandle, maxHoldingMs = Infinity, startTimestamp }) {
+  if (!Array.isArray(candles) || !["BUY", "SELL"].includes(side) ||
+      ![entry, stopLoss, target].every(Number.isFinite) ||
+      !(side === "BUY" ? stopLoss < entry && target > entry : stopLoss > entry && target < entry)) {
+    return { outcome: "INVALID", reason: "INVALID_OUTCOME_INPUT" };
+  }
+  const risk = Math.abs(entry - stopLoss);
+  const oneR = side === "BUY" ? entry + risk : entry - risk;
+  const targetR = Math.abs(target - entry) / risk;
+  const partialEnabled = targetR > 1;
+  let partialTaken = false, realizedR = 0, maxFavorableR = 0, maxAdverseR = 0, last = null;
+  const startTime = typeof startTimestamp === "number"
+    ? (Math.abs(startTimestamp) < 1e12 ? startTimestamp * 1000 : startTimestamp)
+    : Date.parse(startTimestamp);
+  if (entryCandle && entryCandle.completed === true &&
+      [entryCandle.open, entryCandle.high, entryCandle.low, entryCandle.close].every(Number.isFinite)) {
+    const stopHit = side === "BUY" ? entryCandle.low <= stopLoss : entryCandle.high >= stopLoss;
+    const targetHit = side === "BUY" ? entryCandle.high >= target : entryCandle.low <= target;
+    const partialHit = partialEnabled && (side === "BUY" ? entryCandle.high >= oneR : entryCandle.low <= oneR);
+    if (stopHit || targetHit || partialHit) return {
+      outcome: "AMBIGUOUS_ENTRY_BAR_STOP_FIRST", resultR: -1, targetR, ambiguous: true,
+      entryTimestamp: entryCandle.timestamp, partialAtOneR: false,
+      maxFavorableR: Math.max(0, (side === "BUY" ? entryCandle.high - entry : entry - entryCandle.low) / risk),
+      maxAdverseR: Math.max(0, (side === "BUY" ? entry - entryCandle.low : entryCandle.high - entry) / risk)
+    };
+  }
+  for (const candle of candles) {
+    if (!candle || candle.completed !== true ||
+        ![candle.timestamp, candle.open, candle.high, candle.low, candle.close].every(v => v !== undefined && v !== null) ||
+        ![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite) ||
+        candle.high < Math.max(candle.open, candle.close, candle.low) ||
+        candle.low > Math.min(candle.open, candle.close, candle.high)) continue;
+    const time = typeof candle.timestamp === "number"
+      ? (Math.abs(candle.timestamp) < 1e12 ? candle.timestamp * 1000 : candle.timestamp)
+      : Date.parse(candle.timestamp);
+    if (!Number.isFinite(time)) continue;
+    if (Number.isFinite(maxHoldingMs) && Number.isFinite(startTime) && time - startTime > maxHoldingMs) break;
+    if (last && time <= last.time) continue;
+    last = { candle, time };
+    const favourable = side === "BUY" ? candle.high - entry : entry - candle.low;
+    const adverse = side === "BUY" ? entry - candle.low : candle.high - entry;
+    maxFavorableR = Math.max(maxFavorableR, favourable / risk);
+    maxAdverseR = Math.max(maxAdverseR, adverse / risk);
+    const stopHit = side === "BUY" ? candle.low <= stopLoss : candle.high >= stopLoss;
+    const targetHit = side === "BUY" ? candle.high >= target : candle.low <= target;
+    const partialHit = partialEnabled && (side === "BUY" ? candle.high >= oneR : candle.low <= oneR);
+    // Intrabar order is unknown: if the stop is touched, conservatively stop first.
+    if (stopHit) return {
+      outcome: partialTaken ? "STOP_AFTER_PARTIAL" : "LOSS",
+      resultR: partialTaken ? realizedR : -1, targetR, ambiguous: targetHit || partialHit,
+      partialAtOneR: partialTaken, exitPrice: stopLoss, exitTimestamp: candle.timestamp,
+      maxFavorableR, maxAdverseR
+    };
+    if (targetHit) {
+      if (partialTaken) realizedR += 0.5 * targetR;
+      else realizedR = targetR;
+      return { outcome: "WIN", resultR: realizedR, targetR, ambiguous: partialHit && targetR > 1,
+        partialAtOneR: partialTaken, exitPrice: target, exitTimestamp: candle.timestamp,
+        maxFavorableR, maxAdverseR };
+    }
+    if (partialHit && !partialTaken) { partialTaken = true; realizedR = 0.5; }
+  }
+  if (!last) return { outcome: "NO_FUTURE_BARS", targetR, maxFavorableR, maxAdverseR, partialAtOneR: false };
+  const closeR = side === "BUY" ? (last.candle.close - entry) / risk : (entry - last.candle.close) / risk;
+  const markR = partialTaken ? realizedR + 0.5 * closeR : closeR;
+  return { outcome: "OPEN_AT_DATA_END", targetR, markToMarketR: markR,
+    partialAtOneR: partialTaken, realizedR, lastTimestamp: last.candle.timestamp, maxFavorableR, maxAdverseR };
+}
+
+module.exports = { resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes };

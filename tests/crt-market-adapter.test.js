@@ -12,7 +12,11 @@ const laterDist = { epoch: 5, open: 102, high: 105, low: 101, close: 104, comple
 const ltf = {
   mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
   mssTimestamp: 904, displacementTimestamp: 905, retestTimestamp: 906,
-  entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
+  entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true, provenance: { kind: "FVG",
+    firstCandle: { sourceIndex: 4, timestamp: 904.5, open: 100.6, high: 100.8, low: 100.4, close: 100.7, completed: true },
+    displacementCandle: { sourceIndex: 5, timestamp: 905, open: 101, high: 101.5, low: 100.9, close: 101.4, completed: true },
+    thirdCandle: { sourceIndex: 6, timestamp: 905.5, open: 101.3, high: 101.4, low: 101.2, close: 101.3, completed: true } } },
+  displacementBodyRatioThreshold: 0.6,
   retestCandle: { timestamp: 906, open: 101, high: 101.2, low: 100.8, close: 101, completed: true },
   currentPrice: 101, entryPrice: 101
 };
@@ -40,6 +44,13 @@ for (const [model, extra] of cases) {
     ? { ...ltf, mssTimestamp: 906, displacementTimestamp: 907, retestTimestamp: 908 }
     : ltf);
   const caseLtf = { ...caseLtfRaw,
+    entryZone: { ...caseLtfRaw.entryZone, provenance: { ...caseLtfRaw.entryZone.provenance,
+      displacementCandle: { ...caseLtfRaw.entryZone.provenance.displacementCandle, timestamp: caseLtfRaw.displacementTimestamp },
+      ...(caseLtfRaw.entryZone.type === "FVG" ? {
+        firstCandle: { ...caseLtfRaw.entryZone.provenance.firstCandle, timestamp: caseLtfRaw.displacementTimestamp - 0.5 },
+        thirdCandle: { ...caseLtfRaw.entryZone.provenance.thirdCandle, timestamp: caseLtfRaw.displacementTimestamp + 0.5 }
+      } : { originCandle: { ...caseLtfRaw.entryZone.provenance.originCandle, timestamp: caseLtfRaw.displacementTimestamp - 0.5 } })
+    } },
     retestCandle: { ...caseLtfRaw.retestCandle, timestamp: caseLtfRaw.retestTimestamp } };
   const payload = { ...base, model, ...extra, ltf: caseLtf };
   const result = prepareCRTInput(payload);
@@ -78,6 +89,10 @@ assert.equal(closeAnchoredWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
 const exactCloseAllowed = evaluateCRTMarketData({
   ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
   ltf: { ...ltf, mssTimestamp: 903, displacementTimestamp: 904, retestTimestamp: 905,
+    entryZone: { ...ltf.entryZone, provenance: { ...ltf.entryZone.provenance,
+      firstCandle: { ...ltf.entryZone.provenance.firstCandle, timestamp: 903.5 },
+      displacementCandle: { ...ltf.entryZone.provenance.displacementCandle, timestamp: 904 },
+      thirdCandle: { ...ltf.entryZone.provenance.thirdCandle, timestamp: 904.5 } } },
     retestCandle: { ...ltf.retestCandle, timestamp: 905 } }
 });
 assert.equal(exactCloseAllowed.signal, "BUY",
@@ -102,7 +117,11 @@ assert.equal(missing.reason, "CRT_COMPLETED_CANDLE_REQUIRED");
 const sellLtf = {
   mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
   mssTimestamp: 904, displacementTimestamp: 905, retestTimestamp: 906,
-  entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
+  entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true, provenance: { kind: "OB",
+    originCandle: { sourceIndex: 4, timestamp: 904.5, open: 109, high: 109.2, low: 108.8, close: 109.1, completed: true },
+    interveningCandles: [],
+    displacementCandle: { sourceIndex: 5, timestamp: 905, open: 109.1, high: 109.2, low: 108.7, close: 108.8, completed: true } } },
+  displacementBodyRatioThreshold: 0.6,
   retestCandle: { timestamp: 906, open: 109, high: 109.2, low: 108.8, close: 109, completed: true },
   currentPrice: 109, entryPrice: 109
 };

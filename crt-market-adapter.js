@@ -35,6 +35,19 @@ function timestampMilliseconds(value) {
   return null;
 }
 
+function validateCandleTimestampOrder(candles) {
+  if (!Array.isArray(candles)) return { valid: false, reason: "CRT_HTF_CANDLES_REQUIRED" };
+  let previous = null;
+  for (let i = 0; i < candles.length; i++) {
+    const value = timestampMilliseconds(marketTimestamp(candles[i]));
+    if (value === null || (previous !== null && value <= previous)) {
+      return { valid: false, reason: "CRT_HTF_CANDLE_TIMESTAMP_ORDER_INVALID", index: i };
+    }
+    previous = value;
+  }
+  return { valid: true };
+}
+
 // HTF candle timestamps represent candle OPEN times. LTF evidence may only
 // begin at/after the HTF candle's actual close boundary. Subtract one
 // millisecond so the first LTF candle opening exactly at that boundary is
@@ -77,6 +90,8 @@ function selectSessionReferenceCandle(candles, sessions = ["LONDON_OPEN", "NEW_Y
       !sessions.every(name => Object.prototype.hasOwnProperty.call(CRT_SESSIONS_NY, name))) {
     return { valid: false, reason: "CRT_SESSION_REFERENCE_INPUT_INVALID" };
   }
+  const order = validateCandleTimestampOrder(candles);
+  if (!order.valid) return order;
   const candidates = [];
   for (const source of candles) {
     if (!source || source.completed !== true) continue;
@@ -254,6 +269,8 @@ function detectTuesdayReversal(payload, model) {
   if (!Array.isArray(payload.htfCandles)) {
     return { valid: false, signal: "WAIT", reason: "CRT_HTF_CANDLES_REQUIRED" };
   }
+  const candleOrder = validateCandleTimestampOrder(payload.htfCandles);
+  if (!candleOrder.valid) return { ...candleOrder, signal: "WAIT" };
   const selectedSessions = payload.options && Array.isArray(payload.options.sessions)
     ? payload.options.sessions
     : Array.isArray(payload.sessionNames) ? payload.sessionNames : ["LONDON_OPEN", "NEW_YORK_AM"];
@@ -337,6 +354,8 @@ function detectCRTSequence(payload = {}) {
   if (!Array.isArray(payload.htfCandles)) {
     return { valid: false, signal: "WAIT", reason: "CRT_HTF_CANDLES_REQUIRED" };
   }
+  const candleOrder = validateCandleTimestampOrder(payload.htfCandles);
+  if (!candleOrder.valid) return { ...candleOrder, signal: "WAIT" };
   const candles = [];
   for (let i = 0; i < payload.htfCandles.length; i++) {
     const mapped = mapCompletedCandle(payload.htfCandles[i], "htfCandles[" + i + "]");
@@ -345,7 +364,7 @@ function detectCRTSequence(payload = {}) {
     if (milliseconds === null) continue;
     candles.push({ candle: mapped.candle, milliseconds });
   }
-  candles.sort((a, b) => a.milliseconds - b.milliseconds);
+  // Preserve source order; validateCandleTimestampOrder rejects duplicate or reversed feed data.
   // Two-Candle CRT intentionally has no third HTF candle. Other models
   // need at least three completed HTF candles before sequence detection.
   const minimumCandles = modelResult.model === "TWO_CANDLE" ? 2 : 3;
@@ -510,7 +529,7 @@ function evaluateCRTMarketData(payload = {}) {
   return evaluateCRT(prepared.input);
 }
 
-const CRT_ADAPTER_API = { marketTimestamp, timestampMilliseconds, htfCloseAnchorTimestamp, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };
+const CRT_ADAPTER_API = { marketTimestamp, timestampMilliseconds, validateCandleTimestampOrder, htfCloseAnchorTimestamp, newYorkSessionParts, mapCompletedCandle, selectSessionReferenceCandle, detectCRTSequence, evaluateCRTFromCandles, prepareCRTInput, evaluateCRTMarketData, detectCRTLtfEvidence };
 if (typeof module !== "undefined" && module.exports) module.exports = CRT_ADAPTER_API;
 if (typeof globalThis !== "undefined") globalThis.CRTMarketAdapter = CRT_ADAPTER_API;
 })();

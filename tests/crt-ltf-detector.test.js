@@ -73,4 +73,9 @@ const unconfirmedPivotResult=detectCRTLtfEvidence({...base,side:"BUY",candles:un
 assert.equal(unconfirmedPivotResult.valid,true,unconfirmedPivotResult.reason);
 assert.notEqual(unconfirmedPivotResult.ltf.brokenSwingHigh,11,
   "MSS cannot use the pivot high whose right-side confirmation completes on the break candle");
+
+assert.equal(detectCRTLtfEvidence({...base,side:"BUY",candles:[buyBars[0],buyBars[2],buyBars[1],...buyBars.slice(3)]}).reason,
+  "CRT_LTF_CANDLE_TIMESTAMP_ORDER_INVALID", "out-of-order LTF feed must not be silently sorted");
+assert.equal(detectCRTLtfEvidence({...base,side:"BUY",candles:[...buyBars.slice(0,4),buyBars[3],...buyBars.slice(4)]}).reason,
+  "CRT_LTF_CANDLE_TIMESTAMP_ORDER_INVALID", "duplicate LTF timestamps must fail closed");
 console.log("CRT LTF detector tests passed");

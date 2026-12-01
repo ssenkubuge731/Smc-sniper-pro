@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const { importHistoricalCSV } = require("./ict-csv-loader");
 const { auditHistoricalSeries } = require("./ict-historical-data-audit");
 const { aggregateM1Candles } = require("./ict-timeframe-aggregation");
+const { isXauUsdTradingMinute } = require("./ict-xauusd-session-calendar");
 
 const files = process.argv.slice(2);
 if (!files.length) { console.error("CSV_FILES_REQUIRED"); process.exit(2); }
@@ -27,10 +28,19 @@ for (const file of files) {
     epochUtcAlignedCount: candles.filter(c => c.timestamp % 60000 === 0).length
   };
   const weekdayCounts = Array.from({ length: 7 }, () => ({ candles: 0, flatCandles: 0 }));
+  const session = { openMinutes: 0, closedMinutes: 0, openFlatCandles: 0, closedFlatCandles: 0 };
   for (const c of candles) {
     const day = new Date(c.timestamp).getUTCDay();
     weekdayCounts[day].candles++;
-    if (c.open === c.high && c.open === c.low && c.open === c.close) weekdayCounts[day].flatCandles++;
+    const flat = c.open === c.high && c.open === c.low && c.open === c.close;
+    if (flat) weekdayCounts[day].flatCandles++;
+    if (isXauUsdTradingMinute(c.timestamp)) {
+      session.openMinutes++;
+      if (flat) session.openFlatCandles++;
+    } else {
+      session.closedMinutes++;
+      if (flat) session.closedFlatCandles++;
+    }
   }
   const weekend = [weekdayCounts[0], weekdayCounts[6]];
   const weekendCandles = weekend.reduce((s, d) => s + d.candles, 0);
@@ -52,7 +62,11 @@ for (const file of files) {
       flatRunCount: audit.flatRunCount, flatRunMax: audit.flatRunMax,
       gapCount: audit.gapCount, missingExpectedBars: audit.missingExpectedBars,
       offGridGapCount: audit.offGridGapCount, largestGapMinutes: audit.largestGapMinutes },
-    alignment, weekdayCounts: { sunday: weekdayCounts[0], monday: weekdayCounts[1],
+    alignment, session: { ...session,
+      openFlatPct: session.openMinutes ? +(session.openFlatCandles / session.openMinutes * 100).toFixed(4) : null,
+      closedFlatPct: session.closedMinutes ? +(session.closedFlatCandles / session.closedMinutes * 100).toFixed(4) : null,
+      policy: "Dukascopy XAU/USD baseline: America/New_York Sunday 18:00 to Friday 17:00, daily break 17:00-18:00; holiday-specific closures not modelled; diagnostic only, no rows filtered" },
+    weekdayCounts: { sunday: weekdayCounts[0], monday: weekdayCounts[1],
       tuesday: weekdayCounts[2], wednesday: weekdayCounts[3], thursday: weekdayCounts[4],
       friday: weekdayCounts[5], saturday: weekdayCounts[6] },
     weekend: { candles: weekendCandles, flatCandles: weekendFlatCandles,
@@ -62,6 +76,6 @@ for (const file of files) {
 console.log(JSON.stringify({
   ok: true, instrument: "XAUUSD", sourceTimeframe: "M1",
   aggregation: "UTC epoch-aligned; only complete contiguous buckets; no filling or interpolation; flat candles retained",
-  caveat: "Calendar-minute coverage is not proof of genuine tradable quotes. Weekend and flat-candle diagnostics must be interpreted against Dukascopy session conventions.",
+  caveat: "Session mask follows published Dukascopy XAU/USD hours in America/New_York and handles DST; holiday-specific closures are not modelled. This is a diagnostic only; no rows are filtered. Calendar-minute coverage is not proof of genuine tradable quotes.",
   months
 }, null, 2));

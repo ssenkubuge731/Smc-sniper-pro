@@ -41,3 +41,24 @@ Scope: compare the current independent CRT engine and market adapter against `CR
 ## Safety boundary
 
 CRT remains independent, demo-only, and signal-only. No broker order execution, position management, live trading, merge, or deployment is authorized by this audit.
+
+
+## Historical entry-candle audit (2026-12-01)
+
+### Verified implementation behavior
+
+- The backtest locates the completed retest candle by the detector's `retestTimestamp` and passes that candle as `entryCandle` to the outcome resolver.
+- The entry price is the engine-provided midpoint of the retested FVG/OB zone (or an explicitly supplied detector entry price).
+- Outcome scanning begins strictly after the retest candle timestamp. Its later OHLC is never used to determine a target/stop exit after entry.
+- The resolver classifies the retest candle as `AMBIGUOUS_ENTRY_BAR_STOP_FIRST` if its full OHLC range touches the structural stop, target, or (for partial accounting) the +1R milestone. It conservatively credits no partial profit and reports -1R.
+- This is deliberately conservative because OHLC does not reveal whether the zone-entry touch occurred before or after those other levels within the same candle. The retest candle may also contain price movement before the entry touch; without tick/sequence data the order cannot be reconstructed.
+
+### Audit conclusion / next research action
+
+- Do not silently discard ambiguous retest candles or reinterpret their intrabar sequence as profitable.
+- Report clean, ambiguous, invalid, and late/missed retest entries separately. A late-entry category requires a documented distance/price rule and is not currently an approved CRT rule; do not invent a cutoff.
+- Compare sweep-extreme and MSS-structure stops only on the same eligible sample, and publish both clean-only and conservative ambiguity-inclusive outcomes.
+- Historical OHLC can establish candle-level touches, not the actual fill sequence, executable bid/ask, or broker fill. Tick-level data is required to resolve intrabar order reliably.
+- No signal-engine rule or stop placement was changed as a result of this audit.
+
+Status: code inspection completed; entry classification refinement and clean-sample reporting remain pending. Review only; no merge/deployment/execution.

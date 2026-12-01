@@ -15,6 +15,7 @@ on:
       - "tests/crt-xauusd-outcome-backtest.mjs"
       - "CRT_SPEC.md"
       - "CRT_RULE_FIDELITY_AUDIT.md"
+      - "CRT_MSS_STOP_AUDIT.md"
       - ".github/workflows/crt-xauusd-outcome-backtest.yml"
   workflow_dispatch:
 jobs:

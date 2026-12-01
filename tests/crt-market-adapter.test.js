@@ -36,9 +36,11 @@ const cases = [
       displacementTimestamp: "2026-11-28T15:01:00Z", retestTimestamp: "2026-11-28T15:02:00Z" } }]
 ];
 for (const [model, extra] of cases) {
-  const caseLtf = extra.ltf || (model === "MULTIPLE_CANDLE"
+  const caseLtfRaw = extra.ltf || (model === "MULTIPLE_CANDLE"
     ? { ...ltf, mssTimestamp: 906, displacementTimestamp: 907, retestTimestamp: 908 }
     : ltf);
+  const caseLtf = { ...caseLtfRaw,
+    retestCandle: { ...caseLtfRaw.retestCandle, timestamp: caseLtfRaw.retestTimestamp } };
   const payload = { ...base, model, ...extra, ltf: caseLtf };
   const result = prepareCRTInput(payload);
   assert.equal(result.valid, true, model + " adapter payload should prepare");
@@ -75,7 +77,8 @@ assert.equal(closeAnchoredWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
 // confirmation at the exact close boundary is allowed; any earlier event waits.
 const exactCloseAllowed = evaluateCRTMarketData({
   ...base, model: "CLASSIC_3_CANDLE", distributionCandle: dist,
-  ltf: { ...ltf, mssTimestamp: 903, displacementTimestamp: 904, retestTimestamp: 905 }
+  ltf: { ...ltf, mssTimestamp: 903, displacementTimestamp: 904, retestTimestamp: 905,
+    retestCandle: { ...ltf.retestCandle, timestamp: 905 } }
 });
 assert.equal(exactCloseAllowed.signal, "BUY",
   "LTF confirmation may begin at the HTF close boundary");

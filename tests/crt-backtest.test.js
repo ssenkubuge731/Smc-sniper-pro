@@ -94,6 +94,13 @@ const partialThenStop = resolveHalfAtOneROutcome({
 });
 assert.equal(partialThenStop.outcome, "STOP_AFTER_PARTIAL");
 assert.equal(partialThenStop.resultR, 0); // partial +0.5R, runner stopped -0.5R
+const sellPartialThenStop = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 101, 95, 96), bar(3, 96, 106, 96, 98)],
+  side: "SELL", entry: 100, stopLoss: 105, target: 90, startTimestamp: 1
+});
+assert.equal(sellPartialThenStop.outcome, "STOP_AFTER_PARTIAL");
+assert.equal(sellPartialThenStop.partialAtOneR, true);
+assert.equal(sellPartialThenStop.resultR, 0); // SELL partial +0.5R, runner stop -0.5R
 const stopBeforePartial = resolveHalfAtOneROutcome({
   candles: [bar(2, 100, 102, 94, 96)], side: "BUY", entry: 100,
   stopLoss: 95, target: 110, startTimestamp: 1

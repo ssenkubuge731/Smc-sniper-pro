@@ -62,3 +62,18 @@ CRT remains independent, demo-only, and signal-only. No broker order execution, 
 - No signal-engine rule or stop placement was changed as a result of this audit.
 
 Status: code inspection completed; entry classification refinement and clean-sample reporting remain pending. Review only; no merge/deployment/execution.
+
+
+## Stop-distance and workflow freshness audit (2026-12-01)
+
+- Inspected the existing historical outcome workflow run `46593154338`; its outcome-backtest job completed successfully, including code check, outcome-accounting tests, and the XAUUSD historical scan.
+- Important freshness limitation: this successful run predates the current entry-classification reporting change on commit `5cc25e0`. It therefore verifies the older outcome report, not the new clean-entry/conservative split. The current commit has successful SMC synthetic and daily-health workflows, but no CRT historical backtest run was found associated with it.
+- Existing older-run stop-risk quantiles (Gold price units, sweep-extreme stop):
+  - M15→M1 scalping: median risk distance ranged about 1.19–1.53 across models; maxima ranged 6.07–16.09.
+  - H4→M15 intraday: maxima reached 16.09; median ranged 3.37–11.90 across model samples.
+  - H4→M5 intraday: maxima reached 15.18; median ranged 4.22–11.90.
+  - D1→H1: Two-Candle maximum 76.9635 and Multiple-Candle maximum 44.6435; very wide structural risks require manual review and are not presumed executable.
+  - D1→M15: Two-Candle maximum 69.688; also requires manual review.
+- These are raw price distances, not normalized by broker tick value or account risk. No arbitrary stop-width rejection threshold was introduced.
+- Next verification: rerun the historical scan on the current branch head so clean/ambiguous counts and clean-only expectancy are actually emitted; then investigate the flagged wide-stop samples using their underlying reference/sweep/entry geometry and compare same-trade MSS stop alternatives where available.
+- No CRT strategy rule, stop rule, or threshold was changed. Review only; no merge, deployment, or order execution.

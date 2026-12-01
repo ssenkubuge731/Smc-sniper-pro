@@ -18,7 +18,7 @@ jobs:
           mkdir -p data/raw
           curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
           test -s data/raw/xauusd_bid_m1_2025_01.csv
-      - run: node ict-sweep-episode-replay.js data/raw/xauusd_bid_m1_2025_01.csv > ict-sweep-episode-report.json
+      - run: node ict-sweep-episode-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-sweep-episode-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: ict-sweep-episode-jan-2025

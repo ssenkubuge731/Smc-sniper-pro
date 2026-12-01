@@ -1,32 +1,25 @@
-name: ICT real XAUUSD M1 acquisition and replay
-# Fetch a public mirrored Dukascopy candle month for research; no data committed.
+name: ICT XAUUSD M1 raw-vs-activity-cleaned replay
 on:
   push:
-    branches:
-      - review/ict-independent-engine-20261128
+    branches: [review/ict-independent-engine-20261128]
   workflow_dispatch:
 jobs:
-  acquire-validate-replay:
+  replay:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test flat-run data quality helpers
-        run: node --test tests/ict-data-quality.test.js
-      - name: Acquire real XAUUSD M1 bid candles (January 2025 mirror)
+      - run: node --test tests/ict-data-quality.test.js
+      - name: Download January 2025 XAUUSD BID M1 data
         run: |
           mkdir -p data/raw
-          curl --fail --location --retry 3 --retry-delay 2 \
-            https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv \
-            --output data/raw/xauusd_bid_m1_2025_01.csv
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
           test -s data/raw/xauusd_bid_m1_2025_01.csv
-      - name: Validate and replay
-        run: node ict-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv > ict-real-data-report.json
-      - name: Upload validation and replay report
-        uses: actions/upload-artifact@v4
+      - run: node ict-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv > ict-real-data-report.json
+      - uses: actions/upload-artifact@v4
         with:
-          name: ict-xauusd-m1-2025-01-validation-replay
+          name: ict-xauusd-m1-2025-01-raw-vs-activity-cleaned
           path: ict-real-data-report.json
           if-no-files-found: error

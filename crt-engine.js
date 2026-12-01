@@ -156,7 +156,7 @@ function validateLtfConfirmationSequence(anchorCandle, ltf) {
   const displacementTime = candleTime({ timestamp: ltf && ltf.displacementTimestamp });
   const retestTime = candleTime({ timestamp: ltf && ltf.retestTimestamp });
   if (anchorTime === null || mssTime === null || displacementTime === null || retestTime === null ||
-      !(anchorTime < mssTime && mssTime <= displacementTime && displacementTime <= retestTime)) {
+      !(anchorTime < mssTime && mssTime < displacementTime && displacementTime < retestTime)) {
     return { valid: false, reason: "LTF_CONFIRMATION_CHRONOLOGY_INVALID" };
   }
   return { valid: true };
@@ -374,6 +374,25 @@ function evaluateCRT(input) {
       !Number.isFinite(zone.low) || !Number.isFinite(zone.high) ||
       zone.high <= zone.low || zone.retested !== true) {
     return { signal: "WAIT", reason: "FVG_OR_OB_RETEST_NOT_CONFIRMED", direction: side };
+  }
+  // A boolean retested flag is insufficient: require the completed candle
+  // that crossed the zone midpoint and bind it to the retest timestamp.
+  const retestCandle = ltf.retestCandle;
+  const midpoint = (zone.low + zone.high) / 2;
+  const retestTime = retestCandle && normalizeTimestamp(retestCandle.timestamp);
+  const displacementTime = normalizeTimestamp(ltf.displacementTimestamp);
+  const validRetestEvidence = !!(
+    retestCandle && retestCandle.completed === true &&
+    [retestCandle.open, retestCandle.high, retestCandle.low, retestCandle.close].every(Number.isFinite) &&
+    retestCandle.high >= Math.max(retestCandle.open, retestCandle.close, retestCandle.low) &&
+    retestCandle.low <= Math.min(retestCandle.open, retestCandle.close, retestCandle.high) &&
+    retestTime !== null && displacementTime !== null &&
+    retestTime === normalizeTimestamp(ltf.retestTimestamp) &&
+    retestTime > displacementTime &&
+    retestCandle.low <= midpoint && retestCandle.high >= midpoint
+  );
+  if (!validRetestEvidence) {
+    return { signal: "WAIT", reason: "LTF_RETEST_CANDLE_EVIDENCE_INVALID", direction: side };
   }
   if (Number.isFinite(ltf.currentPrice) &&
       (ltf.currentPrice < zone.low || ltf.currentPrice > zone.high)) {

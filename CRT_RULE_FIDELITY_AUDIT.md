@@ -108,3 +108,9 @@ Status: code inspection completed; entry classification refinement and clean-sam
 - Regression syntax correction was made after a failing run. Final detector/synthetic test workflow passed in run 46596289777 on commit c1f0079d0e8c28e729327583ee40fee38ba96015.
 - Historical XAUUSD outcome backtest is being rerun against this corrected pivot logic; prior MSS comparison remains non-final until it completes.
 - This is a detector timing correction, not a promotion of the MSS stop heuristic to a verified CRT video rule. Review only; no merge/deployment/execution.
+
+
+## Final CRT review-head verification request (2026-12-01)
+
+- Re-run the XAUUSD historical outcome backtest on the current review branch head after the MT5 candle close-boundary metadata work. That bridge work does not alter CRT signal logic; this run confirms the full review head still produces the same audited CRT accounting and outcome report.
+- Keep this branch review-only. No merge, deployment, broker connection, or order execution.

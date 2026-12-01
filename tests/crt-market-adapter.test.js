@@ -144,17 +144,16 @@ assert.equal(chronologyWait.reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID");
 
 const sessionCandles = [
   { epoch: "2026-11-30T06:45:00Z", open: 100, high: 102, low: 99, close: 101, completed: true },
-  { epoch: "2026-11-30T07:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true },
-  { epoch: "2026-11-30T07:00:00Z", open: 100, high: 103, low: 99, close: 102, completed: true },
   { epoch: "2026-11-30T07:00:00Z", open: 100, high: 105, low: 98, close: 104, completed: false },
-  { epoch: "2026-11-30T12:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true },
-  { epoch: "2026-11-30T12:00:00Z", open: 100, high: 103, low: 99, close: 102, completed: true }
+  { epoch: "2026-11-30T07:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true },
+  { epoch: "2026-11-30T12:00:00Z", open: 100, high: 103, low: 99, close: 102, completed: true },
+  { epoch: "2026-11-30T12:15:00Z", open: 101, high: 104, low: 100, close: 103, completed: true }
 ];
 const selectedReference = selectSessionReferenceCandle(sessionCandles, ["LONDON_OPEN"], "2026-11-30");
 assert.equal(selectedReference.valid, true);
 assert.equal(selectedReference.session, "LONDON_OPEN");
-assert.equal(selectedReference.candle.timestamp, "2026-11-30T07:00:00Z",
-  "select the first completed candle opening within the NY session");
+assert.equal(selectedReference.candle.timestamp, "2026-11-30T07:15:00Z",
+  "skip the incomplete 07:00 reference and select the first completed candle");
 const absentReference = selectSessionReferenceCandle(sessionCandles, ["NEW_YORK_AM"], "2026-11-30");
 assert.equal(absentReference.valid, true);
 assert.equal(absentReference.candle.timestamp, "2026-11-30T12:00:00Z");
@@ -171,7 +170,7 @@ const autoReferencePayload = {
 };
 const autoPrepared = prepareCRTInput(autoReferencePayload);
 assert.equal(autoPrepared.valid, true);
-assert.equal(autoPrepared.input.reference.timestamp, "2026-11-30T07:00:00Z");
+assert.equal(autoPrepared.input.reference.timestamp, "2026-11-30T07:15:00Z");
 assert.equal(autoPrepared.sessionReference.session, "LONDON_OPEN");
 
 

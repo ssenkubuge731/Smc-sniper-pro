@@ -333,6 +333,19 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
           return { minimumRR: MINIMUM_RR, eligibleTrades: qualified.length,
             outcomes: qualified.length ? summarizeOutcomes(qualified) : null };
         })(),
+        pairedCleanEntryBars: (() => {
+          const clean = comparable.filter(t =>
+            t.outcomes[key].outcome !== "AMBIGUOUS_ENTRY_BAR_STOP_FIRST" &&
+            t.mssStopOutcomes[key].outcome !== "AMBIGUOUS_ENTRY_BAR_STOP_FIRST");
+          const sweepClean = clean.map(t => t.outcomes[key]);
+          const mssClean = clean.map(t => t.mssStopOutcomes[key]);
+          const rrQualifiedClean = clean.filter(t => t.mssStopMeetsMinimumRR).map(t => t.mssStopOutcomes[key]);
+          return { trades: clean.length,
+            sweepExtreme: clean.length ? summarizeOutcomes(sweepClean) : null,
+            mssStructure: clean.length ? summarizeOutcomes(mssClean) : null,
+            mssStructureMinimumRRGate: { minimumRR: MINIMUM_RR, eligibleTrades: rrQualifiedClean.length,
+              outcomes: rrQualifiedClean.length ? summarizeOutcomes(rrQualifiedClean) : null } };
+        })(),
         comparableTrades: mss.length,
         mssMinimumRRGateQualifiedTrades: comparable.filter(t => t.mssStopMeetsMinimumRR).length,
         illustrativeCostSensitivity: {

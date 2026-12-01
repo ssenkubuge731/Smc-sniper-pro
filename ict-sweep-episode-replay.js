@@ -1,5 +1,5 @@
 /**
- * Historical ICT sweep-episode sensitivity replay; report only.
+ * Historical ICT sweep-episode sensitivity replay; report only. CI artifact records sensitivity, not signals.
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  */
 "use strict";

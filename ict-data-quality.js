@@ -1,23 +1,10 @@
-/**
- * Research-only data-quality helpers.
- * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
- */
 "use strict";
-function isFlatCandle(c){return c&&c.open===c.high&&c.high===c.low&&c.low===c.close;}
-function flatRunLengths(candles){
- const runs=[];let start=null;
- for(let i=0;i<candles.length;i++){
-  if(isFlatCandle(candles[i])){if(start===null)start=i;}
-  else if(start!==null){runs.push({start,end:i-1,length:i-start});start=null;}
- }
- if(start!==null)runs.push({start,end:candles.length-1,length:candles.length-start});
- return runs;
-}
-/** Exclude only long flat stretches; preserve short flat bars for sensitivity testing. */
-function filterLongFlatRuns(candles,threshold=5){
- if(!Array.isArray(candles)||!Number.isInteger(threshold)||threshold<2)return {ok:false,reason:"INVALID_FILTER_OPTIONS"};
- const runs=flatRunLengths(candles),remove=new Set();
- for(const r of runs)if(r.length>=threshold)for(let i=r.start;i<=r.end;i++)remove.add(i);
- return {ok:true,candles:candles.filter((_,i)=>!remove.has(i)),removedIndices:[...remove],removedBars:remove.size,removedRuns:runs.filter(r=>r.length>=threshold).length,threshold};
-}
-module.exports={isFlatCandle,flatRunLengths,filterLongFlatRuns};
+/** Activity-aware sensitivity helpers. Raw candles are never mutated.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED */
+function isFlatCandle(c){return !!c&&c.open===c.high&&c.high===c.low&&c.low===c.close;}
+function flatRunLengths(candles){const runs=[];let start=null;for(let i=0;i<candles.length;i++){if(isFlatCandle(candles[i])){if(start===null)start=i;}else if(start!==null){runs.push({start,end:i-1,length:i-start});start=null;}}if(start!==null)runs.push({start,end:candles.length-1,length:candles.length-start});return runs;}
+function filterLongFlatRuns(candles,threshold=5){if(!Array.isArray(candles)||!Number.isInteger(threshold)||threshold<2)return {ok:false,reason:"INVALID_FILTER_OPTIONS"};const runs=flatRunLengths(candles),remove=new Set();for(const r of runs)if(r.length>=threshold)for(let i=r.start;i<=r.end;i++)remove.add(i);return {ok:true,candles:candles.filter((_,i)=>!remove.has(i)),removedIndices:[...remove],removedBars:remove.size,removedRuns:runs.filter(r=>r.length>=threshold).length,threshold};}
+/** Remove every zero-range bar from a sensitivity copy; use only with supporting data audit. */
+function filterFlatCandles(candles){if(!Array.isArray(candles))return {ok:false,reason:"INVALID_CANDLES"};const indices=[];for(let i=0;i<candles.length;i++)if(isFlatCandle(candles[i]))indices.push(i);const remove=new Set(indices);return {ok:true,candles:candles.filter((_,i)=>!remove.has(i)),removedIndices:indices,removedBars:indices.length,removedRuns:flatRunLengths(candles).length,method:"REMOVE_ZERO_RANGE_BARS",note:"Zero-range bars removed from sensitivity copy only; raw series retained."};}
+function gapSummary(candles,interval=60000){const gaps=[];for(let i=1;i<candles.length;i++){const d=candles[i].timestamp-candles[i-1].timestamp;if(d>interval)gaps.push(d/60000);}return {gapCount:gaps.length,largestGapMinutes:gaps.length?Math.max(...gaps):0};}
+module.exports={isFlatCandle,flatRunLengths,filterLongFlatRuns,filterFlatCandles,gapSummary};

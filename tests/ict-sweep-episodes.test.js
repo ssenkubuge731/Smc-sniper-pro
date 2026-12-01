@@ -18,7 +18,7 @@ test("gap sensitivity groups nearby same-direction same-level events",()=>{
 test("clusters keep direction distinct and break at threshold",()=>{
  const r=analyzeSweepEpisodes(events,{gapWindowsBars:[2],levelDecimals:1});
  const cs=r.episodesByGap[2];
- assert.equal(cs.length,3);assert.equal(cs[0].direction,"BUY");assert.equal(cs[2].direction,"BUY");assert.equal(cs[3].direction,"SELL");
+ assert.equal(cs.length,3);assert.equal(cs[0].direction,"BUY");assert.equal(cs[1].direction,"BUY");assert.equal(cs[2].direction,"SELL");
 });
 test("ambiguous events excluded and invalid inputs fail closed",()=>{
  assert.equal(analyzeSweepEpisodes(events,{gapWindowsBars:[-1]}).ok,false);

@@ -1,0 +1,34 @@
+name: ICT bounded episode MSS historical replay (review only)
+on:
+  push:
+    branches: [review/ict-episode-mss-bounded-20261201]
+  workflow_dispatch:
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run regression tests
+        run: node --test tests/ict-sequence-audit.test.js tests/ict-episode-mss-bounded.test.js tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-historical-data-audit.test.js
+      - name: Download January 2025 XAUUSD BID M1 data
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Audit downloaded candle integrity before replay
+        run: node ict-historical-data-audit-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-historical-data-quality-report.json
+      - name: Replay and stream JSON reports
+        run: |
+          node ict-episode-mss-bounded-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-episode-mss-bounded-report.json
+          node ict-sequence-audit-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-sequence-audit-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-sequence-audit-jan-2025
+          path: |
+            ict-historical-data-quality-report.json
+            ict-episode-mss-bounded-report.json
+            ict-sequence-audit-report.json
+          if-no-files-found: error

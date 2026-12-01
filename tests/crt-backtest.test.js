@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { resolveTargetOutcome, summarizeOutcomes } = require("../crt-backtest");
+const { resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes } = require("../crt-backtest");
 
 const bar = (timestamp, open, high, low, close) =>
   ({ timestamp, open, high, low, close, completed: true });
@@ -79,3 +79,36 @@ assert.equal(summary.winRatePct, 25);
 assert.equal(summary.expectancyR, -0.55);
 assert.equal(summary.invalid, 0);
 console.log("CRT backtest outcome accounting tests passed");
+
+// CRT partial-profit model: 50% closes at +1R; original stop remains on the runner.
+const partialThenTarget = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 106, 100, 105)], side: "BUY", entry: 100, stopLoss: 95,
+  target: 110, startTimestamp: 1
+});
+assert.equal(partialThenTarget.outcome, "WIN");
+assert.equal(partialThenTarget.partialAtOneR, true);
+assert.equal(partialThenTarget.resultR, 1.5); // 0.5R realized + 0.5 * 2R runner
+const partialThenStop = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 105, 99, 104), bar(3, 104, 104, 94, 96)],
+  side: "BUY", entry: 100, stopLoss: 95, target: 110, startTimestamp: 1
+});
+assert.equal(partialThenStop.outcome, "STOP_AFTER_PARTIAL");
+assert.equal(partialThenStop.resultR, 0); // partial +0.5R, runner stopped -0.5R
+const stopBeforePartial = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 102, 94, 96)], side: "BUY", entry: 100,
+  stopLoss: 95, target: 110, startTimestamp: 1
+});
+assert.equal(stopBeforePartial.outcome, "LOSS");
+assert.equal(stopBeforePartial.resultR, -1);
+const targetBeforePartial = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 103, 99, 102)], side: "BUY", entry: 100,
+  stopLoss: 95, target: 102.5, startTimestamp: 1
+});
+assert.equal(targetBeforePartial.resultR, 0.5); // target below 1R closes full position
+const ambiguousPartialBar = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 106, 94, 101)], side: "BUY", entry: 100,
+  stopLoss: 95, target: 110, startTimestamp: 1
+});
+assert.equal(ambiguousPartialBar.outcome, "LOSS");
+assert.equal(ambiguousPartialBar.resultR, -1); // stop-first, partial not credited
+console.log("CRT partial-at-1R outcome tests passed");

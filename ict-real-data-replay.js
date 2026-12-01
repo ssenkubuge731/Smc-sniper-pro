@@ -14,7 +14,14 @@ const raw=fs.readFileSync(file,"utf8");
 const imported=importHistoricalCSV(raw,{instrument:"XAUUSD",timeframe:"M1"});
 if(!imported.ok){console.error(JSON.stringify({ok:false,reason:imported.reason,errors:imported.errors,validCandles:imported.validCandles},null,2));process.exit(1);}
 const candles=imported.candles;
-const flatCandles=candles.filter(c=>c.open===c.high&&c.high===c.low&&c.low===c.close).length;
+const isFlat=c=>c.open===c.high&&c.high===c.low&&c.low===c.close;
+const flatCandles=candles.filter(isFlat).length;
+let flatStreaks=[],runStart=null;
+for(let i=0;i<candles.length;i++){
+ if(isFlat(candles[i])){if(runStart===null)runStart=i;}
+ else if(runStart!==null){flatStreaks.push({startIndex:runStart,endIndex:i-1,length:i-runStart,startUtc:new Date(candles[runStart].timestamp).toISOString(),endUtc:new Date(candles[i-1].timestamp).toISOString()});runStart=null;}
+}
+if(runStart!==null)flatStreaks.push({startIndex:runStart,endIndex:candles.length-1,length:candles.length-runStart,startUtc:new Date(candles[runStart].timestamp).toISOString(),endUtc:new Date(candles.at(-1).timestamp).toISOString()});
 const gaps=[];
 for(let i=1;i<candles.length;i++){
  const delta=candles[i].timestamp-candles[i-1].timestamp;
@@ -29,14 +36,14 @@ const cfg={
 };
 const replay=runICTReplay({instrument:"XAUUSD",mode:"intraday",timeframe:"M1",candles,config:cfg,windowCandles:500,evaluationInterval:5});
 const report={
- ok:true,source:"Dukascopy public historical candles via dukascopy-node",
+ ok:true,source:"Public Dukascopy-derived mirror; bid M1 CSV (source provenance not independently authenticated)",
  file:path.basename(file),instrument:"XAUUSD",timeframe:"M1",timezone:"UTC",
  candleCount:candles.length,
  startUtc:new Date(candles[0].timestamp).toISOString(),
  endUtc:new Date(candles.at(-1).timestamp).toISOString(),
  firstTimestamp:candles[0].timestamp,lastTimestamp:candles.at(-1).timestamp,
  validation:{chronological:true,duplicates:0,malformedRows:0,ohlcGeometryValid:true,
-  flatCandles,flatCandlePercent:Number((flatCandles/candles.length*100).toFixed(2)),
+  flatCandles,flatCandlePercent:Number((flatCandles/candles.length*100).toFixed(2)),flatStreakCount:flatStreaks.length,maxFlatStreakBars:flatStreaks.length?Math.max(...flatStreaks.map(s=>s.length)):0,flatStreakSamples:flatStreaks.sort((a,b)=>b.length-a.length).slice(0,20),
   gapsOverOneMinute:gaps.length,largestGapMinutes:gaps.length?Math.max(...gaps.map(g=>g.minutes)):0,
   gapSamples:gaps.slice(0,20)},
  replay:{signal:replay.signal,reason:replay.reason,...replay.replay}

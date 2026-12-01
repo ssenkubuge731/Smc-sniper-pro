@@ -98,3 +98,13 @@ Status: code inspection completed; entry classification refinement and clean-sam
 - MSS stop is narrower than sweep stop in some setups and wider in others; do not assume it reduces risk distance universally.
 - Minimum RR must be recalculated for each alternative stop. Trades failing the configured 2R gate should be WAIT for that stop variant, not silently carried into performance evaluation.
 - No selection, tuning, promotion, merge, deployment, or execution authorized.
+
+
+## MSS pivot-confirmation look-ahead audit (2026-12-01)
+
+- Pivot records now include their right-side confirmation index. A pivot may not qualify as the MSS break level until confirmation has completed strictly before the break candle.
+- Structural MSS stop candidate pivots are likewise required to be confirmed before the MSS event; this prevents a stop from relying on a swing that was not yet observable at signal time.
+- Regression covers a candle breaking a swing high on the same candle that would finish confirming that swing; it must not count as a valid break of that pivot.
+- Regression syntax correction was made after a failing run. Final detector/synthetic test workflow passed in run 46596289777 on commit c1f0079d0e8c28e729327583ee40fee38ba96015.
+- Historical XAUUSD outcome backtest is being rerun against this corrected pivot logic; prior MSS comparison remains non-final until it completes.
+- This is a detector timing correction, not a promotion of the MSS stop heuristic to a verified CRT video rule. Review only; no merge/deployment/execution.

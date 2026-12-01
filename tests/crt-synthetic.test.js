@@ -15,12 +15,18 @@ const sellSweep = { open: 108, high: 112, low: 104, close: 106, timestamp: 2 };
 const goodLtfBuy = {
   mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
   mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6,
+  mssIndex: 3,
+  mssBrokenPivot: { type: "HIGH", price: 102, index: 0, timestamp: 2, confirmedAt: 1 },
+  mssStopPivot: { type: "LOW", price: 99, index: 1, timestamp: 3, confirmedAt: 2 },
   entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
   currentPrice: 101, entryPrice: 101
 };
 const goodLtfSell = {
   mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
   mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6,
+  mssIndex: 3,
+  mssBrokenPivot: { type: "LOW", price: 108, index: 0, timestamp: 2, confirmedAt: 1 },
+  mssStopPivot: { type: "HIGH", price: 110, index: 1, timestamp: 3, confirmedAt: 2 },
   entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
   currentPrice: 109, entryPrice: 109
 };
@@ -401,12 +407,32 @@ assert.equal(evaluateCRT({
 }).signal, "BUY", "valid MSS stop below the entry zone is accepted");
 assert.equal(evaluateCRT({
   reference: ref, sweep: sellSweep, killZoneValid: true,
-  ltf: { ...goodLtfSell, mssSwingHigh: 109.5 },
+  ltf: { ...goodLtfSell, mssSwingHigh: 109.5,
+    mssStopPivot: { ...goodLtfSell.mssStopPivot, price: 109.5 } },
   options: { useMssSwingStop: true, requireKillZone: false }
 }).signal, "SELL", "valid MSS stop above the SELL entry zone is accepted");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy
 }).signal, "BUY", "default sweep-stop mode remains unchanged");
+
+// Provenance must match the numeric stop and the broken-swing sequence;
+// a plausible stop price alone is not sufficient evidence.
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssStopPivot: { ...goodLtfBuy.mssStopPivot, index: 0 } },
+  options: { useMssSwingStop: true }
+}).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssStopPivot: { ...goodLtfBuy.mssStopPivot, price: 98 } },
+  options: { useMssSwingStop: true }
+}).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssStopPivot: { ...goodLtfBuy.mssStopPivot, type: "HIGH" } },
+  options: { useMssSwingStop: true }
+}).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID");
+
 
 
 assert.equal(evaluateCRT({

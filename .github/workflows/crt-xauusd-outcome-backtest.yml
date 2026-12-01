@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - review/crt-independent-engine-20261128
+      - review/crt-mss-stop-audit-20261201
     paths:
       - "crt-engine.js"
       - "crt-market-adapter.js"

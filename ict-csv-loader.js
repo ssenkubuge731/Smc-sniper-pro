@@ -28,14 +28,15 @@ function importHistoricalCSV(text, options={}) {
   const delimiter=[",",";","\t"].sort((a,b)=>parseCSVLine(lines[0],b).length-parseCSVLine(lines[0],a).length)[0];
   const header=parseCSVLine(lines[0],delimiter).map(x=>x.toLowerCase().replace(/[ _-]/g,""));
   const idx=(...names)=>header.findIndex(h=>names.includes(h));
-  const ti=idx("timestamp","datetime","time","date");
-  const di=idx("date"), hi=idx("high"), li=idx("low"), oi=idx("open"), ci=idx("close");
+  const ti=idx("timestamp","datetime"), di=idx("date"), clocki=idx("time");
+  const hi=idx("high"), li=idx("low"), oi=idx("open"), ci=idx("close");
   if([oi,hi,li,ci].some(x=>x<0) || (ti<0 && di<0)) return {ok:false,reason:"CSV_REQUIRED_COLUMNS_MISSING"};
+  if(ti<0 && di>=0 && clocki<0) return {ok:false,reason:"CSV_REQUIRED_COLUMNS_MISSING"};
   const candles=[]; const errors=[];
   for(let row=1;row<lines.length;row++){
     try {
       const cells=parseCSVLine(lines[row],delimiter);
-      const rawTime=ti>=0?cells[ti]:(di>=0 && clocki>=0?cells[di]+" "+cells[clocki]:cells[di]);
+      const rawTime=ti>=0?cells[ti]:cells[di]+" "+cells[clocki];
       const timestamp=parseTimestamp(rawTime);
       const candle={timestamp,open:Number(cells[oi]),high:Number(cells[hi]),low:Number(cells[li]),close:Number(cells[ci])};
       if(!Number.isFinite(timestamp)||![candle.open,candle.high,candle.low,candle.close].every(Number.isFinite)||

@@ -215,3 +215,10 @@ All times below are stated in New York time in the supplied material and are ref
 - The overview offers multiple alternative NY session windows. Select which, if any, are active for this strategy.
 - The 61.8%-78.6% OTE band, sweep-extreme stop, opposing-liquidity target, and 1:2 R:R mentioned in the earlier supplied entry-model video must each be explicitly classified as mandatory, optional confluence, or illustrative.
 - These notes are generic reference material from the supplied Gemini conversation and must not override the owner's earlier IFVG/BPR images and video-derived entry-model list.
+
+
+## Owner decision: higher-timeframe context
+- Daily (D1) and H4 may be used only to establish higher-timeframe directional context / draw on liquidity.
+- D1 and H4 are context-only; they are not ICT entry timeframes and must not emit standalone entry signals.
+- Scalping entries remain M1/M5. Intraday entries remain M1/M5/M15/M30/H1.
+- If D1/H4 context is missing or contradictory, the engine must report the context status and remain WAIT where that context is required by the selected model.

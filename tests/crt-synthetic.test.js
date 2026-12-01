@@ -578,7 +578,8 @@ assert.equal(rawEvaluateCRT({
   options: { sessions: ["NEW_YORK_AM"] },
   ltf: { ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000,
     displacementTimestamp: backtestLtfSweepClose + 120000,
-    retestTimestamp: backtestLtfSweepClose + 180000 }
+    retestTimestamp: backtestLtfSweepClose + 180000,
+    retestCandle: { ...goodLtfBuy.retestCandle, timestamp: backtestLtfSweepClose + 180000 } }
 }).signal, "BUY",
   "backtest must filter the actual LTF sweep/reclaim close in-session, not the HTF sweep candle open");
 assert.equal(rawEvaluateCRT({
@@ -589,7 +590,8 @@ assert.equal(rawEvaluateCRT({
   options: { sessions: ["NEW_YORK_AM"] },
   ltf: { ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000,
     displacementTimestamp: backtestLtfSweepClose + 120000,
-    retestTimestamp: backtestLtfSweepClose + 180000 }
+    retestTimestamp: backtestLtfSweepClose + 180000,
+    retestCandle: { ...goodLtfBuy.retestCandle, timestamp: backtestLtfSweepClose + 180000 } }
 }).reason, "KILL_ZONE_NOT_CONFIRMED",
   "HTF sweep candle open outside the kill-zone must not be used as the LTF session-confirmation timestamp");
 

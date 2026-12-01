@@ -201,7 +201,7 @@ test("integrated raw setup becomes invalidated after a later close breaches the 
 
 test("integrated FVG wick-through is not invalidation, but a close beyond the far edge is", () => {
   const wickOnly = [...sequenceCandles,
-    { timestamp: 10, open: 12, high: 12.2, low: 10.5, close: 11.2 }];
+    { timestamp: 10, open: 12, high: 12.2, low: 10.5, close: 11.4 }];
   const wickResult = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: wickOnly, config });
   assert.equal(wickResult.observations.latestSequence.status, "FULLY_MITIGATED");

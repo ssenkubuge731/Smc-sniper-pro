@@ -17,7 +17,12 @@ function parseCSVLine(line, delimiter) {
 }
 function parseTimestamp(value) {
   if(!value) return NaN;
-  const normalized=value.trim().replace(/^(\d{4})\.(\d{2})\.(\d{2})$/, "$1-$2-$3");
+  const trimmed=value.trim();
+  // Dukascopy CSV timestamps are Unix epoch milliseconds (13 digits).
+  if(/^\d{13}$/.test(trimmed)){const ms=Number(trimmed);return Number.isFinite(ms)?ms:NaN;}
+  // Also accept epoch seconds for compatible datasets.
+  if(/^\d{10}$/.test(trimmed)){const ms=Number(trimmed)*1000;return Number.isFinite(ms)?ms:NaN;}
+  const normalized=trimmed.replace(/^(\d{4})\.(\d{2})\.(\d{2})$/, "$1-$2-$3");
   const n=Date.parse(normalized);
   return Number.isFinite(n)?n:NaN;
 }
@@ -28,7 +33,7 @@ function importHistoricalCSV(text, options={}) {
   const delimiter=[",",";","\t"].sort((a,b)=>parseCSVLine(lines[0],b).length-parseCSVLine(lines[0],a).length)[0];
   const header=parseCSVLine(lines[0],delimiter).map(x=>x.toLowerCase().replace(/[ _-]/g,""));
   const idx=(...names)=>header.findIndex(h=>names.includes(h));
-  const ti=idx("timestamp","datetime"), di=idx("date"), clocki=idx("time");
+  const ti=idx("timestamp","datetime","time"), di=idx("date"), clocki=idx("time");
   const hi=idx("high"), li=idx("low"), oi=idx("open"), ci=idx("close");
   if([oi,hi,li,ci].some(x=>x<0) || (ti<0 && di<0)) return {ok:false,reason:"CSV_REQUIRED_COLUMNS_MISSING"};
   if(ti<0 && di>=0 && clocki<0) return {ok:false,reason:"CSV_REQUIRED_COLUMNS_MISSING"};

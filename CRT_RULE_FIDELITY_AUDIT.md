@@ -23,6 +23,14 @@ Scope: compare the current independent CRT engine and market adapter against `CR
 - Regression coverage: exact-close acceptance, pre-close MSS rejection, explicit anchor rejection, all model anchor-role preparation, and Tuesday reversal confirmations beginning only after the completed distribution candle.
 - Status: implementation and regression tests passed in GitHub Actions run `46527567431` (CRT LTF detector, CRT market adapter, and 129-test suite).
 
+## Partial-profit rule implemented in research outcome accounting
+
+- Added a separate outcome resolver: realize 50% at +1R, then evaluate the remaining 50% against the selected target with the original structural stop unchanged.
+- When the selected target is below +1R, the target closes the full scenario before the partial milestone.
+- Stop-before-partial remains -1R; stop after partial results in 0R net (the +0.5R realized offsets the -0.5R runner); reaching a 2R target after partial yields +1.5R total.
+- OHLC candles that touch the stop and +1R in the same bar are conservatively stop-first; partial is not credited.
+- This is backtest outcome accounting, not execution/position-management code. Thresholds and stop-buffer assumptions remain unchanged.
+
 ## Assumptions intentionally not promoted to permanent rules
 
 - LTF pivot widths and displacement body/range ratio remain explicit research/configuration inputs, not inferred permanent video rules.

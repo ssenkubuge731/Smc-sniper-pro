@@ -71,7 +71,9 @@ function evaluateICT(input = {}) {
 
   const times = events.map((key) => normalizeTimestamp(setup[key].timestamp));
   if (times.some((t) => t === null)) return wait("INVALID_EVENT_TIMESTAMP");
-  if (times.some((t, i) => i > 0 && t < times[i - 1])) {
+  // Each stage must occur after the preceding stage; equal timestamps can
+  // hide same-candle or unordered confirmations and are not accepted.
+  if (times.some((t, i) => i > 0 && t <= times[i - 1])) {
     return wait("ICT_SEQUENCE_OUT_OF_ORDER");
   }
 
@@ -137,8 +139,19 @@ function validCandle(candle) {
 /** Three-candle FVG primitive. Input candles must be chronological. */
 function detectFVG(candles) {
   if (!Array.isArray(candles) || candles.length < 3) return null;
-  const [first, , third] = candles.slice(-3);
-  if (!validCandle(first) || !validCandle(third)) return null;
+  const [first, middle, third] = candles.slice(-3);
+  if (![first, middle, third].every(validCandle)) return null;
+  // Timestamps are optional for this pure OHLC primitive, but if supplied
+  // they must be present on all three candles and strictly chronological.
+  const timestampPresence = [first, middle, third].map((c) =>
+    c.timestamp !== undefined && c.timestamp !== null
+  );
+  if (timestampPresence.some(Boolean)) {
+    if (!timestampPresence.every(Boolean)) return null;
+    const times = [first, middle, third].map((c) => normalizeTimestamp(c.timestamp));
+    if (times.some((time) => time === null) ||
+        times[1] <= times[0] || times[2] <= times[1]) return null;
+  }
   if (first.high < third.low) {
     return { direction: "BUY", lower: first.high, upper: third.low };
   }

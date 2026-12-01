@@ -377,3 +377,42 @@ test("an ICT model requires literal confirmed true and never promotes partial ob
   assert.deepEqual(partial.find((item) => item.model === "SWEEP_MSS_FVG").missingConfirmations, ["sweep"]);
   assert.ok(partial.every((item) => item.signal === "WAIT"));
 });
+
+test("each ICT model blocks contradictory BUY and SELL confirmations", () => {
+  const complete = {
+    sweep: { confirmed: true, direction: "BUY" },
+    mss: { confirmed: true, direction: "BUY" },
+    displacement: { confirmed: true, direction: "BUY" },
+    fvg: { confirmed: true, direction: "BUY" },
+    bpr: { confirmed: true, direction: "BUY" },
+    smt: { confirmed: true, direction: "BUY" },
+    ifvg: { confirmed: true, direction: "BUY" },
+    breaker: { confirmed: true, direction: "BUY" }
+  };
+  for (const model of detectICTEntryModels(complete)) {
+    assert.equal(model.signal, "WAIT");
+    assert.equal(model.status, "PATTERN_OBSERVED_RULES_PENDING");
+    assert.equal(model.direction, "BUY");
+  }
+
+  const contradictory = {
+    ...complete,
+    mss: { confirmed: true, direction: "SELL" }
+  };
+  for (const model of detectICTEntryModels(contradictory)) {
+    assert.equal(model.signal, "WAIT");
+    assert.equal(model.status, "CONFLICTING_MODEL_DIRECTIONS");
+    assert.equal(model.reason, "MODEL_DIRECTION_CONFLICT");
+    assert.equal(model.direction, null);
+  }
+});
+
+test("direction conflicts do not hide missing confirmations in an incomplete model", () => {
+  const result = detectICTEntryModels({
+    sweep: { confirmed: true, direction: "BUY" },
+    mss: { confirmed: true, direction: "SELL" }
+  }).find((item) => item.model === "SWEEP_MSS_FVG");
+  assert.equal(result.status, "INCOMPLETE_MODEL");
+  assert.deepEqual(result.missingConfirmations, ["displacement", "fvg"]);
+  assert.equal(result.signal, "WAIT");
+});

@@ -12,7 +12,7 @@ jobs:
         with:
           node-version: 22
       - name: Run deterministic timeframe aggregation tests
-        run: node --test tests/ict-timeframe-aggregation.test.js tests/ict-bid-ask-flat-diagnostic.test.js
+        run: node --test tests/ict-timeframe-aggregation.test.js tests/ict-bid-ask-flat-diagnostic.test.js tests/ict-xauusd-session-calendar.test.js
 
   historical-data-audit:
     runs-on: ubuntu-latest

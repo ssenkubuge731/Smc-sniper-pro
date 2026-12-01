@@ -59,10 +59,11 @@ test("missing confirmation returns WAIT", () => {
   assert.ok(result.missingConfirmations.includes("mss"));
 });
 
-test("out-of-order ICT events return WAIT", () => {
-  const setup = { ...confirmedSetup, displacement: { confirmed: true, timestamp: 1500 } };
-  const result = evaluateICT({ ...base, setup });
-  assert.equal(result.reason, "ICT_SEQUENCE_OUT_OF_ORDER");
+test("out-of-order or same-time ICT events return WAIT", () => {
+  const outOfOrder = { ...confirmedSetup, displacement: { confirmed: true, timestamp: 1500 } };
+  const sameTime = { ...confirmedSetup, mss: { confirmed: true, timestamp: 1000 } };
+  assert.equal(evaluateICT({ ...base, setup: outOfOrder }).reason, "ICT_SEQUENCE_OUT_OF_ORDER");
+  assert.equal(evaluateICT({ ...base, setup: sameTime }).reason, "ICT_SEQUENCE_OUT_OF_ORDER");
 });
 
 test("invalidated and stale setups return WAIT", () => {
@@ -121,6 +122,16 @@ test("displacement primitive enforces body ratio and direction", () => {
 
 test("malformed candle inputs fail closed", () => {
   assert.equal(detectFVG([{ open: 1, high: 0, low: 2, close: 1 }, {}, {}]), null);
+  assert.equal(detectFVG([
+    { open: 9, high: 10, low: 8, close: 9 },
+    { open: 10, high: 9, low: 8, close: 8.5 },
+    { open: 12, high: 14, low: 11, close: 13 }
+  ]), null, "the middle candle must also be a valid OHLC candle");
+  assert.equal(detectFVG([
+    { timestamp: 3, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 2, open: 10, high: 13, low: 9, close: 12 },
+    { timestamp: 4, open: 12, high: 14, low: 11, close: 13 }
+  ]), null, "supplied FVG timestamps must be strictly chronological");
   assert.equal(detectLiquiditySweep({}, 1, "BUY"), false);
 });
 

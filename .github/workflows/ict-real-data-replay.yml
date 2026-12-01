@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Test flat-run data quality helpers
+        run: node --test tests/ict-data-quality.test.js
       - name: Acquire real XAUUSD M1 bid candles (January 2025 mirror)
         run: |
           mkdir -p data/raw

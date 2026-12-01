@@ -68,3 +68,17 @@ test("misaligned timestamps are excluded and reported", () => {
   assert.equal(r.skippedMisalignedCandles, 1);
   assert.equal(r.outputCount, 0);
 });
+
+test("duplicate and out-of-order M1 timestamps are rejected", () => {
+  const duplicate = series(5);
+  duplicate.splice(3, 0, { ...duplicate[2] });
+  const duplicateResult = aggregateM1Candles(duplicate, "M5");
+  assert.equal(duplicateResult.skippedMisalignedCandles, 1);
+  assert.equal(duplicateResult.outputCount, 0);
+
+  const outOfOrder = series(5);
+  [outOfOrder[2], outOfOrder[3]] = [outOfOrder[3], outOfOrder[2]];
+  const outOfOrderResult = aggregateM1Candles(outOfOrder, "M5");
+  assert.equal(outOfOrderResult.skippedMisalignedCandles, 1);
+  assert.equal(outOfOrderResult.outputCount, 0);
+});

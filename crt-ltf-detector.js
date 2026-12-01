@@ -94,6 +94,7 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
       close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,
       displacementTimestamp:impulse.timestamp,retestTimestamp:retest.timestamp,
       entryZone:{type:zone.type,low:zone.low,high:zone.high,retested:true},
+      retestCandle:{timestamp:retest.timestamp,open:retest.open,high:retest.high,low:retest.low,close:retest.close,completed:true},
       entryPrice};
     return {valid:true,signal:"WAIT",reason:"CRT_LTF_MSS_DISPLACEMENT_RETEST_EVIDENCE_READY",
       side,ltf,zone,assumptions:{pivotLeft,pivotRight,minimumDisplacementBodyRatio:minBodyRatio,

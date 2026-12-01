@@ -7,7 +7,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget } = require("../ict-engine");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -291,4 +291,61 @@ test("signal gate rejects structural stops on the wrong side of entry", () => {
     liquidityLevels: [{ price: 85 }]
   };
   assert.equal(evaluateICT({ ...base, setup: sellWrongSide }).reason, "INVALID_RISK_GEOMETRY");
+});
+
+
+test("BPR is detected only from the overlapping interval of bullish and bearish FVGs", () => {
+  assert.deepEqual(detectBPR(
+    { direction: "BUY", lower: 10, upper: 12 },
+    { direction: "SELL", lower: 11, upper: 13 }
+  ), { lower: 11, upper: 12, midpoint: 11.5, type: "BPR" });
+  assert.equal(detectBPR(
+    { direction: "BUY", lower: 10, upper: 11 },
+    { direction: "SELL", lower: 11, upper: 12 }
+  ), null);
+});
+
+test("order block candidate uses explicitly selected body or full-candle bounds", () => {
+  const data = [
+    { timestamp: 1, open: 12, high: 13, low: 9, close: 10 },
+    { timestamp: 2, open: 10, high: 15, low: 9, close: 14 }
+  ];
+  assert.deepEqual(detectOrderBlock(data, 1, "BUY", "BODY"),
+    { direction: "BUY", index: 0, timestamp: 1, lower: 10, upper: 12, boundsMode: "BODY", status: "ORDER_BLOCK_CANDIDATE" });
+  assert.equal(detectOrderBlock(data, 1, "BUY", undefined), null);
+  assert.equal(detectOrderBlock(data, 1, "BUY", "FULL_CANDLE").lower, 9);
+});
+
+test("breaker candidate requires a close through the original OB and a later retest", () => {
+  const ob = { direction: "BUY", lower: 10, upper: 11 };
+  const breakCandle = { open: 10.2, high: 10.4, low: 9.5, close: 9.8 };
+  const retest = { open: 9.9, high: 10.5, low: 9.7, close: 10.1 };
+  assert.equal(detectBreakerBlock(ob, { ...breakCandle, close: 10.1 }, retest), null);
+  assert.equal(detectBreakerBlock(ob, breakCandle, { open: 9, high: 9.5, low: 8, close: 9.2 }), null);
+  assert.equal(detectBreakerBlock(ob, breakCandle, retest).status, "BREAKER_CANDIDATE_WAIT_FOR_OWNER_RETEST_RULE");
+});
+
+test("SMT divergence is observational and requires explicit paired candles and relationship", () => {
+  const pA = { open: 9, high: 10, low: 8, close: 9 };
+  const cA = { open: 9, high: 12, low: 8.5, close: 11 };
+  const pB = { open: 9, high: 10, low: 8, close: 9 };
+  const cB = { open: 9, high: 9.8, low: 8.5, close: 9.2 };
+  assert.equal(detectSMTDivergence(pA, cA, pB, cB, "SELL", "POSITIVE").status, "SMT_DIVERGENCE_OBSERVED");
+  assert.equal(detectSMTDivergence(pA, cA, pB, cB, "SELL"), null);
+});
+
+test("five supplied ICT model combinations are independently detected but remain WAIT", () => {
+  const models = detectICTEntryModels({
+    sweep: { confirmed: true }, mss: { confirmed: true },
+    displacement: { confirmed: true }, fvg: { confirmed: true },
+    bpr: { confirmed: true }, smt: { confirmed: true },
+    ifvg: { confirmed: true }, breaker: { confirmed: true }
+  });
+  assert.equal(models.length, 5);
+  assert.ok(models.every((item) => item.signal === "WAIT"));
+  assert.ok(models.every((item) => item.status === "PATTERN_OBSERVED_RULES_PENDING"));
+  assert.deepEqual(models.map((item) => item.model), [
+    "SWEEP_MSS_FVG", "SWEEP_BPR", "SMT_MSS_IFVG",
+    "SMT_MSS_BREAKER", "SWEEP_MSS_BREAKER_FVG"
+  ]);
 });

@@ -57,4 +57,4 @@ const unconfirmedPivotResult=detectCRTLtfEvidence({...base,side:"BUY",candles:un
 assert.equal(unconfirmedPivotResult.valid,true,unconfirmedPivotResult.reason);
 assert.notEqual(unconfirmedPivotResult.ltf.brokenSwingHigh,11,
   "MSS cannot use the pivot high whose right-side confirmation completes on the break candle");
-\nconsole.log("CRT LTF detector tests passed");
+console.log("CRT LTF detector tests passed");

@@ -119,3 +119,53 @@ These exact definitions are implementation choices for testability, not claims a
 
 ## Review gate
 This document is a requirements checklist, not a claim that every ICT concept has a single universally accepted definition. The strategy owner must approve the unresolved configuration rules (ideally against supplied trading videos) before implementation can emit actionable ICT signals. Until then, the ICT engine must remain WAIT / unimplemented for unresolved setups.
+
+## Owner-supplied source rules (images and four videos; review draft)
+
+The following rules are transcribed from the strategy-owner's supplied images/videos. They take precedence over generic assumptions when they are explicit. Where the source does not define a measurable algorithm, keep the feature observational / WAIT-only until clarified.
+
+### Inverse Fair Value Gap (IFVG)
+- A valid three-candle FVG must exist before an IFVG can form. The source describes it as a legitimate imbalance created by strong displacement, with a clear non-overlapping three-candle structure.
+- Confirm inversion only when a candle BODY closes decisively through the gap. A wick through the gap, partial touch, or mere contact is not confirmation.
+- A bullish FVG that is decisively body-closed below flips to a bearish IFVG; a bearish FVG decisively body-closed above flips to a bullish IFVG.
+- After inversion, treat the gap as a potential opposite-direction PD array. The source sequence is liquidity collection -> displacement -> FVG failure/inversion -> retracement into IFVG -> continuation toward opposing liquidity.
+- The source recommends combining IFVG with a liquidity sweep, strong displacement, higher-timeframe narrative, and correct kill-zone/session timing. These are confluences; exact mandatory/optional status still needs owner confirmation.
+
+### Balanced Price Range (BPR)
+- A BPR is the overlap between a bullish FVG and a bearish FVG. Record the overlapping interval as the BPR; do not label two non-overlapping gaps as a BPR.
+- Mark the BPR high, low, and midpoint/equilibrium.
+- Observe price behavior beyond the range for directional clues. A revisit can act as a reaction/mitigation/continuation reference.
+- The source says movement through the midpoint can indicate a deeper move or that the balance is no longer holding. This is a warning/context observation, not a standalone entry signal.
+- BPR is one of the supplied entry models when combined with a liquidity sweep.
+
+### Liquidity, Power of Three, FVG quality, and order blocks
+- The supplied introductory video teaches liquidity pools, including buy-side and sell-side liquidity, and illustrates liquidity building around highs/lows before a raid. Exact pool-clustering tolerance and sweep/reclaim candle rules are not specified by the video.
+- The Power of Three sequence shown is accumulation -> manipulation -> distribution/expansion. Treat it as a narrative/context model; do not infer a trade solely from a phase label.
+- FVG quality guidance: prefer unmitigated gaps; gap size matters; an FVG after a break of structure is highlighted as higher probability. These are ranking/confluence observations, not quantified thresholds.
+- An order block must be associated with an imbalance; the video explicitly warns that not every strong move creates a valid order block. Exact candle-selection, zone bounds, and invalidation rules are not specified.
+- The breaker-block video illustrates a liquidity raid, subsequent structure shift/displacement, and a return to the breaker area. Wait for the retest/reaction; do not enter merely because a breaker zone has been drawn. Exact breaker candle-selection and invalidation rules remain unspecified.
+
+### Five source-supplied ICT entry models
+The supplied entry-model video lists five distinct combinations:
+1. Liquidity sweep + MSS + FVG.
+2. Liquidity sweep + BPR.
+3. SMT divergence + MSS + IFVG.
+4. SMT divergence + MSS + breaker block.
+5. Liquidity sweep + MSS + breaker block + FVG.
+
+Treat these as separate setup families with separate confirmation traces and regression fixtures. Do not require every concept in all five models. The video labels a 1:2 risk-to-reward ratio for the illustrated models; use 1:2 as the source-stated planning target for these examples, but do not claim the video defines the exact stop anchor, target anchor, partial exits, or whether 1:2 is a hard rejection threshold in every market/mode.
+
+### Source gaps that remain unresolved
+- Exact equal-high/low tolerance and the precise sweep wick/close/reclaim criteria.
+- Deterministic MSS swing selection and close confirmation details.
+- Quantitative displacement/body-size threshold.
+- Exact SMT instrument-pair selection, comparison window, and divergence confirmation.
+- Exact FVG size threshold and what qualifies as "strong" displacement.
+- BPR overlap minimum/edge handling and midpoint-cross confirmation details.
+- Order-block candle selection, bounds, mitigation, and invalidation.
+- Breaker-block candle/structure definition, retest trigger, and invalidation.
+- Whether each model requires a higher-timeframe narrative and/or a session filter.
+- Exact entry trigger, stop placement, target selection, and whether 1:2 is a minimum filter or an illustrative target.
+- Exact OTE band, fib anchors, session windows/timezone, and model-specific timeframe mapping.
+
+Until these gaps are explicitly approved, newly supplied concepts may be detected and explained as observations, but unresolved entry models must remain WAIT-only. Preserve the independent ICT engine and all demo-only/no-order safety guards.

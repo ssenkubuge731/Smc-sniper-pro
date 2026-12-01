@@ -234,8 +234,11 @@ export default {
       !bars.every((c,i)=>c&&Number.isInteger(c.epoch)&&c.epoch>0&&
         Number.isFinite(c.open)&&Number.isFinite(c.high)&&Number.isFinite(c.low)&&Number.isFinite(c.close)&&
         c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)&&
-        (i===0||c.epoch>bars[i-1].epoch))){
-      return json({error:"Invalid market-data packet. Need 30–150 ordered valid OHLC candles."},400);
+        (timeframe!=="1d"||(Number.isInteger(c.closeTimestamp)&&c.closeTimestamp>c.epoch))&&
+        (c.closeTimestamp===undefined||Number.isInteger(c.closeTimestamp)&&c.closeTimestamp>c.epoch)&&
+        (i===0||c.epoch>bars[i-1].epoch)&&
+        (i===0||bars[i-1].closeTimestamp===undefined||bars[i-1].closeTimestamp===c.epoch))){
+      return json({error:"Invalid market-data packet. Need 30–150 ordered OHLC candles; D1 requires valid closeTimestamp metadata and supplied boundaries must meet the next candle open."},400);
     }
     const packet={symbol,timeframe,candles:bars.slice(-150),receivedAt:new Date().toISOString(),source:"MT5"};
     await env.MT5_HEARTBEATS.put("market:"+encodeURIComponent(symbol)+"|"+timeframe,JSON.stringify(packet),{expirationTtl:MARKET_DATA_TTL_SECONDS});

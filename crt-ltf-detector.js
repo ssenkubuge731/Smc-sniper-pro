@@ -26,9 +26,11 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
     return wait("CRT_LTF_DISPLACEMENT_THRESHOLD_REQUIRED");
   const anchor=ts({timestamp:anchorTimestamp});
   if (anchor===null) return wait("CRT_LTF_ANCHOR_TIMESTAMP_REQUIRED");
-  const bars=candles.filter(valid).map(c=>({timestamp:c.timestamp??c.epoch??c.open_time??c.time,
-    ms:ts(c),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}))
-    .filter(c=>c.ms!==null&&c.ms>anchor).sort((a,b)=>a.ms-b.ms);
+  const bars=candles.map((sourceIndex,c)=>({sourceIndex,timestamp:c.timestamp??c.epoch??c.open_time??c.time,
+    ms:ts(c),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),completed:c.completed===true}))
+    .filter(c=>c.completed&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&
+      c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)&&c.ms!==null&&c.ms>anchor)
+    .sort((a,b)=>a.ms-b.ms);
   if (bars.length < pivotLeft+pivotRight+4) return wait("CRT_LTF_NOT_ENOUGH_COMPLETED_CANDLES");
   const pivots=[];
   for(let i=pivotLeft;i<bars.length-pivotRight;i++){
@@ -60,16 +62,33 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
   const fvgThirdIndex=displacementIndex+1;
   if(fvgThirdIndex<bars.length){
     const first=bars[displacementIndex-1],third=bars[fvgThirdIndex];
-    if(side==="BUY"&&first.high<third.low)
-      candidates.push({type:"FVG",low:first.high,high:third.low,index:fvgThirdIndex});
-    if(side==="SELL"&&first.low>third.high)
-      candidates.push({type:"FVG",low:third.high,high:first.low,index:fvgThirdIndex});
+    const consecutive=first.sourceIndex+1===impulse.sourceIndex&&impulse.sourceIndex+1===third.sourceIndex&&
+      first.ms<impulse.ms&&impulse.ms<third.ms;
+    if(consecutive&&side==="BUY"&&first.high<third.low)
+      candidates.push({type:"FVG",low:first.high,high:third.low,index:fvgThirdIndex,
+        provenance:{kind:"FVG",firstCandle:{...first,completed:true},displacementCandle:{...impulse,completed:true},
+          thirdCandle:{...third,completed:true}}});
+    if(consecutive&&side==="SELL"&&first.low>third.high)
+      candidates.push({type:"FVG",low:third.high,high:first.low,index:fvgThirdIndex,
+        provenance:{kind:"FVG",firstCandle:{...first,completed:true},displacementCandle:{...impulse,completed:true},
+          thirdCandle:{...third,completed:true}}});
   }
   // Conservative OB heuristic: nearest opposing completed candle before
   // displacement; this is a candidate definition, not a universal ICT rule.
   for(let i=displacementIndex-1;i>=0;i--){
     const b=bars[i],opposing=side==="BUY"?b.close<b.open:b.close>b.open;
-    if(opposing){candidates.push({type:"OB",low:b.low,high:b.high,index:displacementIndex});break;}
+    if(opposing){
+      const segment=bars.slice(i,displacementIndex+1);
+      const contiguous=segment.every((item,j)=>j===0||item.sourceIndex===segment[j-1].sourceIndex+1);
+      if(contiguous&&segment.every(item=>item.ms!==null)&&
+        segment.every((item,j)=>j===0||item.ms>segment[j-1].ms)){
+        candidates.push({type:"OB",low:b.low,high:b.high,index:displacementIndex,
+          provenance:{kind:"OB",originCandle:{...b,completed:true},
+            interveningCandles:segment.slice(1,-1).map(item=>({...item,completed:true})),
+            displacementCandle:{...impulse,completed:true}}});
+      }
+      break;
+    }
   }
   const zones=candidates.filter(z=>z.high>z.low&&z.index>=displacementIndex).sort((a,b)=>a.index-b.index);
   if(!zones.length) return wait("CRT_LTF_FVG_OR_OB_NOT_FOUND");
@@ -93,8 +112,9 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
       mssStopPivot:sideSwing?{type:sideSwing.type,price:sideSwing.price,index:sideSwing.index,timestamp:bars[sideSwing.index].timestamp,confirmedAt:sideSwing.confirmedAt}:null,
       close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,
       displacementTimestamp:impulse.timestamp,retestTimestamp:retest.timestamp,
-      entryZone:{type:zone.type,low:zone.low,high:zone.high,retested:true},
+      entryZone:{type:zone.type,low:zone.low,high:zone.high,retested:true,provenance:zone.provenance},
       retestCandle:{timestamp:retest.timestamp,open:retest.open,high:retest.high,low:retest.low,close:retest.close,completed:true},
+      displacementBodyRatioThreshold:minBodyRatio,
       entryPrice};
     return {valid:true,signal:"WAIT",reason:"CRT_LTF_MSS_DISPLACEMENT_RETEST_EVIDENCE_READY",
       side,ltf,zone,assumptions:{pivotLeft,pivotRight,minimumDisplacementBodyRatio:minBodyRatio,

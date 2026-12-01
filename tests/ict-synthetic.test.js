@@ -413,3 +413,34 @@ test("direction conflicts do not hide missing confirmations in an incomplete mod
   assert.deepEqual(result.missingConfirmations, ["displacement", "fvg"]);
   assert.equal(result.signal, "WAIT");
 });
+
+
+test("each ICT model rejects explicitly out-of-order confirmation timestamps", () => {
+  const requiredByModel = {
+    SWEEP_MSS_FVG: ["sweep", "mss", "displacement", "fvg"],
+    SWEEP_BPR: ["sweep", "bpr"],
+    SMT_MSS_IFVG: ["smt", "mss", "ifvg"],
+    SMT_MSS_BREAKER: ["smt", "mss", "breaker"],
+    SWEEP_MSS_BREAKER_FVG: ["sweep", "mss", "breaker", "fvg"]
+  };
+  for (const [modelName, required] of Object.entries(requiredByModel)) {
+    const observations = Object.fromEntries(required.map((key, index) =>
+      [key, { confirmed: true, direction: "BUY", timestamp: required.length - index }]
+    ));
+    const result = detectICTEntryModels(observations).find((item) => item.model === modelName);
+    assert.equal(result.signal, "WAIT");
+    assert.equal(result.status, "MODEL_SEQUENCE_OUT_OF_ORDER");
+    assert.equal(result.reason, "MODEL_SEQUENCE_OUT_OF_ORDER");
+  }
+});
+
+test("partially supplied model timestamps fail closed instead of assuming chronology", () => {
+  const result = detectICTEntryModels({
+    sweep: { confirmed: true, timestamp: 1 },
+    mss: { confirmed: true },
+    displacement: { confirmed: true },
+    fvg: { confirmed: true }
+  }).find((item) => item.model === "SWEEP_MSS_FVG");
+  assert.equal(result.signal, "WAIT");
+  assert.equal(result.status, "MODEL_EVENT_TIMESTAMPS_INCOMPLETE");
+});

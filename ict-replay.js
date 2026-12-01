@@ -1,10 +1,14 @@
 /**
  * ICT historical candle replay runner — review-only.
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
- * Replays chronological prefixes to prevent future-candle lookahead in reports.
+ * Bounded chronological replay: detectors never see candles after an evaluation.
  */
 "use strict";
 const { analyzeICTCandles } = require("./ict-market-data");
+
+const DEFAULT_WINDOW_CANDLES = 500;
+const DEFAULT_EVALUATION_INTERVAL = 5;
+const MAX_WINDOW_CANDLES = 10000;
 
 function validateReplay(input = {}) {
   if (!input.instrument || !input.mode || !input.timeframe || !Array.isArray(input.candles) ||
@@ -22,25 +26,38 @@ function runICTReplay(input = {}) {
   const invalid = validateReplay(input);
   if (invalid) return { strategy: "ICT", signal: "WAIT", reason: invalid, replay: null };
   const { instrument, mode, timeframe, candles, config } = input;
+  const windowCandles = input.windowCandles ?? DEFAULT_WINDOW_CANDLES;
+  const evaluationInterval = input.evaluationInterval ?? DEFAULT_EVALUATION_INTERVAL;
+  if (!Number.isInteger(windowCandles) || windowCandles < 5 || windowCandles > MAX_WINDOW_CANDLES ||
+      !Number.isInteger(evaluationInterval) || evaluationInterval < 1) {
+    return { strategy: "ICT", signal: "WAIT", reason: "INVALID_REPLAY_OPTIONS", replay: null };
+  }
   const snapshots = [];
-  // Prefix replay: at step i, detectors see only candles through i.
-  for (let end = 5; end <= candles.length; end++) {
-    const observation = analyzeICTCandles({
-      instrument, mode, timeframe, candles: candles.slice(0, end), config
-    });
+  // Sample every N candles, starting at the first valid prefix; always include final.
+  const evalEnds = [];
+  for (let end = 5; end <= candles.length; end += evaluationInterval) evalEnds.push(end);
+  if (evalEnds[evalEnds.length - 1] !== candles.length) evalEnds.push(candles.length);
+
+  for (const end of evalEnds) {
+    const windowStart = Math.max(0, end - windowCandles);
+    const window = candles.slice(windowStart, end);
+    const observation = analyzeICTCandles({ instrument, mode, timeframe, candles: window, config });
     const seq = observation.observations?.latestSequence || null;
+    const toOriginalIndex = (index) => Number.isInteger(index) ? index + windowStart : null;
     snapshots.push({
       candleIndex: end - 1,
       timestamp: candles[end - 1].timestamp,
+      windowStartIndex: windowStart,
+      windowCandleCount: window.length,
       signal: observation.signal,
       reason: observation.reason || null,
       sequenceStatus: seq?.status || null,
       sequenceReason: seq?.reason || null,
       eventIndices: seq ? {
-        sweep: seq.sweep?.index ?? null,
-        mss: seq.mss?.index ?? null,
-        displacement: seq.displacement?.index ?? null,
-        fvg: seq.fvg?.index ?? null
+        sweep: toOriginalIndex(seq.sweep?.index),
+        mss: toOriginalIndex(seq.mss?.index),
+        displacement: toOriginalIndex(seq.displacement?.index),
+        fvg: toOriginalIndex(seq.fvg?.index)
       } : null
     });
   }
@@ -58,6 +75,9 @@ function runICTReplay(input = {}) {
     replay: {
       candleCount: candles.length,
       evaluatedPrefixes: snapshots.length,
+      evaluationInterval,
+      windowCandles,
+      boundedWindow: candles.length > windowCandles,
       startTimestamp: candles[0].timestamp,
       endTimestamp: candles[candles.length - 1].timestamp,
       statusCounts: counts,
@@ -69,4 +89,4 @@ function runICTReplay(input = {}) {
   };
 }
 
-module.exports = { validateReplay, runICTReplay };
+module.exports = { validateReplay, runICTReplay, DEFAULT_WINDOW_CANDLES, DEFAULT_EVALUATION_INTERVAL, MAX_WINDOW_CANDLES };

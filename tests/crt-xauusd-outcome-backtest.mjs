@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { detectCRTSequence, detectCRTLtfEvidence, timestampMilliseconds } = require("../crt-market-adapter.js");
 const { evaluateCRTFromCandles } = require("../crt-market-adapter.js");
 const { classifySweep, evaluateCRT } = require("../crt-engine.js");
-const { resolveTargetOutcome, summarizeOutcomes } = require("../crt-backtest.js");
+const { resolveHalfAtOneROutcome, summarizeOutcomes } = require("../crt-backtest.js");
 
 const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-datasets/main/data/xauusd/xauusd_raw_spread_multitf.zip";
 const FROM = Date.UTC(2025, 0, 1), TO = Date.UTC(2026, 0, 1);
@@ -211,7 +211,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     for (const key of ["tp1", "tp2", "tp3"]) {
       const price = signal.targets?.[key];
       if (!Number.isFinite(price)) continue;
-      targets[key] = resolveTargetOutcome({
+      targets[key] = resolveHalfAtOneROutcome({
         candles: afterRetest, side: signal.signal, entry: signal.entry,
         stopLoss: signal.stopLoss, target: price, entryCandle,
         maxHoldingMs: HOLDING_HORIZON_MS[mode], startTimestamp: retestMs
@@ -435,7 +435,7 @@ try {
       outcomeStart: "HTF confirmation anchor is the HTF candle close, not its open. The lower timeframe must show a completed sweep/reclaim candle inside the HTF sweep candle; its close time is used for the session filter. The retest candle is checked for stop/target contact; if either is touched, the entry bar is classified ambiguous and conservatively stop-first. Otherwise outcome scanning starts on the next completed LTF candle.",
       sameCandleStopAndTarget: "Classified conservatively as ambiguous and counted as stop-first loss.",
       stop: "CRT engine structural stop: sweep extreme by default; optional MSS swing stop is not enabled.",
-      targets: "TP1 equilibrium, TP2 opposite reference range extreme, TP3 external liquidity only when present in input (not supplied by this dataset scan).",
+      targets: "TP1 equilibrium, TP2 opposite reference range extreme, TP3 external liquidity only when present in input (not supplied by this dataset scan). Research outcome accounting realizes 50% at +1R then follows the selected target with the runner; a target below +1R closes the full position first.",
       minimumRR: "Engine default minimum 2R to TP2.",
       sessions: "New York London Open 02:00-05:00 and NY AM 07:00-10:00 only; IANA America/New_York handles DST.",
       ltfConfirmation: "Exploratory pivotLeft=2, pivotRight=2, displacement body/range=0.60; confirmation windows: default 2h Scalping/6h Intraday, H4->M15 12h, D1->M15 24h, D1->H1 48h. These are research assumptions, not user-approved permanent strategy thresholds.",
@@ -448,7 +448,7 @@ try {
     limitations: [
       "This is a historical OHLC research simulation, not a live execution test or profitability guarantee.",
       "Unresolved trades at the research holding horizon are reported as open and excluded from resolved win-rate/expectancy.",
-      "A trade's TP1/TP2/TP3 results are independent target scenarios, not a multi-partial position-management simulation.",
+      "Each target scenario models 50% realized at +1R then the remaining half to its selected target; targets below +1R close the full position before the partial milestone.",
       "TP3 is not available unless external liquidity is explicitly provided; this dataset run does not infer it.",
       "No minimum stop-distance/tick-size filter is applied because the source-to-broker point-size and contract specifications are unknown; unusually large R multiples require separate broker tick-size and execution review.",
       "Optional daily bias, weekly context, key-level confluence, range-quality, and historical news filters are not enabled."

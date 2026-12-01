@@ -401,17 +401,29 @@ const ICT_ENTRY_MODELS = Object.freeze({
 function detectICTEntryModels(observations = {}) {
   return Object.entries(ICT_ENTRY_MODELS).map(([model, required]) => {
     const missing = required.filter((key) => observations[key]?.confirmed !== true);
-    const directions = [...new Set(required
-      .filter((key) => observations[key]?.confirmed === true)
+    const confirmed = required.filter((key) => observations[key]?.confirmed === true);
+    const directions = [...new Set(confirmed
       .map((key) => observations[key]?.direction)
       .filter((direction) => direction === "BUY" || direction === "SELL"))];
     const conflictingDirections = directions.length > 1;
+    const timestamped = confirmed.filter((key) =>
+      observations[key]?.timestamp !== undefined && observations[key]?.timestamp !== null
+    );
+    const timestampsIncomplete = timestamped.length > 0 && timestamped.length !== required.length;
+    const times = required.map((key) => normalizeTimestamp(observations[key]?.timestamp));
+    const invalidTimestamps = timestamped.length === required.length && times.some((time) => time === null);
+    const outOfOrder = timestamped.length === required.length && !invalidTimestamps &&
+      times.some((time, index) => index > 0 && time <= times[index - 1]);
     const status = missing.length ? "INCOMPLETE_MODEL"
       : conflictingDirections ? "CONFLICTING_MODEL_DIRECTIONS"
-        : "PATTERN_OBSERVED_RULES_PENDING";
+        : timestampsIncomplete || invalidTimestamps ? "MODEL_EVENT_TIMESTAMPS_INCOMPLETE"
+          : outOfOrder ? "MODEL_SEQUENCE_OUT_OF_ORDER"
+            : "PATTERN_OBSERVED_RULES_PENDING";
     const reason = missing.length ? "MODEL_CONFIRMATIONS_MISSING"
       : conflictingDirections ? "MODEL_DIRECTION_CONFLICT"
-        : "OWNER_RULES_NOT_FINALIZED";
+        : timestampsIncomplete || invalidTimestamps ? "MODEL_EVENT_TIMESTAMPS_INVALID_OR_INCOMPLETE"
+          : outOfOrder ? "MODEL_SEQUENCE_OUT_OF_ORDER"
+            : "OWNER_RULES_NOT_FINALIZED";
     return {
       model,
       signal: "WAIT",

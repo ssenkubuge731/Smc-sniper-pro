@@ -22,6 +22,7 @@ function aggregateM1Candles(candles, timeframe) {
 
   const bucketMs = minutes * MINUTE_MS;
   const groups = new Map();
+  const contaminatedBuckets = new Set();
   let skippedMisalignedCandles = 0;
   let skippedInvalidCandles = 0;
   let previousTimestamp = null;
@@ -32,11 +33,17 @@ function aggregateM1Candles(candles, timeframe) {
         candle.high < Math.max(candle.open, candle.close, candle.low) ||
         candle.low > Math.min(candle.open, candle.close, candle.high)) {
       skippedInvalidCandles++;
+      if (candle && Number.isFinite(candle.timestamp) && candle.timestamp % MINUTE_MS === 0) {
+        contaminatedBuckets.add(Math.floor(candle.timestamp / bucketMs) * bucketMs);
+      }
       continue;
     }
     if (candle.timestamp % MINUTE_MS !== 0 ||
         (previousTimestamp !== null && candle.timestamp <= previousTimestamp)) {
       skippedMisalignedCandles++;
+      if (candle.timestamp % MINUTE_MS === 0) {
+        contaminatedBuckets.add(Math.floor(candle.timestamp / bucketMs) * bucketMs);
+      }
       continue;
     }
     previousTimestamp = candle.timestamp;
@@ -48,7 +55,7 @@ function aggregateM1Candles(candles, timeframe) {
   const output = [];
   let skippedIncompleteBuckets = 0;
   for (const [bucketStart, members] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
-    if (members.length !== minutes ||
+    if (contaminatedBuckets.has(bucketStart) || members.length !== minutes ||
         members.some((candle, index) => candle.timestamp !== bucketStart + index * MINUTE_MS)) {
       skippedIncompleteBuckets++;
       continue;
@@ -67,7 +74,7 @@ function aggregateM1Candles(candles, timeframe) {
     outputCount: output.length, completeBuckets: output.length,
     skippedIncompleteBuckets, skippedMisalignedCandles, skippedInvalidCandles,
     alignment: "UTC epoch-aligned buckets; bucket timestamp is its opening time",
-    missingBarsPolicy: "incomplete buckets are omitted; no price filling or interpolation"
+    missingBarsPolicy: "incomplete or contaminated buckets are omitted; no price filling or interpolation"
   };
 }
 

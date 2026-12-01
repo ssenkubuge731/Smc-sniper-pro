@@ -1,0 +1,37 @@
+name: ICT XAUUSD tick-derived candle cross-check
+# Research only on ICT review branch. Never deploy or place trades.
+on:
+  push:
+    branches:
+      - review/ict-independent-engine-20261128
+  workflow_dispatch:
+jobs:
+  tick-cross-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download January tick weeks (Dukascopy-derived mirror)
+        run: |
+          mkdir -p data/tick
+          for week in 01 02 03 04 05; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/Touhid-HZ/xauusd-tick-data-2025/main/data/tick/XAUUSD_2025_w${week}.csv.gz" -o "data/tick/XAUUSD_2025_w${week}.csv.gz"
+          done
+          gzip -t data/tick/*.csv.gz
+      - name: Acquire primary M1 BID dataset
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv \
+            --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Rebuild M1 from tick BID quotes and compare
+        run: node ict-xauusd-tick-cross-check.js data/raw/xauusd_bid_m1_2025_01.csv data/tick > ict-xauusd-tick-cross-check.json
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-xauusd-january-tick-cross-check
+          path: ict-xauusd-tick-cross-check.json
+          if-no-files-found: error

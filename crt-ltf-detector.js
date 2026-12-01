@@ -88,8 +88,9 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
       p.index>brokenPivot.index&&p.index<mssIndex&&p.confirmedAt<mssIndex).at(-1);
     const ltf={mss:side==="BUY"?"BULLISH":"BEARISH",
       ...(side==="BUY"?{brokenSwingHigh:broken,mssSwingLow:sideSwing?.price}:{brokenSwingLow:broken,mssSwingHigh:sideSwing?.price}),
-      mssBrokenPivot:{price:brokenPivot.price,index:brokenPivot.index,timestamp:bars[brokenPivot.index].timestamp,confirmedAt:brokenPivot.confirmedAt},
-      mssStopPivot:sideSwing?{price:sideSwing.price,index:sideSwing.index,timestamp:bars[sideSwing.index].timestamp,confirmedAt:sideSwing.confirmedAt}:null,
+      mssIndex,
+      mssBrokenPivot:{type:brokenPivot.type,price:brokenPivot.price,index:brokenPivot.index,timestamp:bars[brokenPivot.index].timestamp,confirmedAt:brokenPivot.confirmedAt},
+      mssStopPivot:sideSwing?{type:sideSwing.type,price:sideSwing.price,index:sideSwing.index,timestamp:bars[sideSwing.index].timestamp,confirmedAt:sideSwing.confirmedAt}:null,
       close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,
       displacementTimestamp:impulse.timestamp,retestTimestamp:retest.timestamp,
       entryZone:{type:zone.type,low:zone.low,high:zone.high,retested:true},

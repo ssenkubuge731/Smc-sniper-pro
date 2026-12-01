@@ -11,5 +11,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: echo 'Review-only test run; detector unchanged.'
       - run: git rev-parse HEAD
       - run: node --test tests/ict-sweep-episodes.test.js

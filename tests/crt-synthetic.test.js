@@ -19,6 +19,7 @@ const goodLtfBuy = {
   mssBrokenPivot: { type: "HIGH", price: 102, index: 0, timestamp: 2, confirmedAt: 1 },
   mssStopPivot: { type: "LOW", price: 99, index: 1, timestamp: 3, confirmedAt: 2 },
   entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
+  retestCandle: { timestamp: 6, open: 101, high: 101.2, low: 100.8, close: 101, completed: true },
   currentPrice: 101, entryPrice: 101
 };
 const goodLtfSell = {
@@ -28,9 +29,22 @@ const goodLtfSell = {
   mssBrokenPivot: { type: "LOW", price: 108, index: 0, timestamp: 2, confirmedAt: 1 },
   mssStopPivot: { type: "HIGH", price: 110, index: 1, timestamp: 3, confirmedAt: 2 },
   entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
+  retestCandle: { timestamp: 6, open: 109, high: 109.2, low: 108.8, close: 109, completed: true },
   currentPrice: 109, entryPrice: 109
 };
 
+assert.equal(rawEvaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, retestCandle: undefined }
+}).reason, "LTF_RETEST_CANDLE_EVIDENCE_INVALID",
+  "a retested boolean and timestamp cannot replace completed midpoint-crossing candle evidence");
+assert.equal(rawEvaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, retestCandle: { ...goodLtfBuy.retestCandle, low: 101.1 } }
+}).reason, "LTF_RETEST_CANDLE_EVIDENCE_INVALID",
+  "a candle missing the midpoint cannot qualify as a retest");
+assert.equal(rawEvaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, retestCandle: { ...goodLtfBuy.retestCandle, timestamp: 5 } }
+}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
+  "retest cannot occur on the displacement candle");
 assert.equal(classifySweep(ref, buySweep).direction, "BUY");
 assert.equal(classifySweep(ref, sellSweep).direction, "SELL");
 assert.equal(classifySweep(ref, { ...buySweep, close: 99 }).reason,

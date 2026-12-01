@@ -26,6 +26,15 @@ for (const file of files) {
     offMinuteGridCount: candles.filter(c => c.timestamp % 60000 !== 0).length,
     epochUtcAlignedCount: candles.filter(c => c.timestamp % 60000 === 0).length
   };
+  const weekdayCounts = Array.from({ length: 7 }, () => ({ candles: 0, flatCandles: 0 }));
+  for (const c of candles) {
+    const day = new Date(c.timestamp).getUTCDay();
+    weekdayCounts[day].candles++;
+    if (c.open === c.high && c.open === c.low && c.open === c.close) weekdayCounts[day].flatCandles++;
+  }
+  const weekend = [weekdayCounts[0], weekdayCounts[6]];
+  const weekendCandles = weekend.reduce((s, d) => s + d.candles, 0);
+  const weekendFlatCandles = weekend.reduce((s, d) => s + d.flatCandles, 0);
   const timeframes = {};
   for (const timeframe of ["M5", "M15", "M30", "H1"]) {
     const result = aggregateM1Candles(candles, timeframe);
@@ -37,16 +46,22 @@ for (const file of files) {
       skippedInvalidRows: result.skippedInvalidCandles
     };
   }
-  months.push({ file, source: "Mirrored XAUUSD BID M1 CSV; vendor provenance not authenticated",
+  months.push({ file, source: "Dukascopy-labelled mirrored XAUUSD BID M1 CSV; provider download not independently authenticated",
     audit: { candleCount: audit.candleCount, utcStart: audit.utcStart, utcEnd: audit.utcEnd,
       flatCandleCount: audit.flatCandleCount, flatCandlePct: audit.flatCandlePct,
       flatRunCount: audit.flatRunCount, flatRunMax: audit.flatRunMax,
       gapCount: audit.gapCount, missingExpectedBars: audit.missingExpectedBars,
       offGridGapCount: audit.offGridGapCount, largestGapMinutes: audit.largestGapMinutes },
-    alignment, timeframes });
+    alignment, weekdayCounts: { sunday: weekdayCounts[0], monday: weekdayCounts[1],
+      tuesday: weekdayCounts[2], wednesday: weekdayCounts[3], thursday: weekdayCounts[4],
+      friday: weekdayCounts[5], saturday: weekdayCounts[6] },
+    weekend: { candles: weekendCandles, flatCandles: weekendFlatCandles,
+      flatPct: weekendCandles ? +(weekendFlatCandles / weekendCandles * 100).toFixed(4) : null },
+    timeframes });
 }
 console.log(JSON.stringify({
   ok: true, instrument: "XAUUSD", sourceTimeframe: "M1",
   aggregation: "UTC epoch-aligned; only complete contiguous buckets; no filling or interpolation; flat candles retained",
+  caveat: "Calendar-minute coverage is not proof of genuine tradable quotes. Weekend and flat-candle diagnostics must be interpreted against Dukascopy session conventions.",
   months
 }, null, 2));

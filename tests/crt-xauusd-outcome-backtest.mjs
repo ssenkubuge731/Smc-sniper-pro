@@ -254,9 +254,27 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     });
   }
   const targetSummary = {};
+  const entryClassification = {
+    eligibleSignals: trades.length,
+    cleanEntryBars: 0,
+    ambiguousEntryBars: 0,
+    invalidOrMissingEntryBars: 0,
+    lateOrMissedEntries: "NOT_CLASSIFIED: no CRT-approved late-entry price/distance rule exists"
+  };
+  for (const trade of trades) {
+    const sample = trade.outcomes.tp2;
+    if (!sample) { entryClassification.invalidOrMissingEntryBars++; continue; }
+    if (sample.outcome === "AMBIGUOUS_ENTRY_BAR_STOP_FIRST") entryClassification.ambiguousEntryBars++;
+    else entryClassification.cleanEntryBars++;
+  }
   for (const key of ["tp1", "tp2", "tp3"]) {
     const available = trades.filter(t => t.outcomes[key]).map(t => t.outcomes[key]);
-    if (available.length) targetSummary[key] = summarizeOutcomes(available);
+    const cleanOnly = available.filter(r => r.outcome !== "AMBIGUOUS_ENTRY_BAR_STOP_FIRST");
+    if (available.length) targetSummary[key] = {
+      conservativeAll: summarizeOutcomes(available),
+      cleanEntryBarsOnly: summarizeOutcomes(cleanOnly),
+      entryBarAmbiguityExcludedFromCleanSample: available.length - cleanOnly.length
+    };
   }
   const sortedRisk = trades.map(t => t.riskDistance).filter(Number.isFinite).sort((a, b) => a - b);
   const quantile = q => sortedRisk.length ? Number(sortedRisk[Math.min(sortedRisk.length - 1, Math.floor((sortedRisk.length - 1) * q))].toFixed(6)) : null;
@@ -332,6 +350,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     instrument: "XAUUSD", model, mode, timeframePair: htfName + "->" + ltfName,
     referencesChecked, htfSequencesDetected: detected, ltfEvidenceReady: ltfReady,
     rrQualifiedBeforeSweepDeduplication: rrQualified, uniqueTrades: trades.length,
+    entryClassification,
     riskAudit, targetOutcomes: targetSummary, waitReasons: reasons,
     sampleTrades: trades.slice(0, 5),
     tradeKeys: trades.map(t => t.sweepTimestamp)

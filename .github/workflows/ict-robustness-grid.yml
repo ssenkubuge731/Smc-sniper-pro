@@ -1,0 +1,31 @@
+name: ICT robustness grid (review only)
+on:
+  push:
+    branches: [review/ict-robustness-grid-20261202]
+  workflow_dispatch:
+jobs:
+  robustness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run ICT replay regression suite
+        run: node --test tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-episode-mss-bounded.test.js tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-historical-data-audit.test.js
+      - name: Download January 2025 XAUUSD BID M1 sample
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Audit historical sample
+        run: node ict-historical-data-audit-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-data-quality.json
+      - name: Run 64-configuration sensitivity grid
+        run: node ict-robustness-grid-runner.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-robustness-grid.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-robustness-grid-jan-2025
+          path: |
+            ict-data-quality.json
+            ict-robustness-grid.json
+          if-no-files-found: error

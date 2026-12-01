@@ -9,7 +9,7 @@ test("pairs BID and ASK strictly by timestamp and reports flat-side differences"
     {timestamp:120000,open:11,high:11,low:11,close:11}
   ];
   const ask = [
-    {timestamp:0,open:10.1,high:10.1,low:10.1,close:10.1},
+    {timestamp:0,open:10.1,high:10.2,low:10.1,close:10.1},
     {timestamp:60000,open:10.1,high:11.1,low:10.1,close:11.1},
     {timestamp:180000,open:11.2,high:11.2,low:11.2,close:11.2}
   ];

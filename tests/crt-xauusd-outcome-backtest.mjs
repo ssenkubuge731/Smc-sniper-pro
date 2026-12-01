@@ -1,3 +1,4 @@
+// Historical outcomes must be rerun when CRT LTF pivot-confirmation chronology changes.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";

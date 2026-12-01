@@ -379,31 +379,28 @@ test("an ICT model requires literal confirmed true and never promotes partial ob
 });
 
 test("each ICT model blocks contradictory BUY and SELL confirmations", () => {
-  const complete = {
-    sweep: { confirmed: true, direction: "BUY" },
-    mss: { confirmed: true, direction: "BUY" },
-    displacement: { confirmed: true, direction: "BUY" },
-    fvg: { confirmed: true, direction: "BUY" },
-    bpr: { confirmed: true, direction: "BUY" },
-    smt: { confirmed: true, direction: "BUY" },
-    ifvg: { confirmed: true, direction: "BUY" },
-    breaker: { confirmed: true, direction: "BUY" }
+  const requiredByModel = {
+    SWEEP_MSS_FVG: ["sweep", "mss", "displacement", "fvg"],
+    SWEEP_BPR: ["sweep", "bpr"],
+    SMT_MSS_IFVG: ["smt", "mss", "ifvg"],
+    SMT_MSS_BREAKER: ["smt", "mss", "breaker"],
+    SWEEP_MSS_BREAKER_FVG: ["sweep", "mss", "breaker", "fvg"]
   };
-  for (const model of detectICTEntryModels(complete)) {
-    assert.equal(model.signal, "WAIT");
-    assert.equal(model.status, "PATTERN_OBSERVED_RULES_PENDING");
-    assert.equal(model.direction, "BUY");
-  }
+  for (const [modelName, required] of Object.entries(requiredByModel)) {
+    const aligned = Object.fromEntries(required.map((key) =>
+      [key, { confirmed: true, direction: "BUY" }]));
+    const alignedResult = detectICTEntryModels(aligned).find((item) => item.model === modelName);
+    assert.equal(alignedResult.status, "PATTERN_OBSERVED_RULES_PENDING");
+    assert.equal(alignedResult.direction, "BUY");
 
-  const contradictory = {
-    ...complete,
-    mss: { confirmed: true, direction: "SELL" }
-  };
-  for (const model of detectICTEntryModels(contradictory)) {
-    assert.equal(model.signal, "WAIT");
-    assert.equal(model.status, "CONFLICTING_MODEL_DIRECTIONS");
-    assert.equal(model.reason, "MODEL_DIRECTION_CONFLICT");
-    assert.equal(model.direction, null);
+    const conflicting = { ...aligned,
+      [required[required.length - 1]]: { confirmed: true, direction: "SELL" }
+    };
+    const result = detectICTEntryModels(conflicting).find((item) => item.model === modelName);
+    assert.equal(result.signal, "WAIT");
+    assert.equal(result.status, "CONFLICTING_MODEL_DIRECTIONS");
+    assert.equal(result.reason, "MODEL_DIRECTION_CONFLICT");
+    assert.equal(result.direction, null);
   }
 });
 

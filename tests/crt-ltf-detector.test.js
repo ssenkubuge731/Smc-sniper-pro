@@ -53,6 +53,8 @@ const unconfirmedPivotBars = [
   {epoch:8,open:13.8,high:14.2,low:13.5,close:14,completed:true},
   {epoch:9,open:13.8,high:13.9,low:13.2,close:13.4,completed:true}
 ];
-assert.notEqual(detectCRTLtfEvidence({...base,side:"BUY",candles:unconfirmedPivotBars}).ltf?.mssTimestamp, 6,
-  "MSS cannot use a pivot whose right-side confirmation completes on/after the break candle");
+const unconfirmedPivotResult=detectCRTLtfEvidence({...base,side:"BUY",candles:unconfirmedPivotBars});
+assert.equal(unconfirmedPivotResult.valid,true,unconfirmedPivotResult.reason);
+assert.notEqual(unconfirmedPivotResult.ltf.brokenSwingHigh,11,
+  "MSS cannot use the pivot high whose right-side confirmation completes on the break candle");
 \nconsole.log("CRT LTF detector tests passed");

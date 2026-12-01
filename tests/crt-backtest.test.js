@@ -127,3 +127,19 @@ const sameBarMilestoneAndTarget = resolveHalfAtOneROutcome({
 assert.equal(sameBarMilestoneAndTarget.resultR, 1.5);
 assert.equal(sameBarMilestoneAndTarget.partialAtOneR, true);
 assert.equal(sameBarMilestoneAndTarget.ambiguous, true);
+
+// Stop-method comparisons must use the same partial-profit policy for both stops.
+// A narrower MSS stop reaches +1R sooner; a later runner stop should therefore
+// net 0R after the shared 50% partial, not a full-position -1R.
+const pairedSweepStop = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 103, 99, 102), bar(3, 102, 102, 96, 97)],
+  side: "BUY", entry: 100, stopLoss: 95, target: 110, startTimestamp: 1
+});
+const pairedMssStop = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 103, 99, 102), bar(3, 102, 102, 96, 97)],
+  side: "BUY", entry: 100, stopLoss: 97, target: 110, startTimestamp: 1
+});
+assert.equal(pairedSweepStop.outcome, "OPEN_AT_DATA_END");
+assert.equal(pairedMssStop.outcome, "STOP_AFTER_PARTIAL");
+assert.equal(pairedMssStop.resultR, 0, "MSS-stop outcome must retain same 50% partial accounting");
+console.log("CRT paired stop comparison policy tests passed");

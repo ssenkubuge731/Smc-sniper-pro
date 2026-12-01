@@ -32,7 +32,7 @@ const cfg={
 const replay=runICTReplay({instrument:"XAUUSD",mode:"intraday",timeframe:"M1",candles,config:cfg,windowCandles:500,evaluationInterval:5});
 const filtered=filterLongFlatRuns(candles,5);
 const filteredReplay=runICTReplay({instrument:"XAUUSD",mode:"intraday",timeframe:"M1",candles:filtered.candles,config:cfg,windowCandles:500,evaluationInterval:5});
-const statusPercentages=replay.replay.statusCounts;\nconst report={
+const report={
  ok:true,source:"Public Dukascopy-derived mirror; bid M1 CSV (source provenance not independently authenticated)",
  file:path.basename(file),instrument:"XAUUSD",timeframe:"M1",timezone:"UTC",
  candleCount:candles.length,

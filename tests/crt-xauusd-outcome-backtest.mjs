@@ -330,7 +330,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
         mssStructure: mss.length ? summarizeOutcomes(mss) : null,
         mssStructureMinimumRRGate: (() => {
           const qualified = comparable.filter(t => t.mssStopMeetsMinimumRR).map(t => t.mssStopOutcomes[key]);
-          return { minimumRR: OPTIONS.minimumRR ?? 2, eligibleTrades: qualified.length,
+          return { minimumRR: MINIMUM_RR, eligibleTrades: qualified.length,
             outcomes: qualified.length ? summarizeOutcomes(qualified) : null };
         })(),
         comparableTrades: mss.length,

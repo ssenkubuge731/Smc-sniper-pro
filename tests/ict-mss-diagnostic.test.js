@@ -36,3 +36,14 @@ test("MSS variant fields are diagnostics and never trade signals",()=>{
    assert.ok("wickBreakAfterSweepIndex" in e.alternatives);
  }
 });
+
+test("lag-window counts are monotonic and expose long-delay candidates",()=>{
+ const r=diagnoseMSS(bars,{swingLookback:1,liquidityTolerance:0.2,lagWindowsBars:[1,5,10]});
+ const m=r.metrics.strictCloseMSSWithinLagWindows;
+ assert.ok(m[1]<=m[5]&&m[5]<=m[10]);
+ assert.ok(r.metrics.strictMSSLagBars.max===null||r.metrics.strictMSSLagBars.max>=r.metrics.strictMSSLagBars.min);
+});
+test("invalid lag windows fail closed",()=>{
+ const r=diagnoseMSS(bars,{swingLookback:1,liquidityTolerance:0.2,lagWindowsBars:[0]});
+ assert.equal(r.ok,false);assert.equal(r.reason,"INVALID_DIAGNOSTIC_INPUT");
+});

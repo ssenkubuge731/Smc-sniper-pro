@@ -11,6 +11,7 @@ on:
       - "tests/crt-backtest.test.js"
       - "tests/crt-market-adapter.test.js"
       - "tests/crt-synthetic.test.js"
+      - "tests/crt-xauusd-outcome-backtest.mjs"
       - "CRT_SPEC.md"
       - ".github/workflows/crt-xauusd-outcome-backtest.yml"
   workflow_dispatch:

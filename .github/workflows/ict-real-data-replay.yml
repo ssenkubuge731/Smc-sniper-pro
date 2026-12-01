@@ -1,5 +1,5 @@
 name: ICT real XAUUSD M1 acquisition and replay
-# Download real historical candles transiently in CI; no dataset committed and no execution/deployment.
+# Fetch a public mirrored Dukascopy candle month for research; no data committed.
 on:
   push:
     branches:
@@ -13,17 +13,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Acquire real XAUUSD M1 candles from Dukascopy
-        run: npx --yes dukascopy-node@1.51.1 -i xauusd -from 2025-01-01 -to 2025-01-08 -t m1 -f csv -v
-      - name: Confirm downloaded file exists
-        run: find download -type f -name 'xauusd-m1-bid-*.csv' -print -quit | grep .
-      - name: Validate candle data and run ICT observational replay
+      - name: Acquire real XAUUSD M1 bid candles (January 2025 mirror)
         run: |
-          DATA_FILE="$(find download -type f -name 'xauusd-m1-bid-*.csv' -print -quit)"
-          node ict-real-data-replay.js "$DATA_FILE" | tee ict-real-data-report.json
-      - name: Upload replay report only (raw market data remains transient)
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv \
+            --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Validate and replay
+        run: node ict-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv > ict-real-data-report.json
+      - name: Upload validation and replay report
         uses: actions/upload-artifact@v4
         with:
-          name: ict-xauusd-m1-real-data-report
+          name: ict-xauusd-m1-2025-01-validation-replay
           path: ict-real-data-report.json
           if-no-files-found: error

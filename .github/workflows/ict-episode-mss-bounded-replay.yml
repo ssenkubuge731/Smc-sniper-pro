@@ -13,16 +13,16 @@ jobs:
           node-version: 22
       - name: Run regression tests
         # Compact report keeps replay metrics readable in Actions logs.
-        run: node --test tests/ict-episode-mss-bounded.test.js tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js
+        run: node --test tests/ict-sequence-audit.test.js tests/ict-episode-mss-bounded.test.js tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js
       - name: Download January 2025 XAUUSD BID M1 data
         run: |
           mkdir -p data/raw
           curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
           test -s data/raw/xauusd_bid_m1_2025_01.csv
       - name: Replay and stream JSON report
-        run: node ict-episode-mss-bounded-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-episode-mss-bounded-report.json
+        run: node ict-episode-mss-bounded-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-episode-mss-bounded-report.json\n          node ict-sequence-audit-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-sequence-audit-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: ict-episode-mss-bounded-jan-2025
-          path: ict-episode-mss-bounded-report.json
+          path: ict-episode-mss-bounded-report.json\n            ict-sequence-audit-report.json
           if-no-files-found: error

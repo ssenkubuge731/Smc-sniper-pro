@@ -1,4 +1,4 @@
-name: ICT historical M1 quality and multi-timeframe coverage (review only)
+name: ICT historical M1 quality, weekend and multi-timeframe coverage (review only)
 on:
   push:
     branches: [review/ict-multitimeframe-data-validation-20261202]

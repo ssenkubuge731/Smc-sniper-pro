@@ -13,6 +13,7 @@ const ltf = {
   mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
   mssTimestamp: 904, displacementTimestamp: 905, retestTimestamp: 906,
   entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
+  retestCandle: { timestamp: 906, open: 101, high: 101.2, low: 100.8, close: 101, completed: true },
   currentPrice: 101, entryPrice: 101
 };
 const base = {
@@ -99,6 +100,7 @@ const sellLtf = {
   mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
   mssTimestamp: 904, displacementTimestamp: 905, retestTimestamp: 906,
   entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
+  retestCandle: { timestamp: 906, open: 109, high: 109.2, low: 108.8, close: 109, completed: true },
   currentPrice: 109, entryPrice: 109
 };
 const sell = evaluateCRTMarketData({

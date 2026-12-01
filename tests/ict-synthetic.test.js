@@ -484,3 +484,93 @@ test("partially supplied model timestamps fail closed instead of assuming chrono
   assert.equal(result.signal, "WAIT");
   assert.equal(result.status, "MODEL_EVENT_TIMESTAMPS_INCOMPLETE");
 });
+
+test("chronological synthetic candle scenarios exercise all five ICT model compositions", () => {
+  const makeObservation = (confirmed, direction, timestamp) => ({ confirmed, direction, timestamp });
+  const scenarios = [
+    {
+      model: "SWEEP_MSS_FVG",
+      observations: {
+        sweep: makeObservation(detectLiquiditySweep({ open: 10, high: 10.5, low: 8.8, close: 9.8 }, 9, "BUY"), "BUY", 1000),
+        mss: makeObservation(detectMSS({ open: 9.5, high: 10, low: 9, close: 9.8 }, { open: 9.8, high: 11, low: 9.7, close: 10.8 }, 10, "BUY"), "BUY", 2000),
+        displacement: makeObservation(detectDisplacement({ open: 10, high: 11.2, low: 9.9, close: 11.1 }, "BUY", 0.6, 0), "BUY", 3000),
+        fvg: makeObservation(Boolean(detectFVG([
+          { timestamp: 3000, open: 10, high: 10.2, low: 9.8, close: 10 },
+          { timestamp: 4000, open: 10, high: 11.2, low: 10, close: 11 },
+          { timestamp: 5000, open: 11, high: 11.5, low: 10.5, close: 11.2 }
+        ])), "BUY", 5000)
+      }
+    },
+    {
+      model: "SWEEP_BPR",
+      observations: {
+        sweep: makeObservation(true, "BUY", 1000),
+        bpr: makeObservation(Boolean(detectBPR({ direction: "BUY", lower: 10, upper: 12 }, { direction: "SELL", lower: 11, upper: 13 })), "BUY", 2000)
+      }
+    },
+    {
+      model: "SMT_MSS_IFVG",
+      observations: {
+        smt: makeObservation(Boolean(detectSMTDivergence(
+          { timestamp: 1000, open: 9, high: 10, low: 8, close: 9 },
+          { timestamp: 2000, open: 9, high: 12, low: 8.5, close: 11 },
+          { timestamp: 1000, open: 9, high: 10, low: 8, close: 9 },
+          { timestamp: 2000, open: 9, high: 9.8, low: 8.5, close: 9.2 }, "SELL", "POSITIVE"
+        )), "SELL", 1000),
+        mss: makeObservation(true, "SELL", 2000),
+        ifvg: makeObservation(Boolean(detectIFVG({ direction: "BUY", lower: 10, upper: 11 }, { open: 10, high: 10.5, low: 9, close: 9.8 })), "SELL", 3000)
+      }
+    },
+    {
+      model: "SMT_MSS_BREAKER",
+      observations: {
+        smt: makeObservation(true, "SELL", 1000),
+        mss: makeObservation(true, "SELL", 2000),
+        breaker: makeObservation(Boolean(detectBreakerBlock(
+          { direction: "BUY", lower: 10, upper: 11, timestamp: 1000 },
+          { timestamp: 2000, open: 10.2, high: 10.4, low: 9.5, close: 9.8 },
+          { timestamp: 3000, open: 9.9, high: 10.5, low: 9.7, close: 10.1 }
+        )), "SELL", 3000)
+      }
+    },
+    {
+      model: "SWEEP_MSS_BREAKER_FVG",
+      observations: {
+        sweep: makeObservation(true, "SELL", 1000),
+        mss: makeObservation(true, "SELL", 2000),
+        breaker: makeObservation(Boolean(detectBreakerBlock(
+          { direction: "BUY", lower: 10, upper: 11, timestamp: 2000 },
+          { timestamp: 3000, open: 10.2, high: 10.4, low: 9.5, close: 9.8 },
+          { timestamp: 4000, open: 9.9, high: 10.5, low: 9.7, close: 10.1 }
+        )), "SELL", 4000),
+        fvg: makeObservation(true, "SELL", 5000)
+      }
+    }
+  ];
+  for (const scenario of scenarios) {
+    const result = detectICTEntryModels(scenario.observations).find((item) => item.model === scenario.model);
+    assert.equal(result.status, "PATTERN_OBSERVED_RULES_PENDING", scenario.model);
+    assert.equal(result.signal, "WAIT", scenario.model);
+    assert.equal(result.direction, scenario.observations[Object.keys(scenario.observations).at(-1)].direction, scenario.model);
+    assert.deepEqual(result.missingConfirmations, [], scenario.model);
+  }
+});
+
+test("chronological model scenario harness rejects direction conflict and missing evidence", () => {
+  const conflicting = detectICTEntryModels({
+    sweep: { confirmed: true, direction: "BUY", timestamp: 1000 },
+    mss: { confirmed: true, direction: "SELL", timestamp: 2000 },
+    displacement: { confirmed: true, direction: "BUY", timestamp: 3000 },
+    fvg: { confirmed: true, direction: "BUY", timestamp: 4000 }
+  }).find((item) => item.model === "SWEEP_MSS_FVG");
+  assert.equal(conflicting.status, "CONFLICTING_MODEL_DIRECTIONS");
+  assert.equal(conflicting.signal, "WAIT");
+
+  const incomplete = detectICTEntryModels({
+    sweep: { confirmed: true, direction: "BUY", timestamp: 1000 },
+    mss: { confirmed: true, direction: "BUY", timestamp: 2000 }
+  }).find((item) => item.model === "SWEEP_MSS_FVG");
+  assert.equal(incomplete.status, "INCOMPLETE_MODEL");
+  assert.deepEqual(incomplete.missingConfirmations, ["displacement", "fvg"]);
+  assert.equal(incomplete.signal, "WAIT");
+});

@@ -112,3 +112,11 @@ const ambiguousPartialBar = resolveHalfAtOneROutcome({
 assert.equal(ambiguousPartialBar.outcome, "LOSS");
 assert.equal(ambiguousPartialBar.resultR, -1); // stop-first, partial not credited
 console.log("CRT partial-at-1R outcome tests passed");
+
+const sameBarMilestoneAndTarget = resolveHalfAtOneROutcome({
+  candles: [bar(2, 100, 111, 99, 109)], side: "BUY", entry: 100,
+  stopLoss: 95, target: 110, startTimestamp: 1
+});
+assert.equal(sameBarMilestoneAndTarget.resultR, 1.5);
+assert.equal(sameBarMilestoneAndTarget.partialAtOneR, true);
+assert.equal(sameBarMilestoneAndTarget.ambiguous, true);

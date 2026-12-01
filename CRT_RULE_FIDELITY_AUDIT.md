@@ -77,3 +77,24 @@ Status: code inspection completed; entry classification refinement and clean-sam
 - These are raw price distances, not normalized by broker tick value or account risk. No arbitrary stop-width rejection threshold was introduced.
 - Next verification: rerun the historical scan on the current branch head so clean/ambiguous counts and clean-only expectancy are actually emitted; then investigate the flagged wide-stop samples using their underlying reference/sweep/entry geometry and compare same-trade MSS stop alternatives where available.
 - No CRT strategy rule, stop rule, or threshold was changed. Review only; no merge, deployment, or order execution.
+
+
+## MSS structural stop alternative audit (2026-12-01)
+
+### Scope and interpretation
+- The engine's default structural stop remains the HTF manipulation/sweep extreme. MSS stop use is opt-in via `options.useMssSwingStop`; no default strategy rule changed.
+- The CRT-only LTF detector's candidate MSS stop is the last confirmed pivot LOW for BUY or pivot HIGH for SELL at/before the MSS break index, inside the post-anchor LTF detector window. It is accepted only if beyond the full retested entry zone (BUY below zone.low; SELL above zone.high). The engine separately validates stop side vs entry, positive risk, and minimum TP2 RR.
+- This is a heuristic structural stop candidate. It is not verified as an exact stop placement rule from the user's videos. It does not explicitly require the candidate pivot to be the sweep wick, nor an additional volatility/tick buffer.
+
+### Confirmed audit defect
+- The first MSS alternative comparison used `resolveTargetOutcome` (full position at target/stop) while the default sweep stop used `resolveHalfAtOneROutcome` (50% at +1R, runner thereafter). This made stop-method expectancies non-comparable.
+- Corrected the MSS alternative to use the same 50%-at-1R resolver and same OHLC stop-first policy, with its own stop distance/R denominator.
+- Added an explicit MSS minimum-2R eligibility flag and report, because some trades accepted by the sweep stop may fail the engine RR gate if the MSS stop is selected.
+- Added paired-clean-entry comparisons: a trade is in this matched clean sample only when neither stop method touches its respective stop/target/+1R level on the entry candle. Reported samples still must be interpreted cautiously where unresolved outcomes exist.
+- Added regression test for partial-at-1R followed by MSS-stop: expected net 0R, not -1R under full-position accounting.
+
+### Stop-method findings (re-run required after corrections)
+- Earlier headline MSS improvements are withdrawn as invalid comparisons until the corrected full backtest completes.
+- MSS stop is narrower than sweep stop in some setups and wider in others; do not assume it reduces risk distance universally.
+- Minimum RR must be recalculated for each alternative stop. Trades failing the configured 2R gate should be WAIT for that stop variant, not silently carried into performance evaluation.
+- No selection, tuning, promotion, merge, deployment, or execution authorized.

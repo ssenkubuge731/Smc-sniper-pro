@@ -52,6 +52,13 @@ All six variants have implementation paths in this review engine: Classic three-
 - `TUESDAY_REVERSAL`: Monday reference range, Tuesday sweep during selected London/New York window, then directional distribution on Wednesday or Thursday. LTF MSS, displacement, and retest timestamps must all follow the completed distribution candle; earlier confirmations are rejected. This sub-model must be selected explicitly.
 - Tuesday reversal is optional, not mandatory for other CRT models. Exact session-range candle construction and extra weekday filters remain unspecified.
 
+## Partial profit-taking (research rule update)
+- Close 50% of position size when price reaches +1R from entry.
+- Keep the remaining 50% open toward the selected subsequent target(s); the current outcome research keeps the original structural stop unchanged because the supplied material does not specify a break-even move.
+- If a selected target is below +1R, that target is reached before the partial milestone and the scenario closes the full position there.
+- If the +1R milestone and stop are touched within the same OHLC candle, intrabar order is unknowable; the research model conservatively counts stop-first and does not credit the partial.
+- This partial-exit rule is signal/backtest documentation only. It does not implement broker position management.
+
 ## Entry and risk
 - Classic three-candle: BUY/SELL requires the directional completed Candle 3 plus LTF MSS + displacement + FVG/OB retest.
 - Two-candle: BUY after CRL sweep or SELL after CRH sweep, then LTF MSS + displacement + FVG/OB retest; no Candle 3 is required.

@@ -26,6 +26,10 @@ assert.ok(buy.ltf.mssStopPivot.index>buy.ltf.mssBrokenPivot.index,"MSS stop pivo
 assert.ok(buy.ltf.mssStopPivot.confirmedAt<buyBars.findIndex(b=>b.epoch===buy.ltf.mssTimestamp),"MSS stop pivot must be confirmed before the MSS candle");
 assert.equal(buy.ltf.displacement,true);
 assert.equal(buy.ltf.entryZone.type,"FVG");
+assert.equal(buy.ltf.entryZone.provenance.kind,"FVG");
+assert.equal(buy.ltf.entryZone.provenance.displacementCandle.timestamp,buy.ltf.displacementTimestamp);
+assert.equal(buy.ltf.entryZone.provenance.firstCandle.high,buy.ltf.entryZone.low);
+assert.equal(buy.ltf.entryZone.provenance.thirdCandle.low,buy.ltf.entryZone.high);
 assert.equal(buy.zone.index,7,"FVG must be completed by the candle immediately after the detected displacement candle");
 assert.equal(buy.ltf.displacementTimestamp,buyBars[6].epoch,"FVG middle candle must be the confirmed displacement candle");
 assert.equal(buy.ltf.entryZone.retested,true);
@@ -33,6 +37,12 @@ assert.ok(buy.ltf.mssTimestamp<buy.ltf.displacementTimestamp);
 assert.ok(buy.ltf.displacementTimestamp<buy.ltf.retestTimestamp);
 const edgeOnlyRetest=buyBars.map((bar,i)=>i===buyBars.length-1?{...bar,low:13.3}:bar);
 assert.equal(detectCRTLtfEvidence({...base,side:"BUY",candles:edgeOnlyRetest}).reason,"CRT_LTF_ZONE_RETEST_NOT_CONFIRMED","Zone-edge overlap must not count when the configured midpoint entry was not touched");
+const missingMiddleCandle=buyBars.flatMap((bar,i)=>i===6
+  ? [bar,{epoch:6.5,open:12.8,high:13,low:12.6,close:12.9,completed:false}]
+  : [bar]);
+const gapResult=detectCRTLtfEvidence({...base,side:"BUY",candles:missingMiddleCandle});
+assert.notEqual(gapResult.valid,true,
+  "an incomplete candle between FVG formation candles must not be filtered out and stitched into a false gap");
 const sellBars=buyBars.map(b=>({...b,open:30-b.open,high:30-b.low,low:30-b.high,close:30-b.close}));
 const sell=detectCRTLtfEvidence({...base,side:"SELL",candles:sellBars});
 assert.equal(sell.valid,true,sell.reason);

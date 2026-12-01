@@ -187,3 +187,31 @@ test("setup remains active exactly at maximum age and expires only beyond it", (
   assert.equal(trackSetupLifecycle(exactAge, sweepRef, bullishGap,
     { ...config, maximumSetupAgeBars: 3 }).status, "STALE");
 });
+
+
+test("integrated raw setup becomes invalidated after a later close breaches the sweep extreme", () => {
+  const laterBreach = [...sequenceCandles,
+    { timestamp: 10, open: 8, high: 8.2, low: 7, close: 7.4 }];
+  const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
+    candles: laterBreach, config });
+  assert.equal(result.signal, "WAIT");
+  assert.equal(result.observations.latestSequence.status, "INVALIDATED");
+  assert.equal(result.observations.latestSequence.reason, "CLOSE_BEYOND_SWEEP_EXTREME");
+});
+
+test("integrated FVG wick-through is not invalidation, but a close beyond the far edge is", () => {
+  const wickOnly = [...sequenceCandles,
+    { timestamp: 10, open: 12, high: 12.2, low: 10.5, close: 11.2 }];
+  const wickResult = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
+    candles: wickOnly, config });
+  assert.equal(wickResult.observations.latestSequence.status, "FULLY_MITIGATED");
+  assert.notEqual(wickResult.observations.latestSequence.status, "INVALIDATED");
+
+  const closeThrough = [...sequenceCandles,
+    { timestamp: 10, open: 11.5, high: 11.8, low: 10.2, close: 10.8 }];
+  const closeResult = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
+    candles: closeThrough, config });
+  assert.equal(closeResult.signal, "WAIT");
+  assert.equal(closeResult.observations.latestSequence.status, "INVALIDATED");
+  assert.equal(closeResult.observations.latestSequence.reason, "FVG_CLOSE_BEYOND_FAR_EDGE");
+});

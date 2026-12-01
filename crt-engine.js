@@ -150,6 +150,65 @@ function candleTime(c) {
   return normalizeTimestamp(c.timestamp);
 }
 
+function validZoneEvidenceCandle(c) {
+  return !!(c && c.completed === true &&
+    [c.open,c.high,c.low,c.close].every(Number.isFinite) &&
+    c.high >= Math.max(c.open,c.close,c.low) &&
+    c.low <= Math.min(c.open,c.close,c.high) &&
+    Number.isInteger(c.sourceIndex) &&
+    normalizeTimestamp(c.timestamp) !== null);
+}
+function validateCRTEntryZoneProvenance(zone, ltf, side) {
+  const p=zone&&zone.provenance;
+  const displacement=p&&p.displacementCandle;
+  const mssTime=normalizeTimestamp(ltf&&ltf.mssTimestamp);
+  const displacementTime=normalizeTimestamp(ltf&&ltf.displacementTimestamp);
+  const threshold=ltf&&ltf.displacementBodyRatioThreshold;
+  if(!p||p.kind!==zone.type||!validZoneEvidenceCandle(displacement)||
+    mssTime===null||displacementTime===null||
+    normalizeTimestamp(displacement.timestamp)!==displacementTime||
+    !(mssTime<displacementTime)||!Number.isFinite(threshold)||threshold<=0||threshold>1)
+    return {valid:false,reason:"CRT_ENTRY_ZONE_PROVENANCE_INVALID"};
+  const range=displacement.high-displacement.low;
+  const ratio=range>0?Math.abs(displacement.close-displacement.open)/range:0;
+  const directional=side==="BUY"?displacement.close>displacement.open:displacement.close<displacement.open;
+  if(!directional||ratio<threshold)
+    return {valid:false,reason:"CRT_ENTRY_ZONE_DISPLACEMENT_PROVENANCE_INVALID"};
+  if(p.kind==="FVG"){
+    const first=p.firstCandle,third=p.thirdCandle;
+    if(!validZoneEvidenceCandle(first)||!validZoneEvidenceCandle(third)||
+      first.sourceIndex+1!==displacement.sourceIndex||
+      displacement.sourceIndex+1!==third.sourceIndex||
+      !(normalizeTimestamp(first.timestamp)<displacementTime&&
+        displacementTime<normalizeTimestamp(third.timestamp))||
+      (side==="BUY"
+        ? !(first.high<third.low&&zone.low===first.high&&zone.high===third.low)
+        : !(first.low>third.high&&zone.low===third.high&&zone.high===first.low))||
+      normalizeTimestamp(third.timestamp)>=normalizeTimestamp(ltf.retestTimestamp))
+      return {valid:false,reason:"CRT_FVG_FORMATION_PROVENANCE_INVALID"};
+    return {valid:true,formedAt:normalizeTimestamp(third.timestamp)};
+  }
+  if(p.kind==="OB"){
+    const origin=p.originCandle,between=p.interveningCandles;
+    if(!validZoneEvidenceCandle(origin)||!Array.isArray(between)||
+      origin.sourceIndex>=displacement.sourceIndex||
+      normalizeTimestamp(origin.timestamp)>=displacementTime||
+      zone.low!==origin.low||zone.high!==origin.high||
+      (side==="BUY"?!(origin.close<origin.open):!(origin.close>origin.open)))
+      return {valid:false,reason:"CRT_OB_ORIGIN_PROVENANCE_INVALID"};
+    let previous=origin;
+    for(const candle of [...between,displacement]){
+      if(!validZoneEvidenceCandle(candle)||candle.sourceIndex!==previous.sourceIndex+1||
+        normalizeTimestamp(candle.timestamp)<=normalizeTimestamp(previous.timestamp)||
+        (candle!==displacement&&(side==="BUY"?candle.close<candle.open:candle.close>candle.open)))
+        return {valid:false,reason:"CRT_OB_SEQUENCE_PROVENANCE_INVALID"};
+      previous=candle;
+    }
+    return {valid:true,formedAt:displacementTime};
+  }
+  return {valid:false,reason:"CRT_ENTRY_ZONE_PROVENANCE_INVALID"};
+}
+
 function validateLtfConfirmationSequence(anchorCandle, ltf) {
   const anchorTime = candleTime(anchorCandle);
   const mssTime = candleTime({ timestamp: ltf && ltf.mssTimestamp });
@@ -375,6 +434,9 @@ function evaluateCRT(input) {
       zone.high <= zone.low || zone.retested !== true) {
     return { signal: "WAIT", reason: "FVG_OR_OB_RETEST_NOT_CONFIRMED", direction: side };
   }
+  const zoneProvenance = validateCRTEntryZoneProvenance(zone,ltf,side);
+  if(!zoneProvenance.valid)
+    return { signal:"WAIT", reason:zoneProvenance.reason, direction:side };
   // A boolean retested flag is insufficient: require the completed candle
   // that crossed the zone midpoint and bind it to the retest timestamp.
   const retestCandle = ltf.retestCandle;
@@ -389,6 +451,7 @@ function evaluateCRT(input) {
     retestTime !== null && displacementTime !== null &&
     retestTime === normalizeTimestamp(ltf.retestTimestamp) &&
     retestTime > displacementTime &&
+    retestTime > zoneProvenance.formedAt &&
     retestCandle.low <= midpoint && retestCandle.high >= midpoint
   );
   if (!validRetestEvidence) {

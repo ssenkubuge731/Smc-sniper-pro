@@ -390,7 +390,7 @@ assert.equal(evaluateCRT({
 }).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true,
-  ltf: { ...goodLtfBuy, mssSwingLow: 99.9 },
+  ltf: { ...goodLtfBuy, mssSwingLow: 101.0 },
   options: { useMssSwingStop: true }
 }).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID",
   "MSS pivot inside the entry zone is not a valid structural stop");

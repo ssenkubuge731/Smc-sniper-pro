@@ -33,15 +33,15 @@ const goodLtfSell = {
   currentPrice: 109, entryPrice: 109
 };
 
-assert.equal(rawEvaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true,
+assert.equal(rawEvaluateCRT({ model: "TWO_CANDLE", reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, retestCandle: undefined }
 }).reason, "LTF_RETEST_CANDLE_EVIDENCE_INVALID",
   "a retested boolean and timestamp cannot replace completed midpoint-crossing candle evidence");
-assert.equal(rawEvaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true,
+assert.equal(rawEvaluateCRT({ model: "TWO_CANDLE", reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, retestCandle: { ...goodLtfBuy.retestCandle, low: 101.1 } }
 }).reason, "LTF_RETEST_CANDLE_EVIDENCE_INVALID",
   "a candle missing the midpoint cannot qualify as a retest");
-assert.equal(rawEvaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true,
+assert.equal(rawEvaluateCRT({ model: "TWO_CANDLE", reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, retestCandle: { ...goodLtfBuy.retestCandle, timestamp: 5 } }
 }).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
   "retest cannot occur on the displacement candle");

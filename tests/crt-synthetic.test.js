@@ -43,8 +43,8 @@ assert.equal(rawEvaluateCRT({ model: "TWO_CANDLE", reference: ref, sweep: buySwe
   "a candle missing the midpoint cannot qualify as a retest");
 assert.equal(rawEvaluateCRT({ model: "TWO_CANDLE", reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, retestCandle: { ...goodLtfBuy.retestCandle, timestamp: 5 } }
-}).reason, "LTF_CONFIRMATION_CHRONOLOGY_INVALID",
-  "retest cannot occur on the displacement candle");
+}).reason, "LTF_RETEST_CANDLE_EVIDENCE_INVALID",
+  "retest candle timestamp must be strictly after displacement");
 assert.equal(classifySweep(ref, buySweep).direction, "BUY");
 assert.equal(classifySweep(ref, sellSweep).direction, "SELL");
 assert.equal(classifySweep(ref, { ...buySweep, close: 99 }).reason,

@@ -37,11 +37,11 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
     if(left.every(b=>x.low<b.low)&&right.every(b=>x.low<=b.low)) pivots.push({type:"LOW",price:x.low,index:i,confirmedAt:i+pivotRight});
   }
   const wanted=side==="BUY"?"HIGH":"LOW";
-  let mssIndex=-1,broken=null;
+  let mssIndex=-1,broken=null,brokenPivot=null;
   for(let i=0;i<bars.length;i++){
     const prior=pivots.filter(p=>p.type===wanted&&p.index<i&&p.confirmedAt<i).at(-1);
     if(prior&&(side==="BUY"?bars[i].close>prior.price:bars[i].close<prior.price)){
-      mssIndex=i;broken=prior.price;break;
+      mssIndex=i;broken=prior.price;brokenPivot=prior;break;
     }
   }
   if(mssIndex<0) return wait("CRT_LTF_MSS_NOT_CONFIRMED");
@@ -80,15 +80,23 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
     // retest candle to cross the midpoint before marking the retest executable.
     const retest=bars.find((b,i)=>i>zone.index&&b.low<=entryPrice&&b.high>=entryPrice);
     if(!retest) continue;
-    const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&p.index<mssIndex&&p.confirmedAt<mssIndex).at(-1);
+    // For an MSS-based stop, require a post-break-level structural retracement:
+    // the opposite-side pivot must form after the swing level being broken,
+    // and be fully confirmed before the MSS close. Older unrelated pivots are
+    // not accepted as the stop anchor.
+    const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&
+      p.index>brokenPivot.index&&p.index<mssIndex&&p.confirmedAt<mssIndex).at(-1);
     const ltf={mss:side==="BUY"?"BULLISH":"BEARISH",
       ...(side==="BUY"?{brokenSwingHigh:broken,mssSwingLow:sideSwing?.price}:{brokenSwingLow:broken,mssSwingHigh:sideSwing?.price}),
+      mssBrokenPivot:{price:brokenPivot.price,index:brokenPivot.index,timestamp:bars[brokenPivot.index].timestamp,confirmedAt:brokenPivot.confirmedAt},
+      mssStopPivot:sideSwing?{price:sideSwing.price,index:sideSwing.index,timestamp:bars[sideSwing.index].timestamp,confirmedAt:sideSwing.confirmedAt}:null,
       close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,
       displacementTimestamp:impulse.timestamp,retestTimestamp:retest.timestamp,
       entryZone:{type:zone.type,low:zone.low,high:zone.high,retested:true},
       entryPrice};
     return {valid:true,signal:"WAIT",reason:"CRT_LTF_MSS_DISPLACEMENT_RETEST_EVIDENCE_READY",
       side,ltf,zone,assumptions:{pivotLeft,pivotRight,minimumDisplacementBodyRatio:minBodyRatio,
+        mssStopPivotRule:"latest opposite-side pivot formed after the broken MSS swing and confirmed before the MSS close",
         orderBlock:"nearest opposing candle before displacement",retest:"first later completed candle whose range overlaps zone"}};
   }
   return wait("CRT_LTF_ZONE_RETEST_NOT_CONFIRMED");

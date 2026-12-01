@@ -304,6 +304,24 @@ test("BPR is detected only from the overlapping interval of bullish and bearish 
     { direction: "SELL", lower: 11, upper: 12 }
   ), null);
 });
+test("BPR fails closed on reversed bounds, wrong polarity, and edge-only contact", () => {
+  assert.equal(detectBPR(
+    { direction: "BUY", lower: 12, upper: 10 },
+    { direction: "SELL", lower: 11, upper: 13 }
+  ), null);
+  assert.equal(detectBPR(
+    { direction: "SELL", lower: 10, upper: 12 },
+    { direction: "SELL", lower: 11, upper: 13 }
+  ), null);
+  assert.equal(detectBPR(
+    { direction: "BUY", lower: 10, upper: 11 },
+    { direction: "SELL", lower: 11, upper: 12 }
+  ), null);
+  assert.equal(detectBPR(
+    { direction: "BUY", lower: 10, upper: 12 },
+    { direction: "SELL", lower: 11, upper: 13 }
+  ).midpoint, 11.5);
+});
 
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {
   const data = [

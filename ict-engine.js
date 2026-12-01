@@ -379,6 +379,14 @@ function detectSMTDivergence(previousA, currentA, previousB, currentB, direction
   if (![previousA, currentA, previousB, currentB].every(validCandle) ||
       !["BUY", "SELL"].includes(direction) ||
       !["POSITIVE", "INVERSE"].includes(relationship)) return null;
+  const candles = [previousA, currentA, previousB, currentB];
+  const timestamped = candles.map((c) => c.timestamp !== undefined && c.timestamp !== null);
+  if (timestamped.some(Boolean)) {
+    if (!timestamped.every(Boolean)) return null;
+    const times = candles.map((c) => normalizeTimestamp(c.timestamp));
+    if (times.some((time) => time === null) ||
+        times[0] !== times[2] || times[1] !== times[3] || times[0] >= times[1]) return null;
+  }
   let divergent;
   if (relationship === "POSITIVE") {
     divergent = direction === "SELL"

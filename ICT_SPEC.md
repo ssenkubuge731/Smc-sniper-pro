@@ -169,3 +169,49 @@ Treat these as separate setup families with separate confirmation traces and reg
 - Exact OTE band, fib anchors, session windows/timezone, and model-specific timeframe mapping.
 
 Until these gaps are explicitly approved, newly supplied concepts may be detected and explained as observations, but unresolved entry models must remain WAIT-only. Preserve the independent ICT engine and all demo-only/no-order safety guards.
+
+
+## Additional ICT reference notes supplied by the owner (Gemini conversation; not yet owner-approved rules)
+
+The owner supplied a Gemini-generated ICT overview. Record it as reference material, not as proof that these exact choices are the owner's final trading rules. Do not turn the suggested examples into hard-coded defaults without confirmation.
+
+### Concepts described in the supplied overview
+- Liquidity: buy-side liquidity is described as resting stops above prior swing highs; sell-side liquidity as resting stops below prior swing lows.
+- Displacement: energetic directional movement, described as large-bodied candles with relatively small wicks.
+- MSS: decisive break of a key swing high/low, typically accompanied by displacement.
+- FVG: three-candle imbalance; the overview describes the gap as an inefficiency between the first and third candles.
+- Order block: described in this overview as the last opposing candle before a strong displacement move.
+- Premium/discount: divide a selected swing range at 50% equilibrium; the overview describes buying in discount and selling in premium.
+- Power of Three / AMD: accumulation -> manipulation (often a false breakout/liquidity sweep) -> distribution.
+- Higher-timeframe draw: the overview suggests Daily or H4 context toward buy-side or sell-side liquidity.
+
+### Execution sequence described in the supplied overview
+1. Determine higher-timeframe directional draw/bias.
+2. Wait for a selected session window.
+3. Identify a lower-timeframe liquidity sweep (examples include Asian session high/low and previous-day high/low).
+4. Require displacement and MSS, with an FVG left by the move.
+5. Consider retracement into FVG or order block; the overview cites 61.8%-78.6% as an OTE example.
+6. Place the proposed stop beyond the sweep extreme and target opposing liquidity.
+
+### Session examples in the supplied overview
+All times below are stated in New York time in the supplied material and are reference examples only:
+- London: 02:00-05:00.
+- New York AM: 07:00-10:00 or 08:30-11:00 (the source lists alternatives, not one selected window).
+- Silver Bullet: 10:00-11:00.
+- New York PM: 13:30-16:00.
+- The overview says session times should account for EST/EDT. Uganda/East Africa Time is UTC+3; any conversion must be DST-aware and should be computed from the selected New York date, not stored as a fixed year-round offset.
+
+### Examples and choices raised, not selected by the owner
+- SMT examples: EUR/USD versus GBP/USD; NQ versus ES; or an inverse comparison against DXY. The overview describes bearish SMT as one positively correlated market making a higher high while the other fails to do so, and bullish SMT as one making a lower low while the other fails to do so. Exact market pairs, observation window, wick/close rule, and whether SMT is mandatory remain unspecified.
+- MSS swing: the overview suggests a key/recent swing, possibly the swing creating the opposing leg or preceding the sweep; it does not select a deterministic pivot algorithm or confirm whether a wick break or candle-body close is required.
+- Order-block bounds: the overview presents both body-only (open-to-close) and full-candle (high-to-low) zones as common alternatives; neither is selected.
+- Breaker: the overview describes a failed order block that is broken through after a liquidity raid/structure shift and then retested; exact conversion and retest criteria remain unspecified.
+- Risk: the overview suggests stops beyond the sweep extreme (or, alternatively, an originating OB/Breaker extreme) and targets at opposing liquidity. It does not specify buffer, position risk, partial exits, or a mandatory R threshold.
+- OTE: 61.8%-78.6% is cited as a common example, but fib anchors and whether it is required are not selected.
+- Market list: Forex majors, index futures, and Gold are cited as examples, not as an approved instrument whitelist.
+
+### Reconciliation items requiring the owner's decision
+- The reference overview proposes Daily/H4 higher-timeframe context, while the current ICT mode scope only permits M1/M5 for scalping and M1/M5/M15/M30/H1 for intraday. Decide whether Daily/H4 may be context-only data (not entry timeframes), or whether they are excluded entirely.
+- The overview offers multiple alternative NY session windows. Select which, if any, are active for this strategy.
+- The 61.8%-78.6% OTE band, sweep-extreme stop, opposing-liquidity target, and 1:2 R:R mentioned in the earlier supplied entry-model video must each be explicitly classified as mandatory, optional confluence, or illustrative.
+- These notes are generic reference material from the supplied Gemini conversation and must not override the owner's earlier IFVG/BPR images and video-derived entry-model list.

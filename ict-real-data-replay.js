@@ -14,6 +14,7 @@ const raw=fs.readFileSync(file,"utf8");
 const imported=importHistoricalCSV(raw,{instrument:"XAUUSD",timeframe:"M1"});
 if(!imported.ok){console.error(JSON.stringify({ok:false,reason:imported.reason,errors:imported.errors,validCandles:imported.validCandles},null,2));process.exit(1);}
 const candles=imported.candles;
+const flatCandles=candles.filter(c=>c.open===c.high&&c.high===c.low&&c.low===c.close).length;
 const gaps=[];
 for(let i=1;i<candles.length;i++){
  const delta=candles[i].timestamp-candles[i-1].timestamp;
@@ -35,6 +36,7 @@ const report={
  endUtc:new Date(candles.at(-1).timestamp).toISOString(),
  firstTimestamp:candles[0].timestamp,lastTimestamp:candles.at(-1).timestamp,
  validation:{chronological:true,duplicates:0,malformedRows:0,ohlcGeometryValid:true,
+  flatCandles,flatCandlePercent:Number((flatCandles/candles.length*100).toFixed(2)),
   gapsOverOneMinute:gaps.length,largestGapMinutes:gaps.length?Math.max(...gaps.map(g=>g.minutes)):0,
   gapSamples:gaps.slice(0,20)},
  replay:{signal:replay.signal,reason:replay.reason,...replay.replay}

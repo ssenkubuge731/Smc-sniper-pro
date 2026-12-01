@@ -331,7 +331,7 @@ test("SMT divergence is observational and requires explicit paired candles and r
   const pB = { open: 9, high: 10, low: 8, close: 9 };
   const cB = { open: 9, high: 9.8, low: 8.5, close: 9.2 };
   assert.equal(detectSMTDivergence(pA, cA, pB, cB, "SELL", "POSITIVE").status, "SMT_DIVERGENCE_OBSERVED");
-  assert.equal(detectSMTDivergence(pA, cA, pB, cB, "SELL"), null);
+  assert.equal(detectSMTDivergence(pA, cA, pB, cB, "SELL", "UNKNOWN"), null);
 });
 
 test("five supplied ICT model combinations are independently detected but remain WAIT", () => {

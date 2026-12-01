@@ -349,3 +349,31 @@ test("five supplied ICT model combinations are independently detected but remain
     "SMT_MSS_BREAKER", "SWEEP_MSS_BREAKER_FVG"
   ]);
 });
+
+test("each ICT entry model independently lists every missing confirmation", () => {
+  const cases = [
+    ["SWEEP_MSS_FVG", ["sweep", "mss", "displacement", "fvg"]],
+    ["SWEEP_BPR", ["sweep", "bpr"]],
+    ["SMT_MSS_IFVG", ["smt", "mss", "ifvg"]],
+    ["SMT_MSS_BREAKER", ["smt", "mss", "breaker"]],
+    ["SWEEP_MSS_BREAKER_FVG", ["sweep", "mss", "breaker", "fvg"]]
+  ];
+  for (const [model, required] of cases) {
+    const result = detectICTEntryModels({}).find((item) => item.model === model);
+    assert.equal(result.signal, "WAIT");
+    assert.equal(result.status, "INCOMPLETE_MODEL");
+    assert.deepEqual(result.missingConfirmations, required);
+  }
+});
+
+test("an ICT model requires literal confirmed true and never promotes partial observations", () => {
+  const partial = detectICTEntryModels({
+    sweep: { confirmed: 1 }, mss: { confirmed: true },
+    displacement: { confirmed: true }, fvg: { confirmed: true },
+    bpr: { confirmed: true }, smt: { confirmed: true },
+    ifvg: { confirmed: true }, breaker: { confirmed: true }
+  });
+  assert.equal(partial.find((item) => item.model === "SWEEP_MSS_FVG").signal, "WAIT");
+  assert.deepEqual(partial.find((item) => item.model === "SWEEP_MSS_FVG").missingConfirmations, ["sweep"]);
+  assert.ok(partial.every((item) => item.signal === "WAIT"));
+});

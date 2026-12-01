@@ -1,5 +1,5 @@
 /**
- * Paired BID/ASK flat-candle and spread diagnostics for mirrored XAUUSD M1.
+ * Paired BID/ASK flat-candle, repeated-price and spread diagnostics for mirrored XAUUSD M1.
  * Read-only research; no filtering or trade execution.
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  */
@@ -17,19 +17,16 @@ function parseCsv(text) {
     return Object.fromEntries(Object.entries(ix).map(([k, i]) => [k, Number(cells[i])]));
   });
 }
-
 function isFlat(c) { return c.open === c.high && c.open === c.low && c.open === c.close; }
+function sameOHLC(a, b) { return a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close; }
 function percentile(values, p) {
   if (!values.length) return null;
   const sorted = values.slice().sort((a, b) => a - b);
   return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
 }
-
 function analyzePairs(bidRows, askRows) {
-  const bidByTime = new Map();
-  const askByTime = new Map();
-  let bidDuplicateRows = 0, askDuplicateRows = 0;
-  let bidOutOfOrderRows = 0, askOutOfOrderRows = 0;
+  const bidByTime = new Map(), askByTime = new Map();
+  let bidDuplicateRows = 0, askDuplicateRows = 0, bidOutOfOrderRows = 0, askOutOfOrderRows = 0;
   let prev = -Infinity;
   for (const r of bidRows) {
     if (r.timestamp <= prev) bidOutOfOrderRows++;
@@ -44,30 +41,54 @@ function analyzePairs(bidRows, askRows) {
     if (askByTime.has(r.timestamp)) askDuplicateRows++;
     else askByTime.set(r.timestamp, r);
   }
-  const spreads = [];
-  const byDay = Array.from({length: 7}, () => ({ matched: 0, bidFlat: 0, askFlat: 0, bothFlat: 0 }));
-  const buckets = { bothFlat: 0, bidOnlyFlat: 0, askOnlyFlat: 0, neitherFlat: 0 };
-  let zeroSpread = 0, negativeSpread = 0, positiveSpread = 0;
-  let askBelowBidClose = 0;
+  const pairs = [];
   for (const [timestamp, bid] of bidByTime) {
     const ask = askByTime.get(timestamp);
-    if (!ask) continue;
+    if (ask) pairs.push({ timestamp, bid, ask });
+  }
+  pairs.sort((a, b) => a.timestamp - b.timestamp);
+  const spreads = [];
+  const byDay = Array.from({length: 7}, () => ({
+    matched: 0, bidFlat: 0, askFlat: 0, bothFlat: 0,
+    consecutivePairs: 0, bidSameOHLCAsPrevious: 0, askSameOHLCAsPrevious: 0,
+    bothSameOHLCAsPrevious: 0, bidSameCloseAsPrevious: 0, askSameCloseAsPrevious: 0
+  }));
+  const buckets = { bothFlat: 0, bidOnlyFlat: 0, askOnlyFlat: 0, neitherFlat: 0 };
+  let zeroSpread = 0, negativeSpread = 0, positiveSpread = 0;
+  let consecutiveMinutePairs = 0, bidSameOHLC = 0, askSameOHLC = 0, bothSameOHLC = 0;
+  let bidSameClose = 0, askSameClose = 0, bothSameClose = 0;
+  let previous = null;
+  for (const pair of pairs) {
+    const {timestamp, bid, ask} = pair;
     const bf = isFlat(bid), af = isFlat(ask);
-    const day = new Date(timestamp).getUTCDay();
-    byDay[day].matched++;
-    if (bf) byDay[day].bidFlat++;
-    if (af) byDay[day].askFlat++;
-    if (bf && af) { buckets.bothFlat++; byDay[day].bothFlat++; }
+    const day = byDay[new Date(timestamp).getUTCDay()];
+    day.matched++;
+    if (bf) day.bidFlat++;
+    if (af) day.askFlat++;
+    if (bf && af) { buckets.bothFlat++; day.bothFlat++; }
     else if (bf) buckets.bidOnlyFlat++;
     else if (af) buckets.askOnlyFlat++;
     else buckets.neitherFlat++;
     const spread = ask.close - bid.close;
     spreads.push(spread);
     if (spread === 0) zeroSpread++;
-    else if (spread < 0) { negativeSpread++; askBelowBidClose++; }
+    else if (spread < 0) negativeSpread++;
     else positiveSpread++;
+    if (previous && timestamp - previous.timestamp === 60000) {
+      consecutiveMinutePairs++;
+      day.consecutivePairs++;
+      const bs = sameOHLC(bid, previous.bid), as = sameOHLC(ask, previous.ask);
+      const bc = bid.close === previous.bid.close, ac = ask.close === previous.ask.close;
+      if (bs) { bidSameOHLC++; day.bidSameOHLCAsPrevious++; }
+      if (as) { askSameOHLC++; day.askSameOHLCAsPrevious++; }
+      if (bs && as) { bothSameOHLC++; day.bothSameOHLCAsPrevious++; }
+      if (bc) { bidSameClose++; day.bidSameCloseAsPrevious++; }
+      if (ac) { askSameClose++; day.askSameCloseAsPrevious++; }
+      if (bc && ac) bothSameClose++;
+    }
+    previous = pair;
   }
-  const matched = spreads.length;
+  const matched = pairs.length;
   const unmatchedBid = [...bidByTime.keys()].filter(t => !askByTime.has(t)).length;
   const unmatchedAsk = [...askByTime.keys()].filter(t => !bidByTime.has(t)).length;
   const pct = (n, d) => d ? +(n / d * 100).toFixed(4) : null;
@@ -80,6 +101,15 @@ function analyzePairs(bidRows, askRows) {
     bidFlatPct: pct(buckets.bothFlat + buckets.bidOnlyFlat, matched),
     askFlatPct: pct(buckets.bothFlat + buckets.askOnlyFlat, matched),
     bothFlatPct: pct(buckets.bothFlat, matched),
+    repeatedPriceAcrossConsecutiveMinutes: {
+      consecutiveMinutePairs,
+      bidSameOHLC: {count: bidSameOHLC, pct: pct(bidSameOHLC, consecutiveMinutePairs)},
+      askSameOHLC: {count: askSameOHLC, pct: pct(askSameOHLC, consecutiveMinutePairs)},
+      bothSameOHLC: {count: bothSameOHLC, pct: pct(bothSameOHLC, consecutiveMinutePairs)},
+      bidSameClose: {count: bidSameClose, pct: pct(bidSameClose, consecutiveMinutePairs)},
+      askSameClose: {count: askSameClose, pct: pct(askSameClose, consecutiveMinutePairs)},
+      bothSameClose: {count: bothSameClose, pct: pct(bothSameClose, consecutiveMinutePairs)}
+    },
     closeSpread: {
       zeroCount: zeroSpread, zeroPct: pct(zeroSpread, matched),
       negativeCount: negativeSpread, positiveCount: positiveSpread,
@@ -89,11 +119,16 @@ function analyzePairs(bidRows, askRows) {
     },
     weekday: Object.fromEntries(byDay.map((v, i) => [dayNames[i], {
       matched: v.matched, bidFlatPct: pct(v.bidFlat, v.matched),
-      askFlatPct: pct(v.askFlat, v.matched), bothFlatPct: pct(v.bothFlat, v.matched)
+      askFlatPct: pct(v.askFlat, v.matched), bothFlatPct: pct(v.bothFlat, v.matched),
+      consecutiveMinutePairs: v.consecutivePairs,
+      bidSameOHLCAsPreviousPct: pct(v.bidSameOHLCAsPrevious, v.consecutivePairs),
+      askSameOHLCAsPreviousPct: pct(v.askSameOHLCAsPrevious, v.consecutivePairs),
+      bothSameOHLCAsPreviousPct: pct(v.bothSameOHLCAsPrevious, v.consecutivePairs),
+      bidSameCloseAsPreviousPct: pct(v.bidSameCloseAsPrevious, v.consecutivePairs),
+      askSameCloseAsPreviousPct: pct(v.askSameCloseAsPrevious, v.consecutivePairs)
     }]))
   };
 }
-
 if (require.main === module) {
   const files = process.argv.slice(2);
   if (!files.length || files.length % 2 !== 0) {
@@ -115,4 +150,4 @@ if (require.main === module) {
     months
   }, null, 2));
 }
-module.exports = { parseCsv, analyzePairs, isFlat };
+module.exports = { parseCsv, analyzePairs, isFlat, sameOHLC };

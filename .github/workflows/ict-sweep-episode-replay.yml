@@ -11,6 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: echo 'Historical replay remains report-only.'
       - run: node --test tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js
       - name: Download January 2025 XAUUSD BID M1 data
         run: |

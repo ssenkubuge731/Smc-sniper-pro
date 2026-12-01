@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { detectCRTSequence, detectCRTLtfEvidence, timestampMilliseconds } = require("../crt-market-adapter.js");
 const { evaluateCRTFromCandles } = require("../crt-market-adapter.js");
 const { classifySweep, evaluateCRT } = require("../crt-engine.js");
-const { resolveHalfAtOneROutcome, summarizeOutcomes } = require("../crt-backtest.js");
+const { resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes } = require("../crt-backtest.js");
 
 const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-datasets/main/data/xauusd/xauusd_raw_spread_multitf.zip";
 const FROM = Date.UTC(2025, 0, 1), TO = Date.UTC(2026, 0, 1);

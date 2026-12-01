@@ -487,7 +487,7 @@ assert.equal(evaluateCRT({
   "BUY stop must be below entry and entry must be inside the retested zone");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true,
-  ltf: { ...goodLtfBuy, currentPrice: 99.5, entryZone: { ...goodLtfBuy.entryZone, low: 99, high: 100, provenance: { ...goodLtfBuy.entryZone.provenance, firstCandle: { ...goodLtfBuy.entryZone.provenance.firstCandle, high: 99 }, thirdCandle: { ...goodLtfBuy.entryZone.provenance.thirdCandle, low: 100 } } },
+  ltf: { ...goodLtfBuy, currentPrice: 99.5, entryZone: { ...goodLtfBuy.entryZone, low: 99, high: 100, provenance: { ...goodLtfBuy.entryZone.provenance, firstCandle: { ...goodLtfBuy.entryZone.provenance.firstCandle, open: 98.8, high: 99, low: 98.5, close: 98.9 }, thirdCandle: { ...goodLtfBuy.entryZone.provenance.thirdCandle, open: 100.2, high: 100.5, low: 100, close: 100.3 } } },
     retestCandle: { timestamp: 6, open: 99.5, high: 100, low: 99, close: 99.5, completed: true } }
 }).reason, "INVALID_ENTRY_OR_STOP_GEOMETRY",
   "entry must be inside the retested FVG/OB");

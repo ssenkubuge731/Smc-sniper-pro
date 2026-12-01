@@ -325,6 +325,17 @@ test("breaker candidate requires a close through the original OB and a later ret
   assert.equal(detectBreakerBlock(ob, breakCandle, retest).status, "BREAKER_CANDIDATE_WAIT_FOR_OWNER_RETEST_RULE");
 });
 
+test("breaker chronology requires OB before failure before retest when timestamps are supplied", () => {
+  const ob = { direction: "BUY", lower: 10, upper: 11, timestamp: 1000 };
+  const failed = { timestamp: 2000, open: 10.2, high: 10.4, low: 9.5, close: 9.8 };
+  const retest = { timestamp: 3000, open: 9.9, high: 10.5, low: 9.7, close: 10.1 };
+  assert.ok(detectBreakerBlock(ob, failed, retest));
+  assert.equal(detectBreakerBlock(ob, { ...failed, timestamp: 3000 }, retest), null);
+  assert.equal(detectBreakerBlock(ob, failed, { ...retest, timestamp: 1500 }), null);
+  assert.equal(detectBreakerBlock(ob, { ...failed, timestamp: "bad" }, retest), null);
+  assert.equal(detectBreakerBlock(ob, { ...failed, timestamp: undefined }, retest), null);
+});
+
 test("SMT divergence is observational and requires explicit paired candles and relationship", () => {
   const pA = { open: 9, high: 10, low: 8, close: 9 };
   const cA = { open: 9, high: 12, low: 8.5, close: 11 };

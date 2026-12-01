@@ -382,9 +382,12 @@ function evaluateCRT(input) {
 
   const sweepExtreme = side === "BUY" ? sweep.low : sweep.high;
   const structureExtreme = side === "BUY" ? ltf.mssSwingLow : ltf.mssSwingHigh;
-  const useStructureStop = options.useMssSwingStop === true &&
-    Number.isFinite(structureExtreme) &&
+  const structureStopValid = Number.isFinite(structureExtreme) &&
     (side === "BUY" ? structureExtreme < zone.low : structureExtreme > zone.high);
+  if (options.useMssSwingStop === true && !structureStopValid) {
+    return { signal: "WAIT", reason: "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID", direction: side };
+  }
+  const useStructureStop = options.useMssSwingStop === true && structureStopValid;
   const stopLoss = useStructureStop ? structureExtreme : sweepExtreme;
   const entry = Number.isFinite(ltf.entryPrice) ? ltf.entryPrice :
     (zone.low + zone.high) / 2;

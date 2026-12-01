@@ -384,10 +384,32 @@ function evaluateCRT(input) {
   const structureExtreme = side === "BUY" ? ltf.mssSwingLow : ltf.mssSwingHigh;
   const structureStopValid = Number.isFinite(structureExtreme) &&
     (side === "BUY" ? structureExtreme < zone.low : structureExtreme > zone.high);
-  if (options.useMssSwingStop === true && !structureStopValid) {
+  const brokenPivot = ltf.mssBrokenPivot;
+  const stopPivot = ltf.mssStopPivot;
+  const mssIndex = ltf.mssIndex;
+  const expectedBrokenType = side === "BUY" ? "HIGH" : "LOW";
+  const expectedStopType = side === "BUY" ? "LOW" : "HIGH";
+  const brokenTime = brokenPivot && normalizeTimestamp(brokenPivot.timestamp);
+  const stopTime = stopPivot && normalizeTimestamp(stopPivot.timestamp);
+  const mssTime = normalizeTimestamp(ltf.mssTimestamp);
+  const stopProvenanceValid = !!(
+    stopPivot && brokenPivot &&
+    brokenPivot.type === expectedBrokenType &&
+    stopPivot.type === expectedStopType &&
+    Number.isFinite(brokenPivot.price) && Number.isFinite(stopPivot.price) &&
+    stopPivot.price === structureExtreme &&
+    Number.isInteger(brokenPivot.index) && Number.isInteger(stopPivot.index) &&
+    Number.isInteger(brokenPivot.confirmedAt) && Number.isInteger(stopPivot.confirmedAt) &&
+    Number.isInteger(mssIndex) &&
+    brokenPivot.index < stopPivot.index && stopPivot.index < mssIndex &&
+    brokenPivot.confirmedAt < mssIndex && stopPivot.confirmedAt < mssIndex &&
+    brokenTime !== null && stopTime !== null && mssTime !== null &&
+    brokenTime < stopTime && stopTime < mssTime
+  );
+  if (options.useMssSwingStop === true && (!structureStopValid || !stopProvenanceValid)) {
     return { signal: "WAIT", reason: "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID", direction: side };
   }
-  const useStructureStop = options.useMssSwingStop === true && structureStopValid;
+  const useStructureStop = options.useMssSwingStop === true && structureStopValid && stopProvenanceValid;
   const stopLoss = useStructureStop ? structureExtreme : sweepExtreme;
   const entry = Number.isFinite(ltf.entryPrice) ? ltf.entryPrice :
     (zone.low + zone.high) / 2;

@@ -181,10 +181,12 @@ function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entr
       maxFavorableR, maxAdverseR
     };
     if (targetHit) {
-      if (partialTaken) realizedR += 0.5 * targetR;
+      // If both +1R and a farther target are touched in one OHLC bar, assume
+      // milestone order (+1R first) for research and flag intrabar ambiguity.
+      if (partialTaken || (partialEnabled && partialHit)) realizedR = 0.5 + 0.5 * targetR;
       else realizedR = targetR;
       return { outcome: "WIN", resultR: realizedR, targetR, ambiguous: partialHit && targetR > 1,
-        partialAtOneR: partialTaken, exitPrice: target, exitTimestamp: candle.timestamp,
+        partialAtOneR: partialTaken || (partialEnabled && partialHit), exitPrice: target, exitTimestamp: candle.timestamp,
         maxFavorableR, maxAdverseR };
     }
     if (partialHit && !partialTaken) { partialTaken = true; realizedR = 0.5; }

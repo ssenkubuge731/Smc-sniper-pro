@@ -1,0 +1,38 @@
+name: ICT extended holdout and saved data audit (review only)
+on:
+  push:
+    branches: [review/ict-data-quality-extended-oos-20261202]
+  workflow_dispatch:
+jobs:
+  extended-oos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run ICT regression suite
+        run: node --test tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-episode-mss-bounded.test.js tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-historical-data-audit.test.js
+      - name: Download held-out May-December 2025 XAUUSD BID M1
+        run: |
+          mkdir -p data/oos
+          for month in 2025_05 2025_06 2025_07 2025_08 2025_09 2025_10 2025_11 2025_12; do
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/oos/xauusd_bid_m1_${month}.csv"
+            test -s "data/oos/xauusd_bid_m1_${month}.csv"
+          done
+      - name: Save per-month data-quality audits
+        run: |
+          mkdir -p data-audits
+          for file in data/oos/*.csv; do
+            month=$(basename "$file" .csv | sed 's/xauusd_bid_m1_//')
+            node ict-historical-data-audit-replay.js "$file" > "data-audits/${month}.json"
+          done
+      - name: Run fixed-rule holdout on May-December 2025
+        run: node ict-out-of-sample-runner.js data/oos/xauusd_bid_m1_2025_05.csv data/oos/xauusd_bid_m1_2025_06.csv data/oos/xauusd_bid_m1_2025_07.csv data/oos/xauusd_bid_m1_2025_08.csv data/oos/xauusd_bid_m1_2025_09.csv data/oos/xauusd_bid_m1_2025_10.csv data/oos/xauusd_bid_m1_2025_11.csv data/oos/xauusd_bid_m1_2025_12.csv | tee ict-oos-may-dec-2025.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-oos-may-dec-2025-with-audits
+          path: |
+            ict-oos-may-dec-2025.json
+            data-audits/*.json
+          if-no-files-found: error

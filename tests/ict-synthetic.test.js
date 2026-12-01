@@ -344,6 +344,17 @@ test("SMT divergence is observational and requires explicit paired candles and r
   assert.equal(detectSMTDivergence(pA, cA, pB, cB, "SELL", "POSITIVE").status, "SMT_DIVERGENCE_OBSERVED");
   assert.equal(detectSMTDivergence(pA, cA, pB, cB, "SELL", "UNKNOWN"), null);
 });
+test("SMT rejects mismatched, reversed, partial and invalid timestamps for paired candles", () => {
+  const pA = { timestamp: 1000, open: 9, high: 10, low: 8, close: 9 };
+  const cA = { timestamp: 2000, open: 9, high: 12, low: 8.5, close: 11 };
+  const pB = { timestamp: 1000, open: 9, high: 10, low: 8, close: 9 };
+  const cB = { timestamp: 2000, open: 9, high: 9.8, low: 8.5, close: 9.2 };
+  assert.ok(detectSMTDivergence(pA, cA, pB, cB, "SELL", "POSITIVE"));
+  assert.equal(detectSMTDivergence(pA, cA, { ...pB, timestamp: 1100 }, cB, "SELL", "POSITIVE"), null);
+  assert.equal(detectSMTDivergence(pA, { ...cA, timestamp: 900 }, pB, cB, "SELL", "POSITIVE"), null);
+  assert.equal(detectSMTDivergence(pA, cA, { ...pB, timestamp: undefined }, cB, "SELL", "POSITIVE"), null);
+  assert.equal(detectSMTDivergence(pA, cA, { ...pB, timestamp: "bad" }, cB, "SELL", "POSITIVE"), null);
+});
 
 test("five supplied ICT model combinations are independently detected but remain WAIT", () => {
   const models = detectICTEntryModels({

@@ -176,7 +176,7 @@ function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entr
     // Intrabar order is unknown: if the stop is touched, conservatively stop first.
     if (stopHit) return {
       outcome: partialTaken ? "STOP_AFTER_PARTIAL" : "LOSS",
-      resultR: partialTaken ? realizedR : -1, targetR, ambiguous: targetHit || partialHit,
+      resultR: partialTaken ? realizedR - 0.5 : -1, targetR, ambiguous: targetHit || partialHit,
       partialAtOneR: partialTaken, exitPrice: stopLoss, exitTimestamp: candle.timestamp,
       maxFavorableR, maxAdverseR
     };

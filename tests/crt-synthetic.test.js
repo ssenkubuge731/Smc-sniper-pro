@@ -378,6 +378,29 @@ assert.equal(evaluateCRT({
   options: { minimumRR: 5 }
 }).reason, "MINIMUM_RR_NOT_MET");
 
+// Selecting the experimental MSS stop must never silently fall back to the
+// sweep extreme when the required structural pivot is missing or invalid.
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
+  options: { useMssSwingStop: true }
+}).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: sellSweep, killZoneValid: true, ltf: goodLtfSell,
+  options: { useMssSwingStop: true, requireKillZone: false }
+}).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssSwingLow: 99.9 },
+  options: { useMssSwingStop: true }
+}).reason, "MSS_STOP_PIVOT_NOT_CONFIRMED_OR_INVALID",
+  "MSS pivot inside the entry zone is not a valid structural stop");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, mssSwingLow: 99 },
+  options: { useMssSwingStop: true }
+}).signal, "BUY", "valid MSS stop below the entry zone is accepted");
+
+
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, entryPrice: 99.5 }

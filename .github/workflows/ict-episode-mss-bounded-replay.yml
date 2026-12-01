@@ -12,7 +12,7 @@ jobs:
         with:
           node-version: 22
       - name: Run regression tests
-        # Includes bounded episode-MSS diagnostic plus upstream tests.
+        # Compact report keeps replay metrics readable in Actions logs.
         run: node --test tests/ict-episode-mss-bounded.test.js tests/ict-sweep-episodes.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js
       - name: Download January 2025 XAUUSD BID M1 data
         run: |

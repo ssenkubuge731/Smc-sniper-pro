@@ -103,16 +103,30 @@ jobs:
             if [ -f "$testfile" ]; then crt_found=1; launch "$name" bash -c "cd crt-review && node tests/${testfile##*/}"; else echo "CRT test not found in checkout" > "monitor-logs/$name.log"; echo "2" > "monitor-logs/$name.exit"; fi
           done
           if [ "$crt_found" = "0" ]; then echo "CRT review branch checkout/tests unavailable" > monitor-logs/CRT-coverage.log; echo "2" > monitor-logs/CRT-coverage.exit; fi
-          # ICT and Gold coverage is detected explicitly; absent suites are reported, not assumed green.
+          # ICT coverage is tested from the stacked PR #14 branch (PR #13 -> #12 -> #10).
           shopt -s nullglob
-          ict_tests=(tests/ict*.test.js tests/ict*.test.mjs)
+          ict_tests=(ict-review/tests/ict*.test.js ict-review/tests/ict*.test.mjs)
           gold_tests=(tests/gold*.test.js tests/gold*.test.mjs tests/xauusd*.test.js tests/xauusd*.test.mjs)
-          if [ ${#ict_tests[@]} -eq 0 ]; then echo "No ICT test suite found" > monitor-logs/ICT-coverage.log; echo "2" > monitor-logs/ICT-coverage.exit; fi
-          if [ ${#gold_tests[@]} -eq 0 ]; then echo "No Gold/XAUUSD test suite found" > monitor-logs/Gold-coverage.log; echo "2" > monitor-logs/Gold-coverage.exit; fi
-          for testfile in "${ict_tests[@]}" "${gold_tests[@]}"; do
-            name="${testfile//\\//-}"
+          if [ -d ict-review ]; then
+            echo "Review branch: review/ict-episode-mss-bounded-20261201" > monitor-logs/ICT-coverage.log
+            echo "Discovered ICT test files: ${#ict_tests[@]}" >> monitor-logs/ICT-coverage.log
+            if [ ${#ict_tests[@]} -eq 0 ]; then echo "No ICT tests found on review branch" >> monitor-logs/ICT-coverage.log; echo "2" > monitor-logs/ICT-coverage.exit; else echo "0" > monitor-logs/ICT-coverage.exit; fi
+            for testfile in "${ict_tests[@]}"; do
+              name="ICT-${testfile##*/}"
+              launch "$name" bash -c "cd ict-review && node tests/${testfile##*/}"
+            done
+          else
+            echo "ICT review branch checkout unavailable" > monitor-logs/ICT-coverage.log
+            echo "2" > monitor-logs/ICT-coverage.exit
+          fi
+          if [ ${#gold_tests[@]} -eq 0 ]; then echo "No Gold/XAUUSD tests found in central checkout" > monitor-logs/Gold-coverage.log; echo "2" > monitor-logs/Gold-coverage.exit; fi
+          for testfile in "${gold_tests[@]}"; do
+            name="Gold-${testfile##*/}"
             launch "$name" node "$testfile"
           done
+          if [ "$RUN_ICT_HISTORICAL" = "true" ]; then
+            if [ -f ict-review/ict-sequence-audit-replay.js ]; then launch ICT-historical-sequence-audit bash -c "cd ict-review && node ict-sequence-audit-replay.js"; else echo "ICT historical replay runner unavailable" > monitor-logs/ICT-historical-sequence-audit.log; echo "2" > monitor-logs/ICT-historical-sequence-audit.exit; fi
+          fi
           if [ "$RUN_HISTORICAL" = "true" ]; then
             if [ -f crt-review/tests/crt-xauusd-outcome-backtest.mjs ]; then launch CRT-XAUUSD-historical-outcome bash -c "cd crt-review && node tests/crt-xauusd-outcome-backtest.mjs"; else echo "Historical outcome runner not present" > monitor-logs/CRT-XAUUSD-historical-outcome.log; echo "2" > monitor-logs/CRT-XAUUSD-historical-outcome.exit; fi
           fi

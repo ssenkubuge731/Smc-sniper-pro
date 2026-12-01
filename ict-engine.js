@@ -401,12 +401,24 @@ const ICT_ENTRY_MODELS = Object.freeze({
 function detectICTEntryModels(observations = {}) {
   return Object.entries(ICT_ENTRY_MODELS).map(([model, required]) => {
     const missing = required.filter((key) => observations[key]?.confirmed !== true);
+    const directions = [...new Set(required
+      .filter((key) => observations[key]?.confirmed === true)
+      .map((key) => observations[key]?.direction)
+      .filter((direction) => direction === "BUY" || direction === "SELL"))];
+    const conflictingDirections = directions.length > 1;
+    const status = missing.length ? "INCOMPLETE_MODEL"
+      : conflictingDirections ? "CONFLICTING_MODEL_DIRECTIONS"
+        : "PATTERN_OBSERVED_RULES_PENDING";
+    const reason = missing.length ? "MODEL_CONFIRMATIONS_MISSING"
+      : conflictingDirections ? "MODEL_DIRECTION_CONFLICT"
+        : "OWNER_RULES_NOT_FINALIZED";
     return {
       model,
       signal: "WAIT",
-      status: missing.length ? "INCOMPLETE_MODEL" : "PATTERN_OBSERVED_RULES_PENDING",
-      reason: missing.length ? "MODEL_CONFIRMATIONS_MISSING" : "OWNER_RULES_NOT_FINALIZED",
-      missingConfirmations: missing
+      status,
+      reason,
+      missingConfirmations: missing,
+      direction: directions.length === 1 ? directions[0] : null
     };
   });
 }

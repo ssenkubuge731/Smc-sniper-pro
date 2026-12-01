@@ -33,7 +33,7 @@ function importHistoricalCSV(text, options={}) {
   const delimiter=[",",";","\t"].sort((a,b)=>parseCSVLine(lines[0],b).length-parseCSVLine(lines[0],a).length)[0];
   const header=parseCSVLine(lines[0],delimiter).map(x=>x.toLowerCase().replace(/[ _-]/g,""));
   const idx=(...names)=>header.findIndex(h=>names.includes(h));
-  const ti=idx("timestamp","datetime","time"), di=idx("date"), clocki=idx("time");
+  const ti=idx("timestamp","datetime"), di=idx("date"), clocki=idx("time");
   const hi=idx("high"), li=idx("low"), oi=idx("open"), ci=idx("close");
   if([oi,hi,li,ci].some(x=>x<0) || (ti<0 && di<0)) return {ok:false,reason:"CSV_REQUIRED_COLUMNS_MISSING"};
   if(ti<0 && di>=0 && clocki<0) return {ok:false,reason:"CSV_REQUIRED_COLUMNS_MISSING"};

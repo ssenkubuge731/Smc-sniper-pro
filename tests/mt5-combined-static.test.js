@@ -200,6 +200,21 @@ check("MT5 bridge requests candles starting at shift 1 to exclude the forming ca
   bridge.includes("CopyRates(symbol,tf,1,count,rates)"));
 check("MT5 bridge keeps candle array oldest-to-newest after CopyRates",
   bridge.includes("ArraySetAsSeries(rates,false)") && bridge.includes("CopyRates(symbol,tf,1,count,rates)"));
+check("MT5 bridge emits closeTimestamp for every completed candle",
+  /closeTimestamp/.test(bridge) &&
+  /datetime closeBoundary=\(i\+1<copied\)\?rates\[i\+1\]\.time:iTime\(symbol,tf,0\)/.test(bridge));
+check("MT5 close boundaries use next broker bar open and latest forming bar open, not fixed timeframe durations",
+  /rates\[i\+1\]\.time/.test(bridge) && /iTime\(symbol,tf,0\)/.test(bridge) &&
+  !/PERIOD_D1[\s\S]{0,100}86400/.test(bridge));
+check("MT5 bridge refuses to publish candles with missing or non-forward close boundaries",
+  /if\(closeBoundary<=rates\[i\]\.time\)[\s\S]*?return false;/.test(bridge));
+check("Worker requires D1 closeTimestamp and validates every supplied boundary",
+  /timeframe!=="1d"\|\|\(Number\.isInteger\(c\.closeTimestamp\)&&c\.closeTimestamp>c\.epoch\)/.test(worker) &&
+  /c\.closeTimestamp===undefined\|\|Number\.isInteger\(c\.closeTimestamp\)&&c\.closeTimestamp>c\.epoch/.test(worker));
+check("Worker requires each prior candle close boundary to equal the next candle open",
+  /bars\[i-1\]\.closeTimestamp===c\.epoch/.test(worker));
+check("Worker stores candle metadata unchanged for the public market-data feed",
+  /candles:bars\.slice\(-150\)/.test(worker));
 check("Worker rejects out-of-order or duplicate candle epochs",
   /i===0\|\|c\.epoch>bars\[i-1\]\.epoch/.test(worker));
 check("Worker market-data cache expires within three minutes and marks data stale after 90 seconds",

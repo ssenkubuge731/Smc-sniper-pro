@@ -229,7 +229,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     if (validMssStop) for (const key of ["tp1", "tp2", "tp3"]) {
       const price = signal.targets?.[key];
       if (!Number.isFinite(price)) continue;
-      mssStopTargets[key] = resolveTargetOutcome({
+      mssStopTargets[key] = resolveHalfAtOneROutcome({
         candles: afterRetest, side: signal.signal, entry: signal.entry,
         stopLoss: mssStop, target: price, entryCandle,
         maxHoldingMs: HOLDING_HORIZON_MS[mode], startTimestamp: retestMs
@@ -250,7 +250,9 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       mssStopRiskDistance: mssRiskDistance,
       mssStopWouldBeWider: mssRiskDistance !== null ? mssRiskDistance > riskDistance : null,
       rrToTp2: signal.rr, outcomes: targets,
-      mssStopRrToTp2, mssStopOutcomes: mssStopTargets
+      mssStopRrToTp2,
+      mssStopMeetsMinimumRR: mssStopRrToTp2 !== null && mssStopRrToTp2 >= (OPTIONS.minimumRR ?? 2),
+      mssStopOutcomes: mssStopTargets
     });
   }
   const targetSummary = {};
@@ -325,7 +327,13 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       stopMethodComparison[key] = {
         sweepExtreme: base.length ? summarizeOutcomes(base) : null,
         mssStructure: mss.length ? summarizeOutcomes(mss) : null,
+        mssStructureMinimumRRGate: (() => {
+          const qualified = comparable.filter(t => t.mssStopMeetsMinimumRR).map(t => t.mssStopOutcomes[key]);
+          return { minimumRR: OPTIONS.minimumRR ?? 2, eligibleTrades: qualified.length,
+            outcomes: qualified.length ? summarizeOutcomes(qualified) : null };
+        })(),
         comparableTrades: mss.length,
+        mssMinimumRRGateQualifiedTrades: comparable.filter(t => t.mssStopMeetsMinimumRR).length,
         illustrativeCostSensitivity: {
           units: "Gold price units per complete round trip, not broker quotes or verified spreads",
           sweepExtreme: costSensitivity("sweep"),

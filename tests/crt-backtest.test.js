@@ -82,7 +82,7 @@ console.log("CRT backtest outcome accounting tests passed");
 
 // CRT partial-profit model: 50% closes at +1R; original stop remains on the runner.
 const partialThenTarget = resolveHalfAtOneROutcome({
-  candles: [bar(2, 100, 106, 100, 105)], side: "BUY", entry: 100, stopLoss: 95,
+  candles: [bar(2, 100, 111, 100, 105)], side: "BUY", entry: 100, stopLoss: 95,
   target: 110, startTimestamp: 1
 });
 assert.equal(partialThenTarget.outcome, "WIN");

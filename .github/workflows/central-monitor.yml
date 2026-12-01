@@ -109,6 +109,7 @@ jobs:
           gold_tests=(tests/gold*.test.js tests/gold*.test.mjs tests/xauusd*.test.js tests/xauusd*.test.mjs)
           if [ -d ict-review ]; then
             echo "Review branch: review/ict-episode-mss-bounded-20261201" > monitor-logs/ICT-coverage.log
+            echo "Checked-out SHA: $(git -C ict-review rev-parse HEAD)" >> monitor-logs/ICT-coverage.log
             echo "Discovered ICT test files: ${#ict_tests[@]}" >> monitor-logs/ICT-coverage.log
             if [ ${#ict_tests[@]} -eq 0 ]; then echo "No ICT tests found on review branch" >> monitor-logs/ICT-coverage.log; echo "2" > monitor-logs/ICT-coverage.exit; else echo "0" > monitor-logs/ICT-coverage.exit; fi
             for testfile in "${ict_tests[@]}"; do

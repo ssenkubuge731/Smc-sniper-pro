@@ -27,3 +27,18 @@ test("CSV parser reads timestamp and OHLC columns", () => {
   const rows = parseCsv("timestamp,open,high,low,close\n0,1,2,0.5,1.5");
   assert.deepEqual(rows, [{timestamp:0,open:1,high:2,low:0.5,close:1.5}]);
 });
+
+test("distinguishes flat candles from repeated unchanged prices across minutes", () => {
+  const bid = [
+    {timestamp:0,open:10,high:10,low:10,close:10},
+    {timestamp:60000,open:10,high:10,low:10,close:10}
+  ];
+  const ask = [
+    {timestamp:0,open:10.2,high:10.2,low:10.2,close:10.2},
+    {timestamp:60000,open:10.2,high:10.2,low:10.2,close:10.2}
+  ];
+  const r = analyzePairs(bid, ask);
+  assert.equal(r.bothFlatPct, 100);
+  assert.equal(r.repeatedPriceAcrossConsecutiveMinutes.bothSameOHLC.count, 1);
+  assert.equal(r.repeatedPriceAcrossConsecutiveMinutes.bothSameClose.pct, 100);
+});

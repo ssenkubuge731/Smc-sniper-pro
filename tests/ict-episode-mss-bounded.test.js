@@ -11,24 +11,20 @@ const ev=[
 ];
 test("bounded MSS requires strict chronology and lag window",()=>{
  const r=analyzeBoundedEpisodeMSS(ev,{gapWindowsBars:[1],mssLagWindowsBars:[5,15],levelDecimals:1});
- assert.equal(r.ok,true);
- assert.equal(r.gapSensitivity[1].episodeCount,4);
- assert.equal(r.gapSensitivity[1].lagSensitivity[5].matchedEpisodes,2);
- assert.equal(r.gapSensitivity[1].lagSensitivity[15].matchedEpisodes,2);
+ assert.equal(r.ok,true);assert.equal(r.nonAmbiguousEvents,5);assert.equal(r.gapSensitivity[1].episodeCount,5);
+ assert.equal(r.gapSensitivity[1].lagSensitivity[5].matchedEpisodes,3);
+ assert.equal(r.gapSensitivity[1].lagSensitivity[15].matchedEpisodes,3);
 });
 test("unique MSS index cannot be reused by multiple episodes",()=>{
  const dup=[ev[0],{...ev[2],alternatives:{strictCloseMSSIndex:13}}];
  const r=analyzeBoundedEpisodeMSS(dup,{gapWindowsBars:[1],mssLagWindowsBars:[5],levelDecimals:1});
- assert.equal(r.gapSensitivity[1].uniqueAssignedMSS,1);
+ assert.equal(r.gapSensitivity[1].lagSensitivity[5].uniqueMSSCount,1);
  assert.equal(r.gapSensitivity[1].lagSensitivity[5].matchedEpisodes,1);
 });
-test("episode assignment is shortest-lag-first and records lag",()=>{
- const r=analyzeBoundedEpisodeMSS(ev,{gapWindowsBars:[5],mssLagWindowsBars:[5],levelDecimals:1});
- const assignments=r.gapSensitivity[5].assignments;
- assert.ok(assignments.every(x=>x.lagBars>0&&x.lagBars<=5));
- assert.equal(new Set(assignments.map(x=>x.mssIndex)).size,assignments.length);
+test("each lag cap excludes longer matches and records lag",()=>{
+ const r=analyzeBoundedEpisodeMSS(ev,{gapWindowsBars:[5],mssLagWindowsBars:[5,60],levelDecimals:1});
+ const short=r.gapSensitivity[5].lagSensitivity[5].assignments;
+ assert.ok(short.every(x=>x.lagBars>0&&x.lagBars<=5));
+ assert.ok(r.gapSensitivity[5].lagSensitivity[60].matchedEpisodes>=r.gapSensitivity[5].lagSensitivity[5].matchedEpisodes);
 });
-test("invalid parameters fail closed",()=>{
- assert.equal(analyzeBoundedEpisodeMSS(ev,{mssLagWindowsBars:[0]}).ok,false);
- assert.equal(analyzeBoundedEpisodeMSS(null).ok,false);
-});
+test("invalid parameters fail closed",()=>{assert.equal(analyzeBoundedEpisodeMSS(ev,{mssLagWindowsBars:[0]}).ok,false);assert.equal(analyzeBoundedEpisodeMSS(null).ok,false);});

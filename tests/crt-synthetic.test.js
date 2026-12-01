@@ -26,6 +26,23 @@ const goodLtfBuy = {
   retestCandle: { timestamp: 6, open: 101, high: 101.2, low: 100.8, close: 101, completed: true },
   currentPrice: 101, entryPrice: 101
 };
+function withZoneEvidenceTimes(ltf, displacementTimestamp, retestTimestamp) {
+  const shift = (value, seconds) => {
+    if (typeof value === "number") return value + seconds * (Math.abs(value) < 1e12 ? 1 : 1000);
+    return new Date(Date.parse(value) + seconds * 1000).toISOString();
+  };
+  const p = ltf.entryZone.provenance;
+  const provenance = { ...p,
+    displacementCandle: { ...p.displacementCandle, timestamp: displacementTimestamp },
+    ...(p.kind === "FVG" ? {
+      firstCandle: { ...p.firstCandle, timestamp: shift(displacementTimestamp, -0.5) },
+      thirdCandle: { ...p.thirdCandle, timestamp: shift(displacementTimestamp, 0.5) }
+    } : { originCandle: { ...p.originCandle, timestamp: shift(displacementTimestamp, -0.5) } })
+  };
+  return { ...ltf, displacementTimestamp, retestTimestamp,
+    entryZone: { ...ltf.entryZone, provenance },
+    retestCandle: { ...ltf.retestCandle, timestamp: retestTimestamp } };
+}
 const goodLtfSell = {
   mss: "BEARISH", brokenSwingLow: 108, close: 107, displacement: true,
   mssTimestamp: 4, displacementTimestamp: 5, retestTimestamp: 6,
@@ -227,7 +244,7 @@ assert.equal(rawEvaluateCRT({
 const sessionRef = { ...ref, timestamp: "2026-11-30T12:00:00Z" };
 const canonicalWindowTestSweep = { ...buySweep, timestamp: "2026-11-30T13:30:00Z" };
 const canonicalWindowTestDistribution = { open: 102, high: 106, low: 101, close: 105, timestamp: "2026-11-30T15:00:00Z" };
-const canonicalWindowTestLtf = { ...goodLtfBuy, mssTimestamp: "2026-11-30T15:05:00Z", displacementTimestamp: "2026-11-30T15:10:00Z", retestTimestamp: "2026-11-30T15:15:00Z", retestCandle: { ...goodLtfBuy.retestCandle, timestamp: "2026-11-30T15:15:00Z" } };
+const canonicalWindowTestLtf = withZoneEvidenceTimes({ ...goodLtfBuy, mssTimestamp: "2026-11-30T15:05:00Z" }, "2026-11-30T15:10:00Z", "2026-11-30T15:15:00Z");
 const sessionResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_SWEEP", reference:sessionRef, sweep:canonicalWindowTestSweep, distributionCandle:canonicalWindowTestDistribution, sessionNames:["NEW_YORK_AM"], ltf:canonicalWindowTestLtf, nextBuySideLiquidity:118 });
 assert.equal(sessionResult.signal, "BUY");
 assert.equal(sessionResult.setup, "SESSION_SWEEP");
@@ -237,7 +254,7 @@ assert.equal(rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"SESSION_
 const mondayRange = { ...ref, timestamp:"2026-11-30T12:00:00Z" };
 const tuesdaySweep = { ...buySweep, timestamp:"2026-12-01T13:30:00Z" };
 const wednesdayDist = { ...canonicalWindowTestDistribution, timestamp:"2026-12-02T15:00:00Z" };
-const tuesdayLtf = { ...goodLtfBuy, mssTimestamp:"2026-12-02T15:05:00Z", displacementTimestamp:"2026-12-02T15:10:00Z", retestTimestamp:"2026-12-02T15:15:00Z", retestCandle: { ...goodLtfBuy.retestCandle, timestamp:"2026-12-02T15:15:00Z" } };
+const tuesdayLtf = withZoneEvidenceTimes({ ...goodLtfBuy, mssTimestamp:"2026-12-02T15:05:00Z" }, "2026-12-02T15:10:00Z", "2026-12-02T15:15:00Z");
 const tuesdayResult = rawEvaluateCRT({ model:"TIME_BASED_SESSION", sessionModel:"TUESDAY_REVERSAL", reference:mondayRange, sweep:tuesdaySweep, distributionCandle:wednesdayDist, sessionNames:["NEW_YORK_AM"], ltf:tuesdayLtf, nextBuySideLiquidity:118 });
 assert.equal(tuesdayResult.signal, "BUY");
 assert.equal(tuesdayResult.setup, "TUESDAY_REVERSAL");
@@ -543,13 +560,10 @@ const sessionCanonicalRegressionTimestamp = Date.parse("2026-11-28T07:00:00Z"); 
 const sessionCanonicalRegressionReference = { ...ref, timestamp: sessionCanonicalRegressionTimestamp - 7200000 };
 const sessionCanonicalRegressionSweep = { ...buySweep, timestamp: sessionCanonicalRegressionTimestamp };
 const sessionCanonicalRegressionDistribution = { open: 102, high: 105, low: 101, close: 104, timestamp: sessionCanonicalRegressionTimestamp + 3600000 };
-const sessionCanonicalRegressionLtf = {
+const sessionCanonicalRegressionLtf = withZoneEvidenceTimes({
   ...goodLtfBuy,
-  mssTimestamp: sessionCanonicalRegressionTimestamp + 7200000,
-  displacementTimestamp: sessionCanonicalRegressionTimestamp + 10800000,
-  retestTimestamp: sessionCanonicalRegressionTimestamp + 14400000,
-  retestCandle: { ...goodLtfBuy.retestCandle, timestamp: sessionCanonicalRegressionTimestamp + 14400000 }
-};
+  mssTimestamp: sessionCanonicalRegressionTimestamp + 7200000
+}, sessionCanonicalRegressionTimestamp + 10800000, sessionCanonicalRegressionTimestamp + 14400000);
 assert.equal(rawEvaluateCRT({
   model: "TIME_BASED_SESSION", reference: sessionCanonicalRegressionReference, sweep: sessionCanonicalRegressionSweep,
   distributionCandle: sessionCanonicalRegressionDistribution,
@@ -589,10 +603,8 @@ assert.equal(rawEvaluateCRT({
   sweep: { ...buySweep, timestamp: backtestSessionSweepOpen },
   killZoneTimestamp: backtestLtfSweepClose,
   options: { sessions: ["NEW_YORK_AM"] },
-  ltf: { ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000,
-    displacementTimestamp: backtestLtfSweepClose + 120000,
-    retestTimestamp: backtestLtfSweepClose + 180000,
-    retestCandle: { ...goodLtfBuy.retestCandle, timestamp: backtestLtfSweepClose + 180000 } }
+  ltf: withZoneEvidenceTimes({ ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000 },
+    backtestLtfSweepClose + 120000, backtestLtfSweepClose + 180000)
 }).signal, "BUY",
   "backtest must filter the actual LTF sweep/reclaim close in-session, not the HTF sweep candle open");
 assert.equal(rawEvaluateCRT({
@@ -601,10 +613,8 @@ assert.equal(rawEvaluateCRT({
   sweep: { ...buySweep, timestamp: backtestSessionSweepOpen },
   killZoneTimestamp: backtestSessionSweepOpen,
   options: { sessions: ["NEW_YORK_AM"] },
-  ltf: { ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000,
-    displacementTimestamp: backtestLtfSweepClose + 120000,
-    retestTimestamp: backtestLtfSweepClose + 180000,
-    retestCandle: { ...goodLtfBuy.retestCandle, timestamp: backtestLtfSweepClose + 180000 } }
+  ltf: withZoneEvidenceTimes({ ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000 },
+    backtestLtfSweepClose + 120000, backtestLtfSweepClose + 180000)
 }).reason, "KILL_ZONE_NOT_CONFIRMED",
   "HTF sweep candle open outside the kill-zone must not be used as the LTF session-confirmation timestamp");
 

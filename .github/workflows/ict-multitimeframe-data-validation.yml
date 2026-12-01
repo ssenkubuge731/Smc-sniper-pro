@@ -1,0 +1,15 @@
+name: ICT multi-timeframe aggregation checks (review only)
+on:
+  push:
+    branches: [review/ict-multitimeframe-data-validation-20261202]
+  workflow_dispatch:
+jobs:
+  timeframe-aggregation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run deterministic timeframe aggregation tests
+        run: node --test tests/ict-timeframe-aggregation.test.js

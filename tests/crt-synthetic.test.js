@@ -18,7 +18,11 @@ const goodLtfBuy = {
   mssIndex: 3,
   mssBrokenPivot: { type: "HIGH", price: 102, index: 0, timestamp: 2, confirmedAt: 1 },
   mssStopPivot: { type: "LOW", price: 99, index: 1, timestamp: 3, confirmedAt: 2 },
-  entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true },
+  entryZone: { type: "FVG", low: 100.8, high: 101.2, retested: true, provenance: { kind: "FVG",
+    firstCandle: { sourceIndex: 4, timestamp: 4.5, open: 100.6, high: 100.8, low: 100.4, close: 100.7, completed: true },
+    displacementCandle: { sourceIndex: 5, timestamp: 5, open: 101, high: 101.5, low: 100.9, close: 101.4, completed: true },
+    thirdCandle: { sourceIndex: 6, timestamp: 5.5, open: 101.3, high: 101.4, low: 101.2, close: 101.3, completed: true } } },
+  displacementBodyRatioThreshold: 0.6,
   retestCandle: { timestamp: 6, open: 101, high: 101.2, low: 100.8, close: 101, completed: true },
   currentPrice: 101, entryPrice: 101
 };
@@ -28,7 +32,11 @@ const goodLtfSell = {
   mssIndex: 3,
   mssBrokenPivot: { type: "LOW", price: 108, index: 0, timestamp: 2, confirmedAt: 1 },
   mssStopPivot: { type: "HIGH", price: 110, index: 1, timestamp: 3, confirmedAt: 2 },
-  entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true },
+  entryZone: { type: "OB", low: 108.8, high: 109.2, retested: true, provenance: { kind: "OB",
+    originCandle: { sourceIndex: 4, timestamp: 4.5, open: 109, high: 109.2, low: 108.8, close: 109.1, completed: true },
+    interveningCandles: [],
+    displacementCandle: { sourceIndex: 5, timestamp: 5, open: 109.1, high: 109.2, low: 108.7, close: 108.8, completed: true } } },
+  displacementBodyRatioThreshold: 0.6,
   retestCandle: { timestamp: 6, open: 109, high: 109.2, low: 108.8, close: 109, completed: true },
   currentPrice: 109, entryPrice: 109
 };
@@ -45,6 +53,11 @@ assert.equal(rawEvaluateCRT({ model: "TWO_CANDLE", reference: ref, sweep: buySwe
   ltf: { ...goodLtfBuy, retestCandle: { ...goodLtfBuy.retestCandle, timestamp: 5 } }
 }).reason, "LTF_RETEST_CANDLE_EVIDENCE_INVALID",
   "retest candle timestamp must be strictly after displacement");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...goodLtfBuy, entryZone: { type: "FVG", low: 99, high: 100, retested: true } }
+}).reason, "CRT_ENTRY_ZONE_PROVENANCE_INVALID",
+  "a plausible-looking zone without formation-candle provenance must be rejected");
 assert.equal(classifySweep(ref, buySweep).direction, "BUY");
 assert.equal(classifySweep(ref, sellSweep).direction, "SELL");
 assert.equal(classifySweep(ref, { ...buySweep, close: 99 }).reason,
@@ -457,7 +470,7 @@ assert.equal(evaluateCRT({
   "BUY stop must be below entry and entry must be inside the retested zone");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true,
-  ltf: { ...goodLtfBuy, currentPrice: 99.5, entryZone: { ...goodLtfBuy.entryZone, low: 99, high: 100 },
+  ltf: { ...goodLtfBuy, currentPrice: 99.5, entryZone: { ...goodLtfBuy.entryZone, low: 99, high: 100, provenance: { ...goodLtfBuy.entryZone.provenance, firstCandle: { ...goodLtfBuy.entryZone.provenance.firstCandle, high: 99 }, thirdCandle: { ...goodLtfBuy.entryZone.provenance.thirdCandle, low: 100 } } },
     retestCandle: { timestamp: 6, open: 99.5, high: 100, low: 99, close: 99.5, completed: true } }
 }).reason, "INVALID_ENTRY_OR_STOP_GEOMETRY",
   "entry must be inside the retested FVG/OB");

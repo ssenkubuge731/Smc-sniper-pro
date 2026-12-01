@@ -16,7 +16,7 @@ const candles = Array.from({length:17}, (_,i)=>({
 
 test("replay rejects incomplete, invalid chronological inputs and options",()=>{
  assert.equal(validateReplay({}), "REPLAY_INPUT_INCOMPLETE");
- assert.equal(validateReplay({instrument:"X",mode:"intraday",timeframe:"M5",config,candles:[...candles.slice(0,5),{...candles[5],timestamp:1]} }),"REPLAY_NOT_CHRONOLOGICAL");
+ assert.equal(validateReplay({instrument:"X",mode:"intraday",timeframe:"M5",config,candles:[...candles.slice(0,5),{...candles[5],timestamp:1}] }),"REPLAY_NOT_CHRONOLOGICAL");
  assert.equal(runICTReplay({instrument:"X",mode:"intraday",timeframe:"M5",config,candles:candles.slice(0,4)}).signal,"WAIT");
  assert.equal(runICTReplay({instrument:"X",mode:"intraday",timeframe:"M5",config,candles,windowCandles:4}).reason,"INVALID_REPLAY_OPTIONS");
  assert.equal(runICTReplay({instrument:"X",mode:"intraday",timeframe:"M5",config,candles,evaluationInterval:0}).reason,"INVALID_REPLAY_OPTIONS");

@@ -25,6 +25,7 @@ function confirmationHorizonMs(mode, htfName, ltfName) {
 const HOLDING_HORIZON_MS = { SCALPING: 24 * 3600000, INTRADAY: 5 * 24 * 3600000 };
 const LTF_OPTIONS = { pivotLeft: 2, pivotRight: 2, minimumDisplacementBodyRatio: 0.60 };
 const SESSIONS = ["LONDON_OPEN", "NEW_YORK_AM"];
+const MINIMUM_RR = 2; // Engine default gate; declared so alternative-stop eligibility is explicit.
 
 function parseCsv(text) {
   const lines = text.trim().split(/\r?\n/);
@@ -184,7 +185,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
       killZoneTimestamp: killZoneTimestamp,
       sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
-      options: { sessions: SESSIONS },
+      options: { sessions: SESSIONS, minimumRR: MINIMUM_RR },
       ltf: evidence.ltf
     });
     if (!["BUY", "SELL"].includes(signal.signal)) {
@@ -251,7 +252,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       mssStopWouldBeWider: mssRiskDistance !== null ? mssRiskDistance > riskDistance : null,
       rrToTp2: signal.rr, outcomes: targets,
       mssStopRrToTp2,
-      mssStopMeetsMinimumRR: mssStopRrToTp2 !== null && mssStopRrToTp2 >= (OPTIONS.minimumRR ?? 2),
+      mssStopMeetsMinimumRR: mssStopRrToTp2 !== null && mssStopRrToTp2 >= MINIMUM_RR,
       mssStopOutcomes: mssStopTargets
     });
   }

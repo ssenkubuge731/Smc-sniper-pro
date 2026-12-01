@@ -49,6 +49,7 @@ function runICTReplay(input = {}) {
   for (const s of snapshots) {
     counts[s.sequenceStatus || "NO_SEQUENCE"] = (counts[s.sequenceStatus || "NO_SEQUENCE"] || 0) + 1;
     reasonCounts[s.reason] = (reasonCounts[s.reason] || 0) + 1;
+  }
   const firstSequence = snapshots.find(s => s.sequenceStatus && s.sequenceStatus !== "WAITING_FOR_MSS" &&
     s.sequenceStatus !== "WAITING_FOR_DISPLACEMENT" && s.sequenceStatus !== "WAITING_FOR_FVG") || null;
   return {

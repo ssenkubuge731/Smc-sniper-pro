@@ -12,7 +12,7 @@ const {importHistoricalCSV}=require("./ict-csv-loader");
 const {diagnoseMSS}=require("./ict-mss-diagnostic");
 const {auditICTSequences}=require("./ict-sequence-audit");
 const {replayICTModel1}=require("./ict-model1-replay");
-const {summarizeTrades,aggregateMonthly}=require("./ict-model1-robustness");
+const {summarizeTrades,filterSinglePosition,aggregateMonthly}=require("./ict-model1-robustness");
 
 const files=process.argv.slice(2).filter(x=>!x.startsWith("--"));
 const costsArg=process.argv.find(x=>x.startsWith("--costs="));
@@ -47,7 +47,7 @@ for(const file of files){
    stopBufferPrice:0,roundTripCostPrice:cost
   });
   if(!replay.ok){console.error(JSON.stringify({month,cost,reason:"REPLAY_FAILED",detail:replay}));process.exit(1);}
-  scenarios[String(cost)]={...summarizeTrades(replay.trades,cost),rejectedCount:replay.rejectedCount};
+  const single=filterSinglePosition(replay.trades);\n  scenarios[String(cost)]={...summarizeTrades(replay.trades,cost),rejectedCount:replay.rejectedCount,\n   onePosition:summarizeTrades(single.accepted,cost),onePositionSkippedTrades:single.skipped};
  }
  months.push({
   month,candles:candles.length,firstTimestamp:candles[0].timestamp,lastTimestamp:candles.at(-1).timestamp,
@@ -79,7 +79,7 @@ const output={
   "Cost scenarios are illustrative fixed XAUUSD price-unit deductions, not measured broker spread or slippage.",
   "No ask-side execution, variable spread, slippage, commission, financing, session or news filters.",
   "Exploratory sequence detector thresholds remain unvalidated against a fully operationalized ICT rulebook.",
-  "Trade overlap is reported; this replay does not impose a portfolio concurrency or risk cap.",
+  "Both unconstrained overlapping trades and a one-position-at-a-time filter are reported; no lot sizing or portfolio drawdown simulation is applied.",
   "Historical simulation is not proof of future profitability and does not authorize live trading."
  ]
 };

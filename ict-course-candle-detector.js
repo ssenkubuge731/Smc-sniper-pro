@@ -130,7 +130,7 @@ function detectICTCourseCandles(input = {}) {
     orderBlockFound: 0, fvgFound: 0, overlapFound: 0, premiumDiscountPassed: 0,
     retestConfirmed: 0, validatorQualified: 0, validatorRejected: 0,
     mssWindowExpired: 0, displacementWindowExpired: 0, fvgWindowExpired: 0,
-    entryWindowExpired: 0, validatorRejectionReasons: {}
+    entryWindowExpired: 0, htfContextWaitReasons: {}, validatorRejectionReasons: {}
   };
 
   // Build the known-pivot set and liquidity pools incrementally. The previous
@@ -172,7 +172,12 @@ function detectICTCourseCandles(input = {}) {
     const contextResult = input.htfContext
       ? deriveICTContextAt({ ...input.htfContext, asOfTimestamp: sweep.timestamp })
       : { status: "READY", ...input.context };
-    if (contextResult.status !== "READY") continue;
+    if (contextResult.status !== "READY") {
+      const reason = contextResult.reason || "HTF_CONTEXT_NOT_READY";
+      stageDiagnostics.htfContextWaitReasons[reason] =
+        (stageDiagnostics.htfContextWaitReasons[reason] || 0) + 1;
+      continue;
+    }
     stageDiagnostics.contextReady++;
     const context = contextResult;
     // The course requires the manipulation sweep itself to occur inside the

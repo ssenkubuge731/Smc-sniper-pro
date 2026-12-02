@@ -41,7 +41,8 @@ function validateICTCourseSetup(input = {}, config = {}) {
   if (!allowed.length) return wait("UNSUPPORTED_MODE");
   if (!allowed.includes(tf)) return wait("ENTRY_TIMEFRAME_NOT_ALLOWED");
   const context = input.context || {};
-  if (!["D1", "H4"].includes(context.sourceTimeframe)) return wait("HTF_CONTEXT_SOURCE_REQUIRED");
+  const contextMap = { M1: ["M15"], M5: ["H1"], M15: ["H4"], M30: ["H4"], H1: ["H4", "D1"] };
+  if (!(contextMap[tf] || []).includes(context.sourceTimeframe)) return wait("HTF_CONTEXT_SOURCE_NOT_ALLOWED_FOR_ENTRY_TIMEFRAME");
   if (!["BULLISH", "BEARISH"].includes(context.bias)) return wait("HTF_BIAS_MISSING");
   if ((d === "BUY" && context.bias !== "BULLISH") || (d === "SELL" && context.bias !== "BEARISH"))
     return wait("HTF_CONTEXT_CONFLICT");

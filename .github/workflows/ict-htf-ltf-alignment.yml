@@ -1,0 +1,15 @@
+name: ICT HTF-LTF no-lookahead alignment tests (review only)
+on:
+  push:
+    branches: [review/ict-htf-ltf-alignment-20261202]
+  workflow_dispatch:
+jobs:
+  deterministic-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test HTF-LTF close-time alignment
+        run: node --test tests/ict-htf-ltf-alignment.test.js tests/ict-mtf-sequence-audit.test.js tests/ict-timeframe-aggregation.test.js

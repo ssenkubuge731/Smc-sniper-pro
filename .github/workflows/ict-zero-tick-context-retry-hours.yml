@@ -1,0 +1,45 @@
+name: ICT zero-tick context retry for incomplete hours (review only)
+on:
+  push:
+    branches: [review/ict-zero-tick-context-retry-hours-20261202]
+  workflow_dispatch:
+jobs:
+  retry-context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - hour: "2025-02-18T23:00:00Z"
+            month: "2025_02"
+          - hour: "2025-03-05T23:00:00Z"
+            month: "2025_03"
+          - hour: "2025-08-21T22:00:00Z"
+            month: "2025_08"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test decoder and zero-tick context helper
+        run: |
+          python -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py
+          python -m unittest tests/test_ict_zero_tick_context_forensics.py
+      - name: Download only this month's mirrored BID/ASK data
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for side in bid ask; do
+            curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 15 --max-time 120 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/$side/m1/xauusd_${side}_m1_${{ matrix.month }}.csv" --output "data/historical/$side/xauusd_${side}_m1_${{ matrix.month }}.csv"
+            test -s "data/historical/$side/xauusd_${side}_m1_${{ matrix.month }}.csv"
+          done
+      - name: Retry direct tick context for this one UTC hour
+        run: python ict_zero_tick_context_forensics.py --hours "${{ matrix.hour }}" --output "ict-zero-tick-context-retry-${{ matrix.month }}.json"
+      - name: Upload complete or partial one-hour report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-zero-tick-context-retry-${{ matrix.month }}
+          path: ict-zero-tick-context-retry-${{ matrix.month }}.json
+          if-no-files-found: warn

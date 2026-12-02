@@ -1,6 +1,6 @@
 /**
  * Dedicated ICT Model 1 historical XAUUSD M1 replay.
- * Research-only: uses existing diagnostic sequence detector, then scores
+ * Research-only: uses existing diagnostic sequence detector, then scores (review workflow wiring verified).
  * only Sweep -> MSS -> displacement -> FVG -> retest -> close confirmation.
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  */

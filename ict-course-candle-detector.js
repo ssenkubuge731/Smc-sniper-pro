@@ -146,7 +146,9 @@ function detectICTCourseCandles(input = {}) {
     if (!mss) continue;
 
     let displacement = null;
-    for (let k = mss.index; k < candles.length; k++) {
+    // Keep MSS and displacement as separate, chronologically confirmed events.
+    // A single candle cannot satisfy both stages in the course validator.
+    for (let k = mss.index + 1; k < candles.length; k++) {
       if (detectDisplacement(candles[k], sweep.direction, config.displacementBodyRatio, config.minimumDisplacementRange)) {
         displacement = { confirmed: true, direction: sweep.direction, timestamp: candles[k].timestamp, index: k };
         break;

@@ -48,7 +48,7 @@ const specs = {
   M5: { entry: "M5", context: "H1" },
   M15: { entry: "M15", context: "H4" },
   M30: { entry: "M30", context: "H4" },
-  H1: { entry: "H1", context: "H4" }
+  H1: { entry: "H1", context: "D1" }
 };
 const timeframes = {};
 for (const [tf, spec] of Object.entries(specs)) {

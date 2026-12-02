@@ -6,7 +6,7 @@
 "use strict";
 
 const MINUTE_MS = 60_000;
-const TIMEFRAME_MINUTES = Object.freeze({ M1: 1, M5: 5, M15: 15, M30: 30, H1: 60 });
+const TIMEFRAME_MINUTES = Object.freeze({ M1: 1, M5: 5, M15: 15, M30: 30, H1: 60, H4: 240, D1: 1440 });
 
 function aggregateM1Candles(candles, timeframe) {
   const minutes = TIMEFRAME_MINUTES[timeframe];

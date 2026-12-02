@@ -356,19 +356,43 @@ function deriveSweepBPRObservations(candles, sweeps) {
         if (gaps[a].direction === gaps[b].direction) continue;
         const overlap = detectBPR(gaps[a], gaps[b]);
         if (!overlap) continue;
+        const formationIndex = Math.max(gaps[a].index, gaps[b].index);
+        const formationTimestamp = candles[formationIndex].timestamp;
+        const midpoint = (overlap.lower + overlap.upper) / 2;
+        const retests = [];
+        const midpointCrossings = [];
+        for (let i = formationIndex + 1; i < candles.length; i += 1) {
+          const candle = candles[i];
+          if (candle.high >= overlap.lower && candle.low <= overlap.upper) {
+            retests.push({ index: i, timestamp: candle.timestamp,
+              close: candle.close, midpointSide: candle.close > midpoint ? "ABOVE"
+                : candle.close < midpoint ? "BELOW" : "AT_MIDPOINT" });
+          }
+          const previousClose = candles[i - 1].close;
+          if ((previousClose < midpoint && candle.close >= midpoint) ||
+              (previousClose > midpoint && candle.close <= midpoint)) {
+            midpointCrossings.push({ index: i, timestamp: candle.timestamp,
+              from: previousClose < midpoint ? "BELOW" : "ABOVE",
+              to: candle.close > midpoint ? "ABOVE" : "AT_MIDPOINT_OR_BELOW" });
+          }
+        }
         results.push({
           model: "SWEEP_BPR",
-          status: "BPR_OBSERVED_RULES_PENDING",
+          status: retests.length ? "BPR_RETEST_OBSERVED_RULES_PENDING" : "BPR_OBSERVED_RULES_PENDING",
           signal: "WAIT",
           direction: null,
           directionStatus: "OWNER_DIRECTION_RULE_REQUIRED",
           sweep: { ...sweep },
           bullishFVG: gaps[a].direction === "BUY" ? gaps[a] : gaps[b],
           bearishFVG: gaps[a].direction === "SELL" ? gaps[a] : gaps[b],
-          bpr: { ...overlap, midpoint: (overlap.lower + overlap.upper) / 2,
-            confirmed: true, timestamp: Math.max(gaps[a].timestamp, gaps[b].timestamp) },
+          bpr: { ...overlap, midpoint, confirmed: true, timestamp: formationTimestamp,
+            formationIndex, lifecycle: "OBSERVED_NO_APPROVED_INVALIDATION_RULE" },
           fvgIndices: [gaps[a].index, gaps[b].index],
-          reason: "BPR_OVERLAP_OBSERVED_DIRECTION_RULE_PENDING"
+          retests,
+          midpointCrossings,
+          midpointCrossed: midpointCrossings.length > 0,
+          reason: retests.length ? "BPR_RETEST_OBSERVED_ENTRY_RULE_PENDING"
+            : "BPR_OVERLAP_OBSERVED_DIRECTION_RULE_PENDING"
         });
       }
     }

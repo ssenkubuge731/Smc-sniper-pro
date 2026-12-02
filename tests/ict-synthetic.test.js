@@ -7,7 +7,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");\nconst { deriveSweepBPRObservations } = require("../ict-market-data");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -321,6 +321,51 @@ test("BPR fails closed on reversed bounds, wrong polarity, and edge-only contact
     { direction: "BUY", lower: 10, upper: 12 },
     { direction: "SELL", lower: 11, upper: 13 }
   ).midpoint, 11.5);
+});
+
+
+test("raw candle sweep plus BPR detector finds two later overlapping opposite FVGs and stays WAIT", () => {
+  const candles = [
+    { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 10, high: 12, low: 9, close: 11 },
+    { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
+    { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
+    { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },
+    { timestamp: 7000, open: 10, high: 11, low: 9, close: 10 }
+  ];
+  const models = deriveSweepBPRObservations(candles, [
+    { direction: "BUY", level: 9, timestamp: 1000, index: 0 }
+  ]);
+  assert.equal(models.length, 1);
+  assert.equal(models[0].model, "SWEEP_BPR");
+  assert.equal(models[0].signal, "WAIT");
+  assert.equal(models[0].direction, null);
+  assert.deepEqual(models[0].bpr, {
+    lower: 11, upper: 12, midpoint: 11.5, type: "BPR",
+    confirmed: true, timestamp: 7000
+  });
+});
+
+test("raw candle sweep plus BPR detector rejects edge-only overlap and gaps formed before sweep", () => {
+  const candles = [
+    { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 10, high: 12, low: 9, close: 11 },
+    { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
+    { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
+    { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },
+    { timestamp: 7000, open: 10, high: 12, low: 9, close: 10 }
+  ];
+  assert.equal(deriveSweepBPRObservations(candles, [
+    { direction: "BUY", timestamp: 1000, index: 0 }
+  ]).length, 0);
+  assert.equal(deriveSweepBPRObservations(candles, [
+    { direction: "BUY", timestamp: 6500, index: 5 }
+  ]).length, 0);
+  assert.equal(deriveSweepBPRObservations(candles, [
+    { direction: "BUY", timestamp: 1000, index: 0, ambiguous: true }
+  ]).length, 0);
 });
 
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {

@@ -1,0 +1,34 @@
+name: ICT complete direct Dukascopy feed re-audit (review only)
+on:
+  push:
+    branches: [review/ict-complete-direct-feed-reaudit-20261202]
+  workflow_dispatch:
+jobs:
+  direct-feed-reaudit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test BI5 decoder and minute aggregation
+        run: python -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py
+      - name: Download all mirrored BID/ASK months used by the 26-hour audit
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for month in 2025_01 2025_02 2025_03 2025_04 2025_05 2025_06 2025_08 2025_12; do
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/ask/m1/xauusd_ask_m1_${month}.csv" --output "data/historical/ask/xauusd_ask_m1_${month}.csv"
+            test -s "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            test -s "data/historical/ask/xauusd_ask_m1_${month}.csv"
+          done
+      - name: Re-run all 26 previously affected UTC hours, including recovered 503 hours
+        run: python ict_dukascopy_direct_feed_crosscheck.py --output ict-dukascopy-complete-direct-feed-reaudit-2025.json
+      - name: Upload complete or partial forensic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-dukascopy-complete-direct-feed-reaudit-2025
+          path: ict-dukascopy-complete-direct-feed-reaudit-2025.json
+          if-no-files-found: warn

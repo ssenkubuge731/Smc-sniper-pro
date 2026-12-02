@@ -53,13 +53,43 @@ jobs:
           done
       - name: Run course-based parameter sensitivity on January 2025 BID candles
         run: node ict-course-parameter-sweep.js data/raw/xauusd_bid_m1_2025_01.csv > reports/ict-course-parameter-sensitivity-2025-01.json
-      - name: Aggregate results by timeframe without joining months
+      - name: Build chronological full-year BID history with one CSV header
+        run: |
+          head -n 1 data/raw/xauusd_bid_m1_2025_01.csv > data/raw/xauusd_bid_m1_2025_full.csv
+          for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            tail -n +2 "data/raw/xauusd_bid_m1_2025_${month}.csv" >> data/raw/xauusd_bid_m1_2025_full.csv
+          done
+          test -s data/raw/xauusd_bid_m1_2025_full.csv
+      - name: Run course-based ICT replay across full-year history with HTF warm-up
+        run: |
+          cat > reports/ict-course-baseline-2025.json <<'EOF'
+          {
+            "swingLookback": 3,
+            "liquidityTolerance": 0.2,
+            "displacementBodyRatio": 0.6,
+            "minimumDisplacementRange": 0.5,
+            "stopBuffer": 0.1,
+            "maximumSetupAgeBars": 20,
+            "maximumHoldBars": 20,
+            "sessionTimezone": "America/New_York",
+            "killZoneWindows": [
+              { "start": "20:00", "end": "00:00" },
+              { "start": "02:00", "end": "05:00" }
+            ],
+            "htfPivotLookback": 2,
+            "minimumRiskReward": 2.5
+          }
+          EOF
+          node ict-course-replay-runner.js data/raw/xauusd_bid_m1_2025_full.csv reports/ict-course-baseline-2025.json > reports/ict-course-mtf-outcomes-2025-full-year.json
+      - name: Aggregate legacy proxy results by timeframe without joining months
         run: node ict-mtf-outcome-year-aggregate.js reports/ict-mtf-outcomes-2025-*.json | tee ict-mtf-outcomes-2025-full-year.json
       - uses: actions/upload-artifact@v4
         with:
-          name: ict-legacy-proxy-outcomes-2025
+          name: ict-2025-replay-reports
           path: |
             reports/ict-mtf-outcomes-2025-*.json
             ict-mtf-outcomes-2025-full-year.json
             reports/ict-course-parameter-sensitivity-2025-01.json
+            reports/ict-course-baseline-2025.json
+            reports/ict-course-mtf-outcomes-2025-full-year.json
           if-no-files-found: error

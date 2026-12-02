@@ -43,6 +43,10 @@ test("repository inventory covers all branches, open PRs, recent commits and wor
 test("latest CRT stop-audit branch is checked and all CRT tests are discovered", () => {
   assert.match(workflow, /review\/crt-mss-stop-audit-20261201/);
   assert.match(workflow, /crt_tests=\(crt-review\/tests\/crt\*\.test\.js/);
+  assert.match(workflow, /CRT-MT5-combined/);
+  assert.match(workflow, /CRT-Worker-syntax/);
+  assert.match(workflow, /CRT-wrangler-config/);
+  assert.match(workflow, /CRT-workflow-/);
 });
 
 test("latest ICT MTF validation branch and all ICT tests are checked", () => {

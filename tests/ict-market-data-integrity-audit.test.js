@@ -15,7 +15,7 @@ test("parses timestamped M1 OHLC CSV",()=>{
 test("accepts complete paired bid ask month with positive spread and valid OHLC",()=>{
  const {bid,ask}=paired();
  const r=auditMonth(bid,ask,"2025-01");
- assert.equal(r.ok,true);assert.equal(r.timestampMismatch,0);assert.equal(r.bidRows,count);
+ assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.timestampMismatch,0);assert.equal(r.bidRows,count);
  assert.ok(Math.abs(r.closeSpread.p50-0.1)<1e-9);
 });
 test("flags timestamp gaps, malformed OHLC and crossed bid ask",()=>{
@@ -30,5 +30,5 @@ test("reports long flat market-closure runs separately from structural errors",(
  const bid=Array.from({length:count},(_,i)=>({timestamp:start+i*60000,open:10,high:10,low:10,close:10}));
  const ask=Array.from({length:count},(_,i)=>({timestamp:start+i*60000,open:10.1,high:10.1,low:10.1,close:10.1}));
  const r=auditMonth(bid,ask,"2025-01");
- assert.equal(r.ok,true);assert.equal(r.flatBars,count);assert.equal(r.longFlatRunCount,1);
+ assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.flatBars,count);assert.equal(r.longFlatRunCount,1);
 });

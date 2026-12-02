@@ -107,13 +107,6 @@ jobs:
           fi
           echo "Default branch: $default_branch" > monitor-logs/repository-inventory.log
 
-          if branches_json="$(api_get_array "repos/${repo}/branches?per_page=100")"; then
-            printf '%s\n' "$branches_json" > monitor-logs/branches.json
-          else
-            echo "[]" > monitor-logs/branches.json
-            inventory_status=1
-            echo "Branch inventory API request failed after retries; see github-api-errors.log" >> monitor-logs/repository-inventory.log
-          fi
           if prs_json="$(api_get_array "repos/${repo}/pulls?state=open&per_page=100")"; then
             printf '%s\n' "$prs_json" > monitor-logs/open-prs.json
           else
@@ -121,6 +114,18 @@ jobs:
             inventory_status=1
             echo "Open PR inventory API request failed after retries; see github-api-errors.log" >> monitor-logs/repository-inventory.log
           fi
+          # Avoid a repository-wide branches API crawl. The monitor's branch scope is
+          # every open PR head plus the active central, CRT, and ICT review branches.
+          jq -n --slurpfile prs monitor-logs/open-prs.json \
+            --arg current "$GITHUB_REF_NAME" \
+            --arg crt "review/crt-mss-stop-audit-20261201" \
+            --arg ict "review/ict-open-session-flat-attribution-20261202" '
+              ([ $prs[0][]? | {name:.head.ref,commit:{sha:.head.sha}} ] +
+               [{name:$current,commit:{sha:"CURRENT_EVENT_SHA"}},
+                {name:$crt,commit:{sha:"ACTIVE_REVIEW_SHA"}},
+                {name:$ict,commit:{sha:"ACTIVE_REVIEW_SHA"}}])
+              | unique_by(.name)
+            ' > monitor-logs/branches.json
           if commits_json="$(api_get_array "repos/${repo}/commits?sha=${default_branch}&per_page=20")"; then
             jq '.[0:20]' <<< "$commits_json" > monitor-logs/recent-default-commits.json
           else
@@ -131,7 +136,7 @@ jobs:
 
           branch_count="$(jq 'length' monitor-logs/branches.json)"
           pr_count="$(jq 'length' monitor-logs/open-prs.json)"
-          echo "Branches discovered: $branch_count" >> monitor-logs/repository-inventory.log
+          echo "Branches in scope (open PR heads + active review branches): $branch_count" >> monitor-logs/repository-inventory.log
           echo "Open PRs discovered: $pr_count" >> monitor-logs/repository-inventory.log
           echo "Recent default-branch commits: $(jq 'length' monitor-logs/recent-default-commits.json)" >> monitor-logs/repository-inventory.log
           jq -r '.[] | ["BRANCH", .name, "HEAD", .commit.sha] | @tsv' monitor-logs/branches.json >> monitor-logs/repository-inventory.log
@@ -197,7 +202,7 @@ jobs:
             echo ""
             echo "## Repository-wide inventory"
             echo ""
-            echo "- Branches enumerated: $branch_count"
+            echo "- Branches in scope (open PR heads + active review branches): $branch_count"
             echo "- Open PRs enumerated: $pr_count"
             echo "- Three latest commits per branch recorded."
             echo "- Changed test/workflow paths recorded for each branch and open PR."

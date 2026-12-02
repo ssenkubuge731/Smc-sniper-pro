@@ -17,7 +17,7 @@ test("HTF context only uses fully completed bars before the lower-timeframe even
  assert.notEqual(result.lastCompletedBarTimestamp,trend[10].timestamp);
 });
 test("rejects unsupported HTF sources and insufficient history",()=>{
- assert.equal(deriveICTContextAt({sourceTimeframe:"M15"}).reason,"HTF_SOURCE_MUST_BE_D1_OR_H4");
+ assert.equal(deriveICTContextAt({sourceTimeframe:"M15"}).reason,"HTF_SOURCE_TIMEFRAME_NOT_SUPPORTED");
  const r=deriveICTContextAt({sourceTimeframe:"H4",asOfTimestamp:trend[3].timestamp+4*H,pivotLookback:1,candles:trend.slice(0,4)});
  assert.equal(r.status,"WAIT");
 });

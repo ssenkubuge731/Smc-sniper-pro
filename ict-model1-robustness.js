@@ -22,18 +22,25 @@ function summarizeTrades(trades, costPrice) {
     maxConcurrent=Math.max(maxConcurrent,concurrent);
     if(concurrent>1)overlappingTrades++;
   }
-  return {
-    costPrice,tradeCount:trades.length,wins,losses,breakeven,
+  return {costPrice,tradeCount:trades.length,wins,losses,breakeven,
     winRatePct:trades.length?+(wins/trades.length*100).toFixed(2):null,
     totalNetR:+netR.toFixed(5),
     expectancyNetR:trades.length?+(netR/trades.length).toFixed(5):null,
-    byOutcome,byDirection,maxConcurrentTrades:maxConcurrent,
-    tradesInAnyOverlap:overlappingTrades
-  };
+    byOutcome,byDirection,maxConcurrentTrades:maxConcurrent,tradesInAnyOverlap:overlappingTrades};
 }
-function aggregateMonthly(months,costPrice){
-  const rows=months.map(m=>m.scenarios[String(costPrice)]);
-  const sum=(key)=>rows.reduce((s,r)=>s+(r[key]||0),0);
+function filterSinglePosition(trades){
+  const ordered=[...trades].sort((a,b)=>a.entryIndex-b.entryIndex||
+    (a.sweepIndex??0)-(b.sweepIndex??0));
+  const accepted=[];let lastExit=-Infinity,skipped=0;
+  for(const t of ordered){
+    const exitIndex=t.entryIndex+t.barsHeld-1;
+    if(t.entryIndex>lastExit){accepted.push(t);lastExit=exitIndex;}
+    else skipped++;
+  }
+  return {accepted,skipped};
+}
+function combineRows(rows,costPrice){
+  const sum=key=>rows.reduce((s,r)=>s+(r[key]||0),0);
   const tradeCount=sum("tradeCount"),wins=sum("wins"),losses=sum("losses"),breakeven=sum("breakeven");
   const totalNetR=rows.reduce((s,r)=>s+r.totalNetR,0);
   const byOutcome={TARGET:0,STOP:0,TIMEOUT:0,CENSORED:0};
@@ -54,4 +61,11 @@ function aggregateMonthly(months,costPrice){
     maxConcurrentTrades:Math.max(0,...rows.map(r=>r.maxConcurrentTrades)),
     tradesInAnyOverlap:sum("tradesInAnyOverlap")};
 }
-module.exports={summarizeTrades,aggregateMonthly};
+function aggregateMonthly(months,costPrice){
+  const rows=months.map(m=>m.scenarios[String(costPrice)]);
+  const result=combineRows(rows,costPrice);
+  result.onePosition=combineRows(rows.map(r=>r.onePosition),costPrice);
+  result.onePositionSkippedTrades=rows.reduce((s,r)=>s+r.onePositionSkippedTrades,0);
+  return result;
+}
+module.exports={summarizeTrades,filterSinglePosition,aggregateMonthly};

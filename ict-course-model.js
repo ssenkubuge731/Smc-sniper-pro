@@ -68,8 +68,12 @@ function validateICTCourseSetup(input = {}, config = {}) {
     return wait("DISPLACEMENT_NOT_CONFIRMED");
   if (input.fvg.direction !== d || !finite(input.fvg.low) || !finite(input.fvg.high) || input.fvg.low >= input.fvg.high)
     return wait("FVG_INVALID");
-  if (input.orderBlock.direction !== d || !finite(input.orderBlock.low) || !finite(input.orderBlock.high) ||
-      input.orderBlock.low >= input.orderBlock.high) return wait("ORDER_BLOCK_INVALID");
+  if (input.orderBlock.direction !== d ||
+      input.orderBlock.originDirection !== (d === "BUY" ? "SELL" : "BUY") ||
+      time(input.orderBlock.originTimestamp) === null || time(input.orderBlock.originTimestamp) >= times[2] ||
+      !finite(input.orderBlock.low) || !finite(input.orderBlock.high) ||
+      input.orderBlock.low >= input.orderBlock.high)
+    return wait("ORDER_BLOCK_INVALID_OR_NOT_PRE_DISPLACEMENT");
   const zone = overlap(input.fvg, input.orderBlock);
   if (!zone) return wait("OB_FVG_NO_OVERLAP");
   const equilibrium = (context.rangeLow + context.rangeHigh) / 2;

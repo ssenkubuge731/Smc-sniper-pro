@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'ict-mtf-outcome-replay-runner.js'
+      - 'ict-course-replay-runner.js'
       - 'ict-mtf-outcome-year-aggregate.js'
       - 'ict-timeframe-aggregation.js'
       - 'ict-csv-loader.js'
@@ -30,6 +31,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check course-based replay runner syntax
+        run: node --check ict-course-replay-runner.js
       - name: Run ICT replay and aggregation regression tests
         run: node --test tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js tests/ict-htf-context.test.js
       - name: Download and replay each 2025 month independently

@@ -118,7 +118,7 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
     for (const direction of ["BUY", "SELL"]) {
       const smt = detectSwingSMTDivergence(primaryCandles, comparisonCandles,
         pivots, comparisonPivots, i, direction, pair.relationship || "POSITIVE");
-      if (!smt || smt.confirmedAtIndex !== i) continue;
+      if (!smt || smt.confirmedAtIndex + 1 !== i) continue;
       const pivotType = direction === "BUY" ? "HIGH" : "LOW";
       const structure = pivots
         .filter((p) => p.type === pivotType && p.confirmedAtIndex < i)
@@ -302,7 +302,7 @@ function detectSwingSMTDivergence(primaryCandles, comparisonCandles,
   const eligible = (pivots, type) => pivots.filter((pivot) =>
     pivot.type === type && Number.isInteger(pivot.index) &&
     Number.isInteger(pivot.confirmedAtIndex) &&
-    pivot.confirmedAtIndex <= observationIndex
+    pivot.confirmedAtIndex < observationIndex
   );
   const primary = eligible(primaryPivots, primaryType);
   const comparison = eligible(comparisonPivots, comparisonType);

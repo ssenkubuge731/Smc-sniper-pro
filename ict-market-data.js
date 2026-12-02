@@ -97,8 +97,11 @@ function validateInput(input) {
  * on instrument A. The IFVG must invert after the MSS and agree with SMT.
  * This remains an observation only, never an executable signal.
  */
-function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLookback) {
-  if (!validSeries(primaryCandles) || !validSeries(comparisonCandles) ||
+function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLookback, pair = {}) {
+  if (!pair || typeof pair.primaryInstrument !== "string" || !pair.primaryInstrument.trim() ||
+      typeof pair.comparisonInstrument !== "string" || !pair.comparisonInstrument.trim() ||
+      pair.primaryInstrument === pair.comparisonInstrument ||
+      !validSeries(primaryCandles) || !validSeries(comparisonCandles) ||
       primaryCandles.length !== comparisonCandles.length ||
       !Number.isInteger(swingLookback) || swingLookback < 1) return [];
   for (let i = 0; i < primaryCandles.length; i += 1) {
@@ -125,7 +128,7 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
         observations.push({ model: "SMT_MSS_IFVG", status: "WAITING_FOR_MSS",
           signal: "WAIT", direction, smt: { ...smt, confirmed: true, index: i,
             timestamp: primaryCandles[i].timestamp }, mss: null, ifvg: null,
-          reason: "NO_PRE_SMT_STRUCTURE" });
+          pair: { ...pair }, reason: "NO_PRE_SMT_STRUCTURE" });
         continue;
       }
 
@@ -141,7 +144,7 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
         observations.push({ model: "SMT_MSS_IFVG", status: "WAITING_FOR_MSS",
           signal: "WAIT", direction, smt: { ...smt, confirmed: true, index: i,
             timestamp: primaryCandles[i].timestamp }, mss: null, ifvg: null,
-          reason: "WAITING_FOR_MSS" });
+          pair: { ...pair }, reason: "WAITING_FOR_MSS" });
         continue;
       }
 
@@ -173,6 +176,7 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
         mss,
         originalFVG,
         ifvg,
+        pair: { ...pair },
         reason: ifvg ? "PATTERN_OBSERVED_ENTRY_RULES_PENDING" : "WAITING_FOR_DIRECTIONAL_IFVG"
       });
     }
@@ -348,10 +352,12 @@ function analyzeICTCandles(input = {}) {
     if (typeof error === "object") return { strategy: "ICT", signal: "WAIT", ...error };
     return { strategy: "ICT", signal: "WAIT", reason: error };
   }
-  const { instrument, mode, timeframe, candles, config } = input;
+  const { instrument, mode, timeframe, candles, config, comparisonInstrument, comparisonCandles } = input;
   const observations = deriveICTSequence(candles, config);
+  const smtMSSIFVGModels = deriveSMTMSSIFVGObservations(candles, comparisonCandles,
+    config.swingLookback, { primaryInstrument: instrument, comparisonInstrument });
   const reason = observations.latestSequence?.reason || "NO_CONFIRMED_LIQUIDITY_SWEEP";
-  return { strategy: "ICT", signal: "WAIT", reason, instrument, mode, timeframe, observations };
+  return { strategy: "ICT", signal: "WAIT", reason, instrument, mode, timeframe, observations, smtMSSIFVGModels };
 }
 
 module.exports = {

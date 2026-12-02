@@ -22,6 +22,8 @@ const baseline = {
   minimumDisplacementRange: 0.5,
   stopBuffer: 0.1,
   maximumSetupAgeBars: 20,
+  // Preserve the prior replay horizon as an explicit research setting; not a course rule.
+  maximumHoldBars: 20,
   sessionTimezone: "America/New_York",
   // User-confirmed NY clock windows: Asia 20:00-00:00; London 02:00-05:00.
   // NY AM remains unconfigured because exact instrument hours were not approved.

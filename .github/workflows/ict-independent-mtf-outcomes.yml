@@ -6,6 +6,8 @@ on:
     paths:
       - 'ict-mtf-outcome-replay-runner.js'
       - 'ict-course-replay-runner.js'
+      - 'ict-course-replay-core.js'
+      - 'tests/ict-course-replay-core.test.js'
       - 'ict-mtf-outcome-year-aggregate.js'
       - 'ict-timeframe-aggregation.js'
       - 'ict-csv-loader.js'
@@ -34,8 +36,8 @@ jobs:
       - name: Check course-based replay runner syntax
         run: node --check ict-course-replay-runner.js
       - name: Run ICT replay and aggregation regression tests
-        run: node --test tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js tests/ict-htf-context.test.js
-      - name: Download and replay each 2025 month independently
+        run: node --test tests/ict-course-replay-core.test.js tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js tests/ict-htf-context.test.js
+      - name: Download and replay legacy proxy each 2025 month independently (not course-based ICT)
         run: |
           mkdir -p data/raw reports
           for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
@@ -49,7 +51,7 @@ jobs:
         run: node ict-mtf-outcome-year-aggregate.js reports/ict-mtf-outcomes-2025-*.json | tee ict-mtf-outcomes-2025-full-year.json
       - uses: actions/upload-artifact@v4
         with:
-          name: ict-independent-mtf-outcomes-2025
+          name: ict-legacy-proxy-outcomes-2025
           path: |
             reports/ict-mtf-outcomes-2025-*.json
             ict-mtf-outcomes-2025-full-year.json

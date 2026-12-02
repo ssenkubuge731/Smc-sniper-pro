@@ -96,7 +96,7 @@ jobs:
             [ -z "$branch" ] && continue
             encoded_branch="$(jq -rn --arg value "$branch" '$value | @uri')"
             if commits_json="$(gh api "repos/${repo}/commits?sha=${encoded_branch}&per_page=3" 2>/dev/null)"; then
-              jq -r --arg branch "$branch" '["BRANCH", $branch, .sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv' <<< "$commits_json" >> monitor-logs/recent-branch-commits.log
+              jq -r --arg branch "$branch" '.[] | ["BRANCH", $branch, .sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv' <<< "$commits_json" >> monitor-logs/recent-branch-commits.log
             else
               echo "BRANCH $branch | RECENT_COMMITS_UNAVAILABLE" >> monitor-logs/recent-branch-commits.log
               inventory_status=1

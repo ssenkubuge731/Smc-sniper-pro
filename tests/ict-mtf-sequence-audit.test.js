@@ -20,8 +20,8 @@ test("segmenting uses the selected timeframe interval",()=>{
 test("rejects invalid chronology and invalid OHLC before auditing",()=>{
  const t=Date.parse("2025-01-06T14:00:00Z"),c=Array.from({length:10},(_,i)=>({timestamp:t+i*60000,open:1,high:2,low:0,close:1}));
  assert.equal(auditICTMultiTimeframes(c.slice(0,7)).reason,"INSUFFICIENT_M1_CANDLES");
- assert.equal(auditICTMultiTimeframes([...c.slice(0,5),{...c[5],timestamp:c[3].timestamp},...c.slice(6)]).reason,"INVALID_OR_NON_CHRONOLOGICAL");
- assert.equal(auditICTMultiTimeframes([...c.slice(0,5),{...c[5],high:0.5},...c.slice(6)]).reason,"INVALID_OR_NON_CHRONOLOGICAL");
+ assert.equal(auditICTMultiTimeframes([...c.slice(0,5),{...c[5],timestamp:c[3].timestamp},...c.slice(6)]).reason,"INVALID_OR_NON_CHRONOLOGICAL_M1");
+ assert.equal(auditICTMultiTimeframes([...c.slice(0,5),{...c[5],high:0.5},...c.slice(6)]).reason,"INVALID_OR_NON_CHRONOLOGICAL_M1");
 });
 test("audits independent timeframes and does not claim cross-timeframe confluence",()=>{
  const t=Date.parse("2025-01-06T14:00:00Z"),c=Array.from({length:180},(_,i)=>{

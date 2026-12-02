@@ -1,0 +1,40 @@
+name: ICT independent multi-timeframe sequence audit (review only)
+on:
+  push:
+    branches: [review/ict-mtf-sequence-audit-20261202]
+  workflow_dispatch:
+jobs:
+  deterministic-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run MTF sequence audit tests
+        run: node --test tests/ict-mtf-sequence-audit.test.js tests/ict-timeframe-aggregation.test.js tests/ict-xauusd-session-filter.test.js
+  historical-mtf-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download 2025 XAUUSD BID M1 history
+        run: |
+          mkdir -p data/historical/bid
+          for month in 2025_01 2025_02 2025_03 2025_04 2025_05 2025_06 2025_07 2025_08 2025_09 2025_10 2025_11 2025_12; do
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            test -s "data/historical/bid/xauusd_bid_m1_${month}.csv"
+          done
+      - name: Run independent M1 M5 M15 M30 H1 sequence audit
+        run: |
+          for file in data/historical/bid/*.csv; do
+            node ict-mtf-sequence-audit.js "$file" > "${file##*/}.mtf-audit.json"
+          done
+          node -e 'const fs=require("fs");const files=fs.readdirSync(".").filter(x=>x.endsWith(".csv.mtf-audit.json"));const reports=files.map(f=>({file:f,result:JSON.parse(fs.readFileSync(f,"utf8"))}));fs.writeFileSync("ict-mtf-sequence-audit-2025.json",JSON.stringify({ok:true,months:reports},null,2));'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-independent-mtf-sequence-audit-2025
+          path: ict-mtf-sequence-audit-2025.json
+          if-no-files-found: error

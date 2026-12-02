@@ -82,17 +82,17 @@ def compare_hour(hour_iso, mirror_bid, mirror_ask):
     url=f"{BASE}/{d.year}/{d.month-1:02d}/{d.day:02d}/{d.hour:02d}h_ticks.bi5"
     req=urllib.request.Request(url,headers={"User-Agent":"SMC-Sniper-Pro-research-audit/1.0"})
     raw=None; status=None; last_error=None
-    for attempt,delay in enumerate((0,10,30,60),start=1):
+    for attempt,delay in enumerate((0,5),start=1):
         if delay: time.sleep(delay)
         try:
-            with urllib.request.urlopen(req,timeout=90) as response:
+            with urllib.request.urlopen(req,timeout=30) as response:
                 raw=response.read(); status=response.status
             break
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
             last_error=str(e)
-            if attempt==4: break
+            if attempt==2: break
     if raw is None:
-        return {"hourUtc":hour_iso,"url":url,"downloadError":last_error,"attempts":4}
+        return {"hourUtc":hour_iso,"url":url,"downloadError":last_error,"attempts":2}
     time.sleep(2)
     ticks=decode_bi5(raw,start) if raw else []
     direct=aggregate_ticks(ticks)

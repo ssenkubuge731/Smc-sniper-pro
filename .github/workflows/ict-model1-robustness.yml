@@ -36,3 +36,5 @@ jobs:
 # Aggregation regression coverage is included in tests/ict-model1-robustness.test.js
 
 # Portfolio-constrained one-position replay is included in the report.
+
+# Verify one-position-at-a-time metrics and regression tests.

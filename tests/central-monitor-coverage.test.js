@@ -118,10 +118,10 @@ test("PR changed-file discovery recognizes JavaScript and test files", () => {
 });
 
 test("Deriv live smoke check requests and waits for active-symbol data", () => {
-  assert.match(workflow, /Deriv-public-WebSocket timeout 15s node scripts\\/deriv-active-symbols-smoke\\.mjs/);
-  assert.match(workflow, /Deriv-smoke-syntax node --check scripts\\/deriv-active-symbols-smoke\\.mjs/);
-  assert.match(derivSmoke, /active_symbols:\\s*"brief"/);
-  assert.match(derivSmoke, /ACTIVE_SYMBOLS_RESPONSE/);
+  assert.ok(workflow.includes("launch Deriv-public-WebSocket timeout 15s node scripts/deriv-active-symbols-smoke.mjs"));
+  assert.ok(workflow.includes("launch Deriv-smoke-syntax node --check scripts/deriv-active-symbols-smoke.mjs"));
+  assert.ok(derivSmoke.includes('active_symbols: "brief"'));
+  assert.ok(derivSmoke.includes("ACTIVE_SYMBOLS_RESPONSE"));
 });
 
 test("News calendar provider reachability and events schema are checked", () => {

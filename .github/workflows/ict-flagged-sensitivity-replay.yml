@@ -1,0 +1,27 @@
+name: ICT flagged sensitivity replay (review only)
+on:
+  push:
+    branches: [review/ict-flagged-sensitivity-replay-20261202]
+  workflow_dispatch:
+jobs:
+  sensitivity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run sensitivity and replay regression tests
+        run: node --test tests/ict-flagged-sensitivity.test.js tests/ict-research-flag-manifest.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js
+      - name: Download fixed January 2025 XAUUSD BID M1 sample
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Run baseline-versus-flagged sensitivity replay
+        run: node ict-flagged-sensitivity-runner.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-flagged-sensitivity-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-flagged-sensitivity-jan-2025
+          path: ict-flagged-sensitivity-report.json
+          if-no-files-found: error

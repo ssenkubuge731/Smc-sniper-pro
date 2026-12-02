@@ -65,9 +65,10 @@ function auditICTMultiTimeframes(m1Candles){
     if(row.fvgIndex!==null){monthly.fvg++;totals.fvg++;}
     if(row.entryIndex!==null){monthly.entryRevisits++;totals.entryRevisits++;}
    }
-   const ambiguous=diagnostic.ambiguousSweepEvents;
-   const key=monthKey(segment[0].timestamp);if(!months[key])months[key]=createMonth();
-   months[key].ambiguousSweeps+=ambiguous;totals.ambiguousSweeps+=ambiguous;
+   for(const event of diagnostic.events.filter(e=>e.ambiguous)){
+    const key=monthKey(segment[event.sweepIndex].timestamp);if(!months[key])months[key]=createMonth();
+    months[key].ambiguousSweeps++;totals.ambiguousSweeps++;
+   }
   }
   for(const segment of segments){const key=monthKey(segment[0].timestamp);if(!months[key])months[key]=createMonth();months[key].segments++;totals.segments++;}
   reports[timeframe]={timeframeMinutes:TIMEFRAME_MINUTES[timeframe],inputM1Count:session.openSessionCount,

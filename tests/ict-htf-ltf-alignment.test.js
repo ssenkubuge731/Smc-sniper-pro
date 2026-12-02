@@ -39,3 +39,20 @@ test("no future HTF candle can leak into earlier LTF records",()=>{
  assert.equal(r.records[0].status,"WAIT");assert.equal(r.records[1].status,"WAIT");
  assert.equal(r.counts.noClosedContext,2);
 });
+
+test("supports fully closed H4 context for lower-timeframe candles",()=>{
+ const h=[c(ts("2025-01-06T00:00:00Z"),1)];
+ const l=[c(ts("2025-01-06T03:45:00Z"),10)];
+ const r=alignHTFContextToLTF(h,l,"H4","M15");
+ assert.equal(r.ok,true);assert.equal(r.records[0].status,"READY");
+ assert.equal(r.records[0].htfTimestamp,ts("2025-01-06T00:00:00Z"));
+});
+test("supports D1 context only after the daily candle has fully closed",()=>{
+ const h=[c(ts("2025-01-06T00:00:00Z"),1)];
+ const before=[c(ts("2025-01-06T22:00:00Z"),10)];
+ const atClose=[c(ts("2025-01-06T23:00:00Z"),11)];
+ assert.equal(alignHTFContextToLTF(h,before,"D1","H1").records[0].status,"WAIT");
+ const r=alignHTFContextToLTF(h,atClose,"D1","H1");
+ assert.equal(r.records[0].status,"READY");
+ assert.equal(r.records[0].htfTimestamp,ts("2025-01-06T00:00:00Z"));
+});

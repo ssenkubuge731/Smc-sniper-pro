@@ -188,7 +188,7 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
  * later breaker retest. OB bounds are never guessed: caller must choose
  * BODY or FULL_CANDLE. A retest is only a candidate, not an entry trigger.
  */
-function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swingLookback, pair = {}, boundsMode) {
+function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swingLookback, pair = {}, boundsMode, displacementConfig = {}) {
   if (!pair || typeof pair.primaryInstrument !== "string" || !pair.primaryInstrument.trim() ||
       typeof pair.comparisonInstrument !== "string" || !pair.comparisonInstrument.trim() ||
       pair.primaryInstrument === pair.comparisonInstrument ||
@@ -234,13 +234,25 @@ function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swin
           orderBlock: null, breaker: null, reason: "WAITING_FOR_MSS" });
         continue;
       }
+      const displacementReady =
+        Number.isFinite(displacementConfig.bodyToRangeRatio) &&
+        displacementConfig.bodyToRangeRatio > 0 &&
+        displacementConfig.bodyToRangeRatio <= 1 &&
+        Number.isFinite(displacementConfig.minimumRange) &&
+        displacementConfig.minimumRange >= 0;
+      if (!displacementReady) {
+        observations.push({ ...base, status: "WAITING_FOR_DISPLACEMENT_RULE",
+          mss, orderBlock: null, breaker: null,
+          reason: "OWNER_DISPLACEMENT_THRESHOLD_REQUIRED" });
+        continue;
+      }
       let orderBlock = null;
       let breaker = null;
       for (let d = mss.index + 1; d < primaryCandles.length && !breaker; d += 1) {
         const candle = primaryCandles[d];
         // The breaker sequence requires a directional displacement after MSS.
         // A large candle in the opposite direction is not the impulse.
-        if (!detectDisplacement(candle, direction, 0.6, 0)) continue;
+        if (!detectDisplacement(candle, direction, displacementConfig.bodyToRangeRatio, displacementConfig.minimumRange)) continue;
         const candidate = detectOrderBlock(primaryCandles.slice(0, d + 1), d,
           direction === "BUY" ? "SELL" : "BUY", boundsMode);
         if (!candidate) continue;
@@ -663,7 +675,10 @@ function analyzeICTCandles(input = {}) {
   const smtMSSIFVGModels = deriveSMTMSSIFVGObservations(candles, comparisonCandles,
     config.swingLookback, pair);
   const smtMSSBreakerModels = deriveSMTMSSBreakerObservations(candles, comparisonCandles,
-    config.swingLookback, pair, config.orderBlockBoundsMode);
+    config.swingLookback, pair, config.orderBlockBoundsMode, {
+      bodyToRangeRatio: config.displacementBodyRatio,
+      minimumRange: config.minimumDisplacementRange
+    });
   const sweepMSSBreakerFVGModels = deriveSweepMSSBreakerFVGObservations(candles, config);
   const reason = observations.latestSequence?.reason || "NO_CONFIRMED_LIQUIDITY_SWEEP";
   return { strategy: "ICT", signal: "WAIT", reason, instrument, mode, timeframe, observations, smtMSSIFVGModels, smtMSSBreakerModels, sweepMSSBreakerFVGModels };

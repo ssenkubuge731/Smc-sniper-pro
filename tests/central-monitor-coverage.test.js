@@ -133,6 +133,10 @@ test("News calendar provider reachability and events schema are checked", () => 
 });
 
  
+test("parallel PR checks create nested log directories before redirection", () => {
+  assert.match(workflow, /launch\(\)\s*\{[\s\S]*?mkdir -p "\$\(dirname "monitor-logs\/\$name\.log"\)"[\s\S]*?run_check "\$name"/);
+});
+
 test("PR changed-file logs flatten nested paths before launching checks", () => {
   assert.ok(workflow.includes("path_slug=\"$(printf '%s' \"$path\" | tr '/' '-')\""));
   assert.ok(workflow.includes("name=\"PR-${pr_number}-test-${path_slug}\""));

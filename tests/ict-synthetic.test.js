@@ -7,7 +7,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");\nconst { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations } = require("../ict-market-data");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");
+const { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations } = require("../ict-market-data");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -406,11 +407,17 @@ test("SMT plus MSS plus IFVG rejects mismatched paired timestamps and wick-only 
   const { primary, comparison } = smtIfvgFixture(10.2, 9);
   const mismatch = comparison.map((c, i) => i === 4 ? { ...c, timestamp: 4500 } : c);
   assert.deepEqual(deriveSMTMSSIFVGObservations(primary, mismatch, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
-  const wickOnly = deriveSMTMSSIFVGObservations(primary, comparison, 1);
+  const wickOnly = deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" });
   assert.ok(wickOnly.every((item) => item.status !== "IFVG_OBSERVED_RULES_PENDING"));
 });
 
-test("SMT model requires two distinct explicitly named instruments", () => {\n  const { primary, comparison } = smtIfvgFixture();\n  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1), []);\n  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "ES" }), []);\n});\n\ntest("SMT plus MSS plus IFVG fails closed for missing comparison instrument and invalid lookback", () => {
+test("SMT model requires two distinct explicitly named instruments", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1), []);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "ES" }), []);
+});
+
+test("SMT plus MSS plus IFVG fails closed for missing comparison instrument and invalid lookback", () => {
   const { primary, comparison } = smtIfvgFixture();
   assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison.slice(1), 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
   assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 0, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);

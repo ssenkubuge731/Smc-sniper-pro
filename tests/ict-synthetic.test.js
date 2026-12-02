@@ -8,7 +8,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");
-const { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations } = require("../ict-market-data");
+const { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations } = require("../ict-market-data");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -421,6 +421,23 @@ test("SMT plus MSS plus IFVG fails closed for missing comparison instrument and 
   const { primary, comparison } = smtIfvgFixture();
   assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison.slice(1), 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
   assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 0, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
+});
+
+test("SMT MSS breaker observer requires explicit paired instruments and OB bounds", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  const pair = { primaryInstrument: "ES", comparisonInstrument: "NQ" };
+  assert.deepEqual(deriveSMTMSSBreakerObservations(primary, comparison, 1, pair), []);
+  assert.deepEqual(deriveSMTMSSBreakerObservations(primary, comparison, 1, pair, "UNSPECIFIED"), []);
+  const mismatch = comparison.map((c, i) => i === 2 ? { ...c, timestamp: 2500 } : c);
+  assert.deepEqual(deriveSMTMSSBreakerObservations(primary, mismatch, 1, pair, "BODY"), []);
+});
+
+test("SMT MSS breaker observer reports WAIT when structure has no confirmed follow-through", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  const pair = { primaryInstrument: "ES", comparisonInstrument: "NQ" };
+  const results = deriveSMTMSSBreakerObservations(primary, comparison, 1, pair, "BODY");
+  assert.ok(Array.isArray(results));
+  assert.ok(results.every((item) => item.signal === "WAIT"));
 });
 
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {

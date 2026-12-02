@@ -118,7 +118,7 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
     for (const direction of ["BUY", "SELL"]) {
       const smt = detectSwingSMTDivergence(primaryCandles, comparisonCandles,
         pivots, comparisonPivots, i, direction, pair.relationship || "POSITIVE");
-      if (!smt) continue;
+      if (!smt || smt.confirmedAtIndex !== i) continue;
       const pivotType = direction === "BUY" ? "HIGH" : "LOW";
       const structure = pivots
         .filter((p) => p.type === pivotType && p.confirmedAtIndex < i)
@@ -209,7 +209,7 @@ function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swin
     for (const direction of ["BUY", "SELL"]) {
       const smt = detectSwingSMTDivergence(primaryCandles, comparisonCandles,
         pivots, comparisonPivots, i, direction, pair.relationship || "POSITIVE");
-      if (!smt) continue;
+      if (!smt || smt.confirmedAtIndex !== i) continue;
       const pivotType = direction === "BUY" ? "HIGH" : "LOW";
       const structure = pivots.filter((p) => p.type === pivotType && p.confirmedAtIndex < i)
         .sort((a, b) => b.confirmedAtIndex - a.confirmedAtIndex)[0];
@@ -238,9 +238,9 @@ function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swin
       let breaker = null;
       for (let d = mss.index + 1; d < primaryCandles.length && !breaker; d += 1) {
         const candle = primaryCandles[d];
-        const range = candle.high - candle.low;
-        const bodyRatio = range > 0 ? Math.abs(candle.close - candle.open) / range : 0;
-        if (bodyRatio < 0.6) continue;
+        // The breaker sequence requires a directional displacement after MSS.
+        // A large candle in the opposite direction is not the impulse.
+        if (!detectDisplacement(candle, direction, 0.6, 0)) continue;
         const candidate = detectOrderBlock(primaryCandles.slice(0, d + 1), d,
           direction === "BUY" ? "SELL" : "BUY", boundsMode);
         if (!candidate) continue;
@@ -282,7 +282,7 @@ function normalizePairTimestamp(value) {
 /**
  * SMT must compare two confirmed, corresponding swing points—not adjacent
  * candles. Correspondence is established by the same pivot candle index in
- * two timestamp-aligned instrument streams. Only pivots confirmed before the
+ * two timestamp-aligned instrument streams. Only pivots confirmed on or before the
  * observation index are eligible, preventing right-side lookahead.
  */
 function detectSwingSMTDivergence(primaryCandles, comparisonCandles,
@@ -302,7 +302,7 @@ function detectSwingSMTDivergence(primaryCandles, comparisonCandles,
   const eligible = (pivots, type) => pivots.filter((pivot) =>
     pivot.type === type && Number.isInteger(pivot.index) &&
     Number.isInteger(pivot.confirmedAtIndex) &&
-    pivot.confirmedAtIndex < observationIndex
+    pivot.confirmedAtIndex <= observationIndex
   );
   const primary = eligible(primaryPivots, primaryType);
   const comparison = eligible(comparisonPivots, comparisonType);
@@ -657,7 +657,9 @@ function analyzeICTCandles(input = {}) {
   }
   const { instrument, mode, timeframe, candles, config, comparisonInstrument, comparisonCandles } = input;
   const observations = deriveICTSequence(candles, config);
-  const pair = { primaryInstrument: instrument, comparisonInstrument };
+  const pair = { primaryInstrument: instrument, comparisonInstrument,
+    ...(config.smtRelationship === "POSITIVE" || config.smtRelationship === "INVERSE"
+      ? { relationship: config.smtRelationship } : {}) };
   const smtMSSIFVGModels = deriveSMTMSSIFVGObservations(candles, comparisonCandles,
     config.swingLookback, pair);
   const smtMSSBreakerModels = deriveSMTMSSBreakerObservations(candles, comparisonCandles,

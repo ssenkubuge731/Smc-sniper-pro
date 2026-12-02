@@ -46,6 +46,23 @@ function isUntakenLiquidityPivot(bars, pivot) {
 }
 function finitePrice(value) { return typeof value === "number" && Number.isFinite(value); }
 
+// Select only a confirmed, untouched pool strictly beyond the dealing range.
+// This keeps the HTF draw geometrically consistent with validator requirements.
+function selectUntakenOpposingLiquidityDraw(pivots, bars, bias, lastClose, rangeHigh, rangeLow) {
+  if (!Array.isArray(pivots) || !Array.isArray(bars) || !finitePrice(lastClose) ||
+      !finitePrice(rangeHigh) || !finitePrice(rangeLow) || rangeLow >= rangeHigh ||
+      !["BULLISH", "BEARISH"].includes(bias)) return null;
+  const eligible = pivots.filter(p => p &&
+    (bias === "BULLISH"
+      ? p.type === "HIGH" && p.price > rangeHigh && p.price > lastClose
+      : p.type === "LOW" && p.price < rangeLow && p.price < lastClose) &&
+    isUntakenLiquidityPivot(bars, p));
+  if (!eligible.length) return null;
+  return bias === "BULLISH"
+    ? Math.min(...eligible.map(p => p.price))
+    : Math.max(...eligible.map(p => p.price));
+}
+
 function deriveICTContextAt(input={}) {
   const tf=input.sourceTimeframe, eventTime=toMs(input.asOfTimestamp), lookback=input.pivotLookback;
   if(!["M15","H1","H4","D1"].includes(tf)) return {status:"WAIT",reason:"HTF_SOURCE_TIMEFRAME_NOT_SUPPORTED"};
@@ -66,15 +83,11 @@ function deriveICTContextAt(input={}) {
   if(!bullish&&!bearish) return {status:"WAIT",reason:"HTF_STRUCTURE_NOT_DIRECTIONAL",completedBars:bars.length};
   const bias=bullish?"BULLISH":"BEARISH", last=bars.at(-1);
   const rangeHigh=Math.max(h2.price,l2.price), rangeLow=Math.min(h2.price,l2.price);
-  const targetPivots=(bullish?highs:lows).filter(p =>
-    (bullish ? p.price > last.close : p.price < last.close) &&
-    isUntakenLiquidityPivot(bars, p)
-  );
-  if(!targetPivots.length) return {status:"WAIT",reason:"NO_UNTAKEN_OPPOSING_LIQUIDITY_DRAW",bias,completedBars:bars.length};
-  const draw=bullish?Math.min(...targetPivots.map(p=>p.price)):Math.max(...targetPivots.map(p=>p.price));
+  const draw=selectUntakenOpposingLiquidityDraw(pivots,bars,bias,last.close,rangeHigh,rangeLow);
+  if(draw===null) return {status:"WAIT",reason:"NO_UNTAKEN_OPPOSING_LIQUIDITY_DRAW",bias,completedBars:bars.length};
   if(!(rangeHigh>rangeLow)) return {status:"WAIT",reason:"INVALID_DEALING_RANGE"};
   return {status:"READY",sourceTimeframe:tf,bias,rangeLow,rangeHigh,
     liquidityDraw:draw,asOfTimestamp:input.asOfTimestamp,lastCompletedBarTimestamp:last.timestamp,
     completedBars:bars.length,structure:{previousHigh:h1.price,latestHigh:h2.price,previousLow:l1.price,latestLow:l2.price}};
 }
-module.exports={deriveICTContextAt,confirmedPivots,isUntakenLiquidityPivot,toMs,DURATIONS};
+module.exports={deriveICTContextAt,confirmedPivots,isUntakenLiquidityPivot,selectUntakenOpposingLiquidityDraw,toMs,DURATIONS};

@@ -32,7 +32,26 @@ function summarizeTrades(trades, costPrice) {
   };
 }
 function aggregateMonthly(months,costPrice){
-  const trades=months.flatMap(m=>m.scenarios[String(costPrice)].trades);
-  return summarizeTrades(trades,costPrice);
+  const rows=months.map(m=>m.scenarios[String(costPrice)]);
+  const sum=(key)=>rows.reduce((s,r)=>s+(r[key]||0),0);
+  const tradeCount=sum("tradeCount"),wins=sum("wins"),losses=sum("losses"),breakeven=sum("breakeven");
+  const totalNetR=rows.reduce((s,r)=>s+r.totalNetR,0);
+  const byOutcome={TARGET:0,STOP:0,TIMEOUT:0,CENSORED:0};
+  const byDirection={BUY:{count:0,wins:0,netR:0},SELL:{count:0,wins:0,netR:0}};
+  for(const r of rows){
+    for(const k of Object.keys(byOutcome))byOutcome[k]+=r.byOutcome[k]||0;
+    for(const d of ["BUY","SELL"]){
+      byDirection[d].count+=r.byDirection[d].count;
+      byDirection[d].wins+=r.byDirection[d].wins;
+      byDirection[d].netR+=r.byDirection[d].netR;
+    }
+  }
+  return {costPrice,tradeCount,wins,losses,breakeven,
+    winRatePct:tradeCount?+(wins/tradeCount*100).toFixed(2):null,
+    totalNetR:+totalNetR.toFixed(5),
+    expectancyNetR:tradeCount?+(totalNetR/tradeCount).toFixed(5):null,
+    rejectedCount:sum("rejectedCount"),byOutcome,byDirection,
+    maxConcurrentTrades:Math.max(0,...rows.map(r=>r.maxConcurrentTrades)),
+    tradesInAnyOverlap:sum("tradesInAnyOverlap")};
 }
 module.exports={summarizeTrades,aggregateMonthly};

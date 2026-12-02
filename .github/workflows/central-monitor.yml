@@ -227,6 +227,10 @@ jobs:
           }
           launch() {
             local name="$1"; shift
+            # PR paths are flattened into check names, but may still contain
+            # nested path separators (for example tests/foo.test.js).
+            # Ensure the destination exists before run_check redirects output.
+            mkdir -p "$(dirname "monitor-logs/$name.log")"
             run_check "$name" "$@" &
             pid_names[$!]="$name"
           }

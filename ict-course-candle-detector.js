@@ -107,12 +107,32 @@ function detectICTCourseCandles(input = {}) {
   const allPivots = pivotsConfirmedBefore(candles, candles.length, config.swingLookback);
   const candidates = [];
 
+  // Build the known-pivot set and liquidity pools incrementally. The previous
+  // implementation re-filtered every historical pivot and rebuilt every pool
+  // on every candle, making the replay quadratic before its forward scans.
+  // Pivot ordering and first-match clustering are preserved.
+  const knownPivots = [];
+  const pools = [];
+  let nextPivot = 0;
+  const addKnownPivot = p => {
+    knownPivots.push(p);
+    let pool = pools.find(x => x.type === p.type &&
+      Math.abs(x.price - p.price) <= config.liquidityTolerance);
+    if (!pool) pools.push(pool = {
+      type: p.type, price: p.price, members: 0, confirmedAtIndex: -1
+    });
+    pool.members++;
+    pool.price += (p.price - pool.price) / pool.members;
+    pool.confirmedAtIndex = Math.max(pool.confirmedAtIndex, p.confirmedAtIndex);
+  };
+
   for (let i = config.swingLookback * 3; i < candles.length; i++) {
-    const knownPivots = allPivots.filter(p => p.confirmedAtIndex < i);
-    const pools = liquidityPools(knownPivots, config.liquidityTolerance)
-      .filter(p => p.confirmedAtIndex < i);
+    while (nextPivot < allPivots.length && allPivots[nextPivot].confirmedAtIndex < i) {
+      addKnownPivot(allPivots[nextPivot++]);
+    }
+    const activePools = pools.filter(p => p.members >= 2 && p.confirmedAtIndex < i);
     const hits = [];
-    for (const pool of pools) {
+    for (const pool of activePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
       if (detectLiquiditySweep(candles[i], pool.price, direction)) {
         hits.push({ direction, level: pool.price, extreme: direction === "BUY" ? candles[i].low : candles[i].high,

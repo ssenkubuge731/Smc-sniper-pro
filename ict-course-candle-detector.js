@@ -174,9 +174,11 @@ function detectICTCourseCandles(input = {}) {
 
     let entry = null;
     for (let e = fvg.index + 1; e < candles.length; e++) {
+      if (e - i > config.maximumSetupAgeBars) break;
       const c = candles[e];
       const touches = c.low <= overlap.high && c.high >= overlap.low;
-      const confirms = sweep.direction === "BUY" ? c.close > overlap.low : c.close < overlap.high;
+      const midpoint = (overlap.low + overlap.high) / 2;
+      const confirms = sweep.direction === "BUY" ? c.close > midpoint : c.close < midpoint;
       if (!touches || !confirms) continue;
       if (!isWithinSession(c.timestamp, config.sessionTimezone, config.killZoneWindows)) continue;
       entry = { confirmed: true, retestConfirmed: true, price: c.close, timestamp: c.timestamp, index: e };

@@ -90,6 +90,10 @@ function findOrderBlock(candles, startIndex, displacementIndex, direction) {
   return null;
 }
 
+function setupDeadlineIndex(sweepIndex, candlesLength, maximumSetupAgeBars) {
+  return Math.min(candlesLength - 1, sweepIndex + maximumSetupAgeBars);
+}
+
 function zoneOverlap(a, b) {
   const low = Math.max(a.low, b.low), high = Math.min(a.high, b.high);
   return low < high ? { low, high } : null;
@@ -124,7 +128,9 @@ function detectICTCourseCandles(input = {}) {
     sweepHits: 0, uniqueSweeps: 0, contextReady: 0, inKillZone: 0,
     biasAligned: 0, structureFound: 0, mssConfirmed: 0, displacementConfirmed: 0,
     orderBlockFound: 0, fvgFound: 0, overlapFound: 0, premiumDiscountPassed: 0,
-    retestConfirmed: 0, validatorQualified: 0, validatorRejected: 0
+    retestConfirmed: 0, validatorQualified: 0, validatorRejected: 0,
+    mssWindowExpired: 0, displacementWindowExpired: 0, fvgWindowExpired: 0,
+    entryWindowExpired: 0, validatorRejectionReasons: {}
   };
 
   // Build the known-pivot set and liquidity pools incrementally. The previous
@@ -182,33 +188,34 @@ function detectICTCourseCandles(input = {}) {
     if (!structure) continue;
     stageDiagnostics.structureFound++;
 
+    const setupDeadline = setupDeadlineIndex(i, candles.length, config.maximumSetupAgeBars);
     let mss = null;
-    for (let j = i + 1; j < candles.length; j++) {
+    for (let j = i + 1; j <= setupDeadline; j++) {
       if (detectMSS(candles[j-1], candles[j], structure.price, sweep.direction)) {
         mss = { confirmed: true, direction: sweep.direction, bodyCloseBreak: true, timestamp: candles[j].timestamp, index: j, level: structure.price };
         break;
       }
     }
-    if (!mss) continue;
+    if (!mss) { stageDiagnostics.mssWindowExpired++; continue; }
     stageDiagnostics.mssConfirmed++;
 
     let displacement = null;
     // Keep MSS and displacement as separate, chronologically confirmed events.
     // A single candle cannot satisfy both stages in the course validator.
-    for (let k = mss.index + 1; k < candles.length; k++) {
+    for (let k = mss.index + 1; k <= setupDeadline; k++) {
       if (detectDisplacement(candles[k], sweep.direction, config.displacementBodyRatio, config.minimumDisplacementRange)) {
         displacement = { confirmed: true, direction: sweep.direction, timestamp: candles[k].timestamp, index: k };
         break;
       }
     }
-    if (!displacement) continue;
+    if (!displacement) { stageDiagnostics.displacementWindowExpired++; continue; }
     stageDiagnostics.displacementConfirmed++;
 
     const orderBlock = findOrderBlock(candles, i + 1, displacement.index, sweep.direction);
     if (!orderBlock) continue;
     stageDiagnostics.orderBlockFound++;
     let fvg = null;
-    for (let n = displacement.index + 1; n < candles.length; n++) {
+    for (let n = displacement.index + 1; n <= setupDeadline; n++) {
       const gap = detectFVG(candles.slice(n - 2, n + 1));
       if (gap && gap.direction === sweep.direction) {
         fvg = { confirmed: true, direction: gap.direction, low: gap.lower, high: gap.upper,
@@ -216,7 +223,7 @@ function detectICTCourseCandles(input = {}) {
         break;
       }
     }
-    if (!fvg) continue;
+    if (!fvg) { stageDiagnostics.fvgWindowExpired++; continue; }
     stageDiagnostics.fvgFound++;
     const overlap = zoneOverlap(fvg, orderBlock);
     if (!overlap) continue;
@@ -227,15 +234,14 @@ function detectICTCourseCandles(input = {}) {
     stageDiagnostics.premiumDiscountPassed++;
 
     let entry = null;
-    for (let e = fvg.index + 1; e < candles.length; e++) {
-      if (e - i > config.maximumSetupAgeBars) break;
+    for (let e = fvg.index + 1; e <= setupDeadline; e++) {
       const c = candles[e];
       if (!isConfirmedArrayRetest(c, overlap, sweep.direction)) continue;
       if (!isWithinSession(c.timestamp, config.sessionTimezone, config.killZoneWindows)) continue;
       entry = { confirmed: true, retestConfirmed: true, price: c.close, timestamp: c.timestamp, index: e };
       break;
     }
-    if (!entry) continue;
+    if (!entry) { stageDiagnostics.entryWindowExpired++; continue; }
     stageDiagnostics.retestConfirmed++;
     const stopPrice = sweep.direction === "BUY" ? sweep.extreme - config.stopBuffer : sweep.extreme + config.stopBuffer;
     const targetPrice = context.liquidityDraw;
@@ -252,7 +258,11 @@ function detectICTCourseCandles(input = {}) {
       minimumRiskReward: config.minimumRiskReward
     });
     if (validated.qualified) stageDiagnostics.validatorQualified++;
-    else stageDiagnostics.validatorRejected++;
+    else {
+      stageDiagnostics.validatorRejected++;
+      stageDiagnostics.validatorRejectionReasons[validated.reason] =
+        (stageDiagnostics.validatorRejectionReasons[validated.reason] || 0) + 1;
+    }
     candidates.push({ status: validated.qualified ? "CONFIRMED_RETEST" : "WAIT",
       reason: validated.reason, sweep, mss, displacement, fvg, orderBlock,
       overlap, entry, validation: validated, entryIndex: entry.index });
@@ -263,4 +273,4 @@ function detectICTCourseCandles(input = {}) {
     instrument, mode, timeframe, observations: { candidates, latest, stageDiagnostics } };
 }
 
-module.exports = { detectICTCourseCandles, validInput, pivotsConfirmedBefore, liquidityPools, findOrderBlock, zoneOverlap, isConfirmedArrayRetest };
+module.exports = { detectICTCourseCandles, validInput, pivotsConfirmedBefore, liquidityPools, findOrderBlock, zoneOverlap, isConfirmedArrayRetest, setupDeadlineIndex };

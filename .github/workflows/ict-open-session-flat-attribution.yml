@@ -1,0 +1,45 @@
+name: ICT open-session flat and holiday-candidate attribution (review only)
+on:
+  push:
+    branches: [review/ict-open-session-flat-attribution-20261202]
+  workflow_dispatch:
+jobs:
+  deterministic-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test open-session flat attribution
+        run: node --test tests/ict-xauusd-open-session-flat-diagnostic.test.js tests/ict-xauusd-session-calendar.test.js
+  historical-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download paired 2025 XAUUSD BID and ASK M1 history
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for month in 2025_01 2025_02 2025_03 2025_04 2025_05 2025_06 2025_07 2025_08 2025_09 2025_10 2025_11 2025_12; do
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/ask/m1/xauusd_ask_m1_${month}.csv" --output "data/historical/ask/xauusd_ask_m1_${month}.csv"
+            test -s "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            test -s "data/historical/ask/xauusd_ask_m1_${month}.csv"
+          done
+      - name: Attribute flat candles inside weekly open-session hours
+        run: |
+          set --
+          for bid in data/historical/bid/*.csv; do
+            month="${bid##*_m1_}"
+            month="${month%.csv}"
+            set -- "$@" "$bid" "data/historical/ask/xauusd_ask_m1_${month}.csv"
+          done
+          node ict-xauusd-open-session-flat-diagnostic.js "$@" | tee ict-xauusd-open-session-flat-diagnostic-2025.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-xauusd-open-session-flat-attribution-2025
+          path: ict-xauusd-open-session-flat-diagnostic-2025.json
+          if-no-files-found: error

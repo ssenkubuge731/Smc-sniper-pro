@@ -9,6 +9,7 @@
 
 const { validCandle, detectLiquiditySweep, detectMSS, detectDisplacement, detectFVG, isWithinSession } = require("./ict-engine");
 const { validateICTCourseSetup } = require("./ict-course-model");
+const { deriveICTContextAt } = require("./ict-htf-context");
 
 const TIMEFRAMES = Object.freeze({
   scalping: ["M1", "M5"],
@@ -38,9 +39,13 @@ function validInput(input) {
     return "INVALID_DETECTOR_CONFIG";
   }
   const ctx = input.context || {};
-  if (!["D1", "H4"].includes(ctx.sourceTimeframe) || !["BULLISH", "BEARISH"].includes(ctx.bias) ||
-      !Number.isFinite(ctx.rangeLow) || !Number.isFinite(ctx.rangeHigh) || ctx.rangeLow >= ctx.rangeHigh ||
-      !Number.isFinite(ctx.liquidityDraw)) return "HTF_CONTEXT_REQUIRED";
+  const hasStaticContext = ["D1", "H4"].includes(ctx.sourceTimeframe) &&
+    ["BULLISH", "BEARISH"].includes(ctx.bias) && Number.isFinite(ctx.rangeLow) &&
+    Number.isFinite(ctx.rangeHigh) && ctx.rangeLow < ctx.rangeHigh && Number.isFinite(ctx.liquidityDraw);
+  const htf = input.htfContext || {};
+  const hasDynamicContext = ["D1", "H4"].includes(htf.sourceTimeframe) &&
+    Array.isArray(htf.candles) && Number.isInteger(htf.pivotLookback) && htf.pivotLookback >= 1;
+  if (!hasStaticContext && !hasDynamicContext) return "HTF_CONTEXT_REQUIRED";
   return null;
 }
 
@@ -97,7 +102,7 @@ function zoneOverlap(a, b) {
 function detectICTCourseCandles(input = {}) {
   const error = validInput(input);
   if (error) return { strategy: "ICT", signal: "WAIT", ...(typeof error === "string" ? { reason: error } : error) };
-  const { candles, context, config, mode, timeframe, instrument } = input;
+  const { candles, config, mode, timeframe, instrument } = input;
   const allPivots = pivotsConfirmedBefore(candles, candles.length, config.swingLookback);
   const candidates = [];
 
@@ -115,6 +120,11 @@ function detectICTCourseCandles(input = {}) {
     }
     if (hits.length !== 1) continue;
     const sweep = hits[0];
+    const contextResult = input.htfContext
+      ? deriveICTContextAt({ ...input.htfContext, asOfTimestamp: sweep.timestamp })
+      : { status: "READY", ...input.context };
+    if (contextResult.status !== "READY") continue;
+    const context = contextResult;
     // The course requires the manipulation sweep itself to occur inside the
     // permitted kill zone; a later retest outside that window is not tradable.
     if (!isWithinSession(sweep.timestamp, config.sessionTimezone, config.killZoneWindows)) continue;

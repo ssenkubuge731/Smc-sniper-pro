@@ -35,7 +35,7 @@ test("Model 1 rejects out-of-order or malformed model sequence",()=>{
  assert.equal(r.recordCount,0);assert.equal(r.rejected[0].reason,"MODEL1_SEQUENCE_INVALID");
 });
 test("Model 1 deducts round-trip costs and resolves same-bar ambiguity as stop",()=>{
- const c=[...candles.slice(0,7),{open:104,high:114,low:97,close:105}];
+ const c=[...candles.slice(0,7),{open:104,high:117,low:97,close:105}];
  const r=replayICTModel1(c,[sequence],{targetR:2,roundTripCostPrice:0.2});
  assert.equal(r.trades[0].ambiguous,true);assert.equal(r.trades[0].outcome,"STOP");
  assert.ok(r.trades[0].netR<r.trades[0].grossR);

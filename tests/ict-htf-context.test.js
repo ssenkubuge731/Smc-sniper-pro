@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {deriveICTContextAt,isUntakenLiquidityPivot}=require("../ict-htf-context");
+const {deriveICTContextAt,isUntakenLiquidityPivot,selectUntakenOpposingLiquidityDraw}=require("../ict-htf-context");
 const H=60*60*1000;
 function candle(hour,open,high,low,close){return {timestamp:Date.UTC(2025,0,1)+hour*H,open,high,low,close};}
 const trend=[
@@ -44,4 +44,28 @@ test("HTF liquidity draw retains an untouched confirmed pivot",()=>{
  ];
  const pivot={type:"HIGH",price:12,confirmedIndex:2};
  assert.equal(isUntakenLiquidityPivot(bars,pivot),true);
+});
+
+test("BUY liquidity draw must be strictly above the dealing range",()=>{
+ const bars=[{high:10,low:8},{high:11,low:9},{high:10.5,low:9},{high:10,low:9}];
+ const pivots=[
+  {type:"HIGH",price:12,confirmedIndex:2},
+  {type:"HIGH",price:14,confirmedIndex:2},
+  {type:"HIGH",price:16,confirmedIndex:2}
+ ];
+ assert.equal(selectUntakenOpposingLiquidityDraw(pivots,bars,"BULLISH",13,12,8),14);
+});
+test("SELL liquidity draw must be strictly below the dealing range",()=>{
+ const bars=[{high:10,low:8},{high:11,low:7},{high:10,low:8},{high:10,low:8.5}];
+ const pivots=[
+  {type:"LOW",price:6,confirmedIndex:2},
+  {type:"LOW",price:4,confirmedIndex:2},
+  {type:"LOW",price:2,confirmedIndex:2}
+ ];
+ assert.equal(selectUntakenOpposingLiquidityDraw(pivots,bars,"BEARISH",7,12,6),4);
+});
+test("does not accept a liquidity draw on the range boundary",()=>{
+ const bars=[{high:10,low:8},{high:11,low:7},{high:10,low:8},{high:10,low:8.5}];
+ const pivots=[{type:"LOW",price:6,confirmedIndex:2}];
+ assert.equal(selectUntakenOpposingLiquidityDraw(pivots,bars,"BEARISH",7,12,6),null);
 });

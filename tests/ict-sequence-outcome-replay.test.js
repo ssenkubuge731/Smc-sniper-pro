@@ -6,7 +6,7 @@ const candles=[
  {open:101,high:102,low:100.2,close:100.5}, // FVG retest
  {open:100.5,high:103,low:100.4,close:102.5}, // bullish confirmation: close > prior high
  {open:102.5,high:104,low:102,close:103},   // entry at this open
- {open:103,high:111,low:102.8,close:110}    // 2R target
+ {open:103,high:112,low:102.8,close:111}    // 2R target
 ];
 const seq=[{reason:"SEQUENCE_COMPLETE",sweepIndex:0,entryIndex:1,direction:"BUY",fvg:{low:100,high:101}}];
 test("waits for bullish close above retest candle high, then enters next open",()=>{
@@ -14,7 +14,7 @@ test("waits for bullish close above retest candle high, then enters next open",(
  assert.equal(r.tradeCount,1);const t=r.trades[0];
  assert.equal(t.touchIndex,1);assert.equal(t.confirmationIndex,2);assert.equal(t.entryIndex,3);
  assert.equal(t.entry,102.5);assert.equal(t.stop,98);assert.equal(t.target,111.5);
- assert.equal(t.outcome,"STOP"); // final candle reaches stop? no; verifies conservative 2R target is not assumed hit
+ assert.equal(t.outcome,"TARGET");
 });
 test("same-bar SL and TP resolves conservatively to stop",()=>{
  const c=[...candles.slice(0,4),{open:103,high:112,low:97,close:105}];

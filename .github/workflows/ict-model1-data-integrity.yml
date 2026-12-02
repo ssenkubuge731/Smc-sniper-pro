@@ -1,0 +1,36 @@
+name: ICT Model 1 historical data integrity audit (review only)
+on:
+  push:
+    branches:
+      - review/ict-model1-robustness-20261202
+  pull_request:
+    branches:
+      - main
+jobs:
+  data-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run data audit unit tests
+        run: node --test tests/ict-market-data-integrity-audit.test.js
+      - name: Download all 2025 bid and ask monthly files
+        run: |
+          mkdir -p data/raw/2025/bid data/raw/2025/ask
+          for month in $(seq -w 1 12); do
+            bid="xauusd_bid_m1_2025_${month}.csv"
+            ask="xauusd_ask_m1_2025_${month}.csv"
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/${bid}" --output "data/raw/2025/bid/${bid}"
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/ask/m1/${ask}" --output "data/raw/2025/ask/${ask}"
+            test -s "data/raw/2025/bid/${bid}"
+            test -s "data/raw/2025/ask/${ask}"
+          done
+      - name: Audit calendar, OHLC, paired timestamps, spreads and flat runs
+        run: node ict-market-data-integrity-audit.js | tee ict-model1-data-integrity-2025.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-model1-data-integrity-2025
+          path: ict-model1-data-integrity-2025.json
+          if-no-files-found: error

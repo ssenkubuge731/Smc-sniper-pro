@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {deriveICTContextAt}=require("../ict-htf-context");
+const {deriveICTContextAt,isUntakenLiquidityPivot}=require("../ict-htf-context");
 const H=60*60*1000;
 function candle(hour,open,high,low,close){return {timestamp:Date.UTC(2025,0,1)+hour*H,open,high,low,close};}
 const trend=[
@@ -29,4 +29,19 @@ test("HTF context is fail-closed when structure is not directionally confirmed",
 test("does not use a currently forming HTF candle",()=>{
  const r=deriveICTContextAt({sourceTimeframe:"H4",asOfTimestamp:trend[8].timestamp+H,pivotLookback:1,candles:trend});
  assert.ok(r.completedBars<9);
+});
+
+test("HTF liquidity draw excludes a pivot already traded through after confirmation",()=>{
+ const bars=[
+  {high:10,low:8},{high:12,low:9},{high:11,low:9},{high:12,low:10}
+ ];
+ const pivot={type:"HIGH",price:12,confirmedIndex:2};
+ assert.equal(isUntakenLiquidityPivot(bars,pivot),false);
+});
+test("HTF liquidity draw retains an untouched confirmed pivot",()=>{
+ const bars=[
+  {high:10,low:8},{high:12,low:9},{high:11,low:9},{high:11.5,low:10}
+ ];
+ const pivot={type:"HIGH",price:12,confirmedIndex:2};
+ assert.equal(isUntakenLiquidityPivot(bars,pivot),true);
 });

@@ -231,9 +231,9 @@ jobs:
             {
               echo "PR #${pr_number} changed JS files: ${#pr_js[@]}"
               echo "PR #${pr_number} changed test files: ${#pr_tests[@]}"
-              printf '%s\\n' "${pr_tests[@]}"
+              printf '%s\n' "${pr_tests[@]}"
               echo "PR #${pr_number} changed workflow files: ${#pr_workflows[@]}"
-              printf '%s\\n' "${pr_workflows[@]}"
+              printf '%s\n' "${pr_workflows[@]}"
             } > "monitor-logs/PR-${pr_number}-discovery.log"
             if [ ${#pr_tests[@]} -eq 0 ] && [ ${#pr_js[@]} -eq 0 ] && [ ${#pr_workflows[@]} -eq 0 ]; then
               continue

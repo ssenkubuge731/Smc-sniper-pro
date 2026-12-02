@@ -8,6 +8,39 @@ const fs = require("node:fs");
 const { importHistoricalCSV } = require("./ict-csv-loader");
 const { aggregateM1Candles } = require("./ict-timeframe-aggregation");
 const { detectICTCourseCandles } = require("./ict-course-candle-detector");
+const { selectNonOverlappingCandidates } = require("./ict-course-replay-core");
+
+const file = process.argv[2], configFile = process.argv[3];
+if (!file || !fs.existsSync(file) || !configFile || !fs.existsSync(configFile)) {
+  console.error("USAGE: node ict-course-replay-runner.js <XAUUSD_M1.csv> <explicit-ict-config.json>");
+  process.exit(2);
+}
+const cfg = JSON.parse(fs.readFileSync(configFile, "utf8"));
+const required = ["swingLookback","liquidityTolerance","displacementBodyRatio","minimumDisplacementRange",
+  "stopBuffer","maximumSetupAgeBars","sessionTimezone","killZoneWindows","htfPivotLookback","minimumRiskReward"];
+const missing = required.filter(k => cfg[k] === undefined || cfg[k] === null);
+if (missing.length) { console.error(JSON.stringify({ok:false,reason:"EXPLICIT_CONFIG_REQUIRED",missing})); process.exit(2); }
+if (cfg.sessionTimezone !== "America/New_York" || !Array.isArray(cfg.killZoneWindows) ||
+    !cfg.killZoneWindows.length || cfg.killZoneWindows.some(w => !w || !w.start || !w.end)) {
+  console.error(JSON.stringify({ok:false,reason:"INVALID_OR_MISSING_NEW_YORK_KILL_ZONE_CONFIG"})); process.exit(2);
+}
+const parsed = importHistoricalCSV(fs.readFileSync(file,"utf8"), {instrument:"XAUUSD",timeframe:"M1"});
+if (!parsed.ok) { console.error(JSON.stringify({ok:false,reason:parsed.reason,errors:parsed.errors})); process.exit(1); }
+const source = parsed.candles;
+const specs = {M1:{entry:"M1",context:"M15"},M5:{entry:"M5",context:"H1"},
+  M15:{entry:"M15",context:"H4"},M30:{entry:"M30",context:"H4"},H1:{entry:"H1",context:"H4"}};
+const timeframes = {};
+/**
+ * Course-sequence ICT historical replay. Requires an explicit JSON config;
+ * unresolved thresholds/session windows are never guessed. Research only.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
+ */
+"use strict";
+const fs = require("node:fs");
+const { importHistoricalCSV } = require("./ict-csv-loader");
+const { aggregateM1Candles } = require("./ict-timeframe-aggregation");
+const { detectICTCourseCandles } = require("./ict-course-candle-detector");
+const { selectNonOverlappingCandidates } = require("./ict-course-replay-core");
 
 const file = process.argv[2], configFile = process.argv[3];
 if (!file || !fs.existsSync(file) || !configFile || !fs.existsSync(configFile)) {

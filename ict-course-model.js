@@ -51,15 +51,21 @@ function validateICTCourseSetup(input = {}, config = {}) {
   if ((d === "BUY" && context.liquidityDraw <= context.rangeHigh) ||
       (d === "SELL" && context.liquidityDraw >= context.rangeLow)) return wait("DRAW_NOT_OPPOSING_LIQUIDITY");
 
-  const stages = ["sweep", "mss", "displacement", "fvg", "orderBlock", "entry"];
-  const missing = stages.filter(k => !input[k] || input[k].confirmed !== true);
+  // The OB is the last opposing candle before displacement. Its origin is
+  // historical; its confirmation occurs when displacement leaves that zone.
+  // Do not fabricate a later OB confirmation timestamp after the FVG.
+  const stages = ["sweep", "mss", "displacement", "fvg", "entry"];
+  const required = stages.concat(["orderBlock"]);
+  const missing = required.filter(k => !input[k] || input[k].confirmed !== true);
   if (missing.length) return wait("COURSE_CONFIRMATIONS_MISSING", { missingConfirmations: missing });
   if (!input.session || input.session.inKillZone !== true || !input.session.window)
     return wait("OUTSIDE_OR_UNCONFIRMED_KILL_ZONE");
   if (input.conflict === true) return wait("CONFLICTING_CONTEXT");
-  const times = stages.map(k => time(k === "orderBlock" ? (input.orderBlock.confirmedAt ?? input.orderBlock.timestamp) : input[k].timestamp));
-  if (times.some(v => v === null)) return wait("INVALID_EVENT_TIMESTAMP");
-  if (times.some((v, i) => i > 0 && v <= times[i - 1])) return wait("COURSE_SEQUENCE_OUT_OF_ORDER");
+  const times = stages.map(k => time(input[k].timestamp));
+  const obConfirmedAt = time(input.orderBlock.confirmedAt ?? input.orderBlock.timestamp);
+  if (times.some(v => v === null) || obConfirmedAt === null) return wait("INVALID_EVENT_TIMESTAMP");
+  if (times.some((v, i) => i > 0 && v <= times[i - 1]) ||
+      obConfirmedAt < times[2] || obConfirmedAt > times[4]) return wait("COURSE_SEQUENCE_OUT_OF_ORDER");
 
   if (input.sweep.direction !== d || input.sweep.reclaimed !== true || !finite(input.sweep.extreme))
     return wait("LIQUIDITY_SWEEP_NOT_CONFIRMED");
@@ -105,7 +111,7 @@ function validateICTCourseSetup(input = {}, config = {}) {
     sessionWindow: input.session.window, entryPrice, arrayZone: zone,
     stopPrice: stop, targetPrice: target, targetType: "PREIDENTIFIED_OPPOSING_LIQUIDITY",
     riskReward: +rr.toFixed(4), equilibrium,
-    confirmations: stages.concat(["killZone", "htfContext", "liquidityDraw"]),
+    confirmations: stages.concat(["orderBlock", "killZone", "htfContext", "liquidityDraw"]),
     eventTimestamps: Object.fromEntries(stages.map((k, i) => [k, times[i]]))
   };
 }

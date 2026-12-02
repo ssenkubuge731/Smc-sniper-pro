@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { detectICTCourseCandles, pivotsConfirmedBefore, findOrderBlock, zoneOverlap, isConfirmedArrayRetest } = require("../ict-course-candle-detector");
+const { detectICTCourseCandles, pivotsConfirmedBefore, findOrderBlock, zoneOverlap, isConfirmedArrayRetest, setupDeadlineIndex } = require("../ict-course-candle-detector");
 
 const baseConfig = {
   swingLookback: 1, liquidityTolerance: 0.2, displacementBodyRatio: 0.6,
@@ -66,4 +66,10 @@ test("confirmed array retest must touch and close inside OB/FVG overlap in direc
   assert.equal(isConfirmedArrayRetest({ low: 100, high: 103, close: 102.4 }, zone, "BUY"), false);
   assert.equal(isConfirmedArrayRetest({ low: 99, high: 102, close: 99.4 }, zone, "SELL"), false);
   assert.equal(isConfirmedArrayRetest({ low: 100.2, high: 101.8, close: 100.5 }, zone, "BUY"), false);
+});
+
+
+test("all ICT confirmation stages share one maximum setup-age deadline", () => {
+  assert.equal(setupDeadlineIndex(10, 100, 20), 30);
+  assert.equal(setupDeadlineIndex(90, 100, 20), 99);
 });

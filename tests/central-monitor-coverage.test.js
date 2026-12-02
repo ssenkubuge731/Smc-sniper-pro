@@ -24,7 +24,7 @@ test("repository inventory covers all branches, open PRs, recent commits and wor
   assert.match(workflow, /repos\/\$\{repo\}\/pulls\?state=open/);
   assert.match(workflow, /repos\/\$\{repo\}\/commits\?sha=/);
   assert.match(workflow, /gh api --paginate --slurp/);
-  assert.match(workflow, /--arg branch "\\$branch" '\\.\[\] \\| \["BRANCH"/);
+  assert.ok(workflow.includes("jq -r --arg branch \"$branch\" '.[] | [\"BRANCH\", $branch, .sha"));
   assert.match(workflow, /repos\/\$\{repo\}\/compare\//);
   assert.match(workflow, /repos\/\$\{repo\}\/actions\/runs\?branch=/);
   assert.match(workflow, /open-pr-test-workflow-changes\.log/);

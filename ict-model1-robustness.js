@@ -64,8 +64,14 @@ function combineRows(rows,costPrice){
 function aggregateMonthly(months,costPrice){
   const rows=months.map(m=>m.scenarios[String(costPrice)]);
   const result=combineRows(rows,costPrice);
-  const empty={tradeCount:0,wins:0,losses:0,breakeven:0,totalNetR:0,rejectedCount:0,\n    byOutcome:{TARGET:0,STOP:0,TIMEOUT:0,CENSORED:0},\n    byDirection:{BUY:{count:0,wins:0,netR:0},SELL:{count:0,wins:0,netR:0}},\n    maxConcurrentTrades:0,tradesInAnyOverlap:0};\n  result.onePosition=combineRows(rows.map(r=>r.onePosition||empty),costPrice);
-  result.onePositionSkippedTrades=rows.reduce((s,r)=>s+r.onePositionSkippedTrades,0);
+  const empty={
+    tradeCount:0,wins:0,losses:0,breakeven:0,totalNetR:0,rejectedCount:0,
+    byOutcome:{TARGET:0,STOP:0,TIMEOUT:0,CENSORED:0},
+    byDirection:{BUY:{count:0,wins:0,netR:0},SELL:{count:0,wins:0,netR:0}},
+    maxConcurrentTrades:0,tradesInAnyOverlap:0
+  };
+  result.onePosition=combineRows(rows.map(r=>r.onePosition||empty),costPrice);
+  result.onePositionSkippedTrades=rows.reduce((s,r)=>s+(r.onePositionSkippedTrades||0),0);
   return result;
 }
 module.exports={summarizeTrades,filterSinglePosition,aggregateMonthly};

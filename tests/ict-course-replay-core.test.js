@@ -42,3 +42,11 @@ test("overlapping candidate is skipped until previous trade exits", () => {
 test("invalid candidates are rejected", () => {
   assert.equal(scoreCandidate([],candidate("BUY",0,90,120),2).result,"INVALID_CANDIDATE");
 });
+
+test("timed-out trade holds its slot through the configured horizon", () => {
+  const data = Array.from({length:6},()=>({low:99,high:101}));
+  const selected = selectNonOverlappingCandidates(data,[
+    candidate("BUY",0,90,120),candidate("BUY",2,90,120),candidate("BUY",4,90,120)
+  ],3);
+  assert.deepEqual(selected.map(x=>x.candidate.entryIndex),[0,4]);
+});

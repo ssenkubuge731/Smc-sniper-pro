@@ -120,6 +120,12 @@ function detectICTCourseCandles(input = {}) {
   const { candles, config, mode, timeframe, instrument } = input;
   const allPivots = pivotsConfirmedBefore(candles, candles.length, config.swingLookback);
   const candidates = [];
+  const stageDiagnostics = {
+    sweepHits: 0, uniqueSweeps: 0, contextReady: 0, inKillZone: 0,
+    biasAligned: 0, structureFound: 0, mssConfirmed: 0, displacementConfirmed: 0,
+    orderBlockFound: 0, fvgFound: 0, overlapFound: 0, premiumDiscountPassed: 0,
+    retestConfirmed: 0, validatorQualified: 0, validatorRejected: 0
+  };
 
   // Build the known-pivot set and liquidity pools incrementally. The previous
   // implementation re-filtered every historical pivot and rebuilt every pool
@@ -153,22 +159,28 @@ function detectICTCourseCandles(input = {}) {
           timestamp: candles[i].timestamp, index: i, reclaimed: true, confirmed: true });
       }
     }
+    stageDiagnostics.sweepHits += hits.length;
     if (hits.length !== 1) continue;
+    stageDiagnostics.uniqueSweeps++;
     const sweep = hits[0];
     const contextResult = input.htfContext
       ? deriveICTContextAt({ ...input.htfContext, asOfTimestamp: sweep.timestamp })
       : { status: "READY", ...input.context };
     if (contextResult.status !== "READY") continue;
+    stageDiagnostics.contextReady++;
     const context = contextResult;
     // The course requires the manipulation sweep itself to occur inside the
     // permitted kill zone; a later retest outside that window is not tradable.
     if (!isWithinSession(sweep.timestamp, config.sessionTimezone, config.killZoneWindows)) continue;
+    stageDiagnostics.inKillZone++;
     if ((sweep.direction === "BUY" && context.bias !== "BULLISH") ||
         (sweep.direction === "SELL" && context.bias !== "BEARISH")) continue;
+    stageDiagnostics.biasAligned++;
     const structuralType = sweep.direction === "BUY" ? "HIGH" : "LOW";
     const structure = knownPivots.filter(p => p.type === structuralType && p.confirmedAtIndex < i)
       .sort((a,b) => b.confirmedAtIndex - a.confirmedAtIndex)[0];
     if (!structure) continue;
+    stageDiagnostics.structureFound++;
 
     let mss = null;
     for (let j = i + 1; j < candles.length; j++) {
@@ -178,6 +190,7 @@ function detectICTCourseCandles(input = {}) {
       }
     }
     if (!mss) continue;
+    stageDiagnostics.mssConfirmed++;
 
     let displacement = null;
     // Keep MSS and displacement as separate, chronologically confirmed events.
@@ -189,9 +202,11 @@ function detectICTCourseCandles(input = {}) {
       }
     }
     if (!displacement) continue;
+    stageDiagnostics.displacementConfirmed++;
 
     const orderBlock = findOrderBlock(candles, i + 1, displacement.index, sweep.direction);
     if (!orderBlock) continue;
+    stageDiagnostics.orderBlockFound++;
     let fvg = null;
     for (let n = displacement.index + 1; n < candles.length; n++) {
       const gap = detectFVG(candles.slice(n - 2, n + 1));
@@ -202,11 +217,14 @@ function detectICTCourseCandles(input = {}) {
       }
     }
     if (!fvg) continue;
+    stageDiagnostics.fvgFound++;
     const overlap = zoneOverlap(fvg, orderBlock);
     if (!overlap) continue;
+    stageDiagnostics.overlapFound++;
     const equilibrium = (context.rangeLow + context.rangeHigh) / 2;
     if ((sweep.direction === "BUY" && overlap.high >= equilibrium) ||
         (sweep.direction === "SELL" && overlap.low <= equilibrium)) continue;
+    stageDiagnostics.premiumDiscountPassed++;
 
     let entry = null;
     for (let e = fvg.index + 1; e < candles.length; e++) {
@@ -218,6 +236,7 @@ function detectICTCourseCandles(input = {}) {
       break;
     }
     if (!entry) continue;
+    stageDiagnostics.retestConfirmed++;
     const stopPrice = sweep.direction === "BUY" ? sweep.extreme - config.stopBuffer : sweep.extreme + config.stopBuffer;
     const targetPrice = context.liquidityDraw;
     const validationInput = {
@@ -232,6 +251,8 @@ function detectICTCourseCandles(input = {}) {
       mode, targetTolerancePrice: config.targetTolerancePrice ?? 0,
       minimumRiskReward: config.minimumRiskReward
     });
+    if (validated.qualified) stageDiagnostics.validatorQualified++;
+    else stageDiagnostics.validatorRejected++;
     candidates.push({ status: validated.qualified ? "CONFIRMED_RETEST" : "WAIT",
       reason: validated.reason, sweep, mss, displacement, fvg, orderBlock,
       overlap, entry, validation: validated, entryIndex: entry.index });
@@ -239,7 +260,7 @@ function detectICTCourseCandles(input = {}) {
 
   const latest = candidates.sort((a,b) => a.entryIndex - b.entryIndex).at(-1) || null;
   return { strategy: "ICT", signal: "WAIT", reason: latest?.reason || "NO_COMPLETE_CONFIRMED_COURSE_SEQUENCE",
-    instrument, mode, timeframe, observations: { candidates, latest } };
+    instrument, mode, timeframe, observations: { candidates, latest, stageDiagnostics } };
 }
 
 module.exports = { detectICTCourseCandles, validInput, pivotsConfirmedBefore, liquidityPools, findOrderBlock, zoneOverlap, isConfirmedArrayRetest };

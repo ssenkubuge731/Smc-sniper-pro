@@ -6,6 +6,7 @@ on:
     paths:
       - 'ict-mtf-outcome-replay-runner.js'
       - 'ict-course-replay-runner.js'
+      - 'ict-course-parameter-sweep.js'
       - 'ict-course-replay-core.js'
       - 'tests/ict-course-replay-core.test.js'
       - 'tests/ict-course-replay-runner.integration.test.js'
@@ -35,7 +36,9 @@ jobs:
         with:
           node-version: 22
       - name: Check course-based replay runner syntax
-        run: node --check ict-course-replay-runner.js
+        run: |
+          node --check ict-course-replay-runner.js
+          node --check ict-course-parameter-sweep.js
       - name: Run ICT replay and aggregation regression tests
         run: node --test tests/ict-course-replay-core.test.js tests/ict-course-replay-runner.integration.test.js tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js tests/ict-htf-context.test.js
       - name: Download and replay legacy proxy each 2025 month independently (not course-based ICT)
@@ -48,6 +51,8 @@ jobs:
             test -s "data/raw/${file}"
             node ict-mtf-outcome-replay-runner.js "data/raw/${file}" > "reports/ict-mtf-outcomes-2025-${month}.json"
           done
+      - name: Run course-based parameter sensitivity on January 2025 BID candles
+        run: node ict-course-parameter-sweep.js data/raw/xauusd_bid_m1_2025_01.csv > reports/ict-course-parameter-sensitivity-2025-01.json
       - name: Aggregate results by timeframe without joining months
         run: node ict-mtf-outcome-year-aggregate.js reports/ict-mtf-outcomes-2025-*.json | tee ict-mtf-outcomes-2025-full-year.json
       - uses: actions/upload-artifact@v4
@@ -56,4 +61,5 @@ jobs:
           path: |
             reports/ict-mtf-outcomes-2025-*.json
             ict-mtf-outcomes-2025-full-year.json
+            reports/ict-course-parameter-sensitivity-2025-01.json
           if-no-files-found: error

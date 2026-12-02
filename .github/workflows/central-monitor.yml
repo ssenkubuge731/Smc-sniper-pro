@@ -85,9 +85,9 @@ jobs:
           echo "Branches discovered: $branch_count" >> monitor-logs/repository-inventory.log
           echo "Open PRs discovered: $pr_count" >> monitor-logs/repository-inventory.log
           echo "Recent default-branch commits: $(jq 'length' monitor-logs/recent-default-commits.json)" >> monitor-logs/repository-inventory.log
-          jq -r '.[] | "BRANCH (.name) HEAD (.commit.sha)"' monitor-logs/branches.json >> monitor-logs/repository-inventory.log
-          jq -r '.[] | "PR #(.number) | draft=(.draft) | (.head.ref)@(.head.sha) -> (.base.ref)@(.base.sha) | (.title)"' monitor-logs/open-prs.json >> monitor-logs/repository-inventory.log
-          jq -r '.[] | "MAIN-COMMIT (.sha) | (.commit.committer.date) | (.commit.message | split("\n")[0])"' monitor-logs/recent-default-commits.json >> monitor-logs/repository-inventory.log
+          jq -r '.[] | ["BRANCH", .name, "HEAD", .commit.sha] | @tsv' monitor-logs/branches.json >> monitor-logs/repository-inventory.log
+          jq -r '.[] | ["PR", ("#" + (.number|tostring)), ("draft=" + (.draft|tostring)), (.head.ref + "@" + .head.sha), (.base.ref + "@" + .base.sha), .title] | @tsv' monitor-logs/open-prs.json >> monitor-logs/repository-inventory.log
+          jq -r '.[] | [.sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv' monitor-logs/recent-default-commits.json >> monitor-logs/repository-inventory.log
 
           : > monitor-logs/recent-branch-commits.log
           : > monitor-logs/branch-test-workflow-changes.log
@@ -96,7 +96,7 @@ jobs:
             [ -z "$branch" ] && continue
             encoded_branch="$(jq -rn --arg value "$branch" '$value | @uri')"
             if commits_json="$(gh api "repos/${repo}/commits?sha=${encoded_branch}&per_page=3" 2>/dev/null)"; then
-              jq -r --arg branch "$branch" '.[] | "BRANCH " + $branch + " | " + .sha + " | " + .commit.committer.date + " | " + (.commit.message | split("\n")[0])' <<< "$commits_json" >> monitor-logs/recent-branch-commits.log
+              jq -r --arg branch "$branch" '["BRANCH", $branch, .sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv' <<< "$commits_json" >> monitor-logs/recent-branch-commits.log
             else
               echo "BRANCH $branch | RECENT_COMMITS_UNAVAILABLE" >> monitor-logs/recent-branch-commits.log
               inventory_status=1

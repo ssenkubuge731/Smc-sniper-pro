@@ -13,7 +13,7 @@ function valid(){
   mss:{confirmed:true,direction:"BUY",bodyCloseBreak:true,timestamp:stamp(1)},
   displacement:{confirmed:true,direction:"BUY",timestamp:stamp(2)},
   fvg:{confirmed:true,direction:"BUY",low:96,high:98,timestamp:stamp(3)},
-  orderBlock:{confirmed:true,direction:"BUY",low:95,high:97,timestamp:stamp(4)},
+  orderBlock:{confirmed:true,direction:"BUY",originDirection:"SELL",originTimestamp:stamp(1.5),low:95,high:97,timestamp:stamp(4),confirmedAt:stamp(4)},
   entry:{confirmed:true,retestConfirmed:true,price:96.5,timestamp:stamp(5)},
   stopPrice:93.9,targetPrice:120
  };
@@ -66,3 +66,5 @@ test("overlap returns only a real shared interval",()=>{
  assert.deepEqual(overlap({low:1,high:4},{low:3,high:5}),{low:3,high:4});
  assert.equal(overlap({low:1,high:2},{low:3,high:4}),null);
 });
+
+test("requires the order-block origin to be the opposing candle before displacement",()=>{const x=valid();x.orderBlock.originDirection="BUY";assert.equal(validateICTCourseSetup(x,{mode:"intraday"}).reason,"ORDER_BLOCK_INVALID_OR_NOT_PRE_DISPLACEMENT");});

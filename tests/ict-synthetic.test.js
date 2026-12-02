@@ -328,7 +328,7 @@ test("raw candle sweep plus BPR detector finds two later overlapping opposite FV
   const candles = [
     { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
     { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
-    { timestamp: 3000, open: 10, high: 12, low: 9, close: 11 },
+    { timestamp: 3000, open: 10, high: 13, low: 9, close: 11 },
     { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
     { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
     { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },
@@ -351,7 +351,7 @@ test("raw candle sweep plus BPR detector rejects edge-only overlap and gaps form
   const candles = [
     { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
     { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
-    { timestamp: 3000, open: 10, high: 12, low: 9, close: 11 },
+    { timestamp: 3000, open: 10, high: 13, low: 9, close: 11 },
     { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
     { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
     { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },

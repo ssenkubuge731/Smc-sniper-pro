@@ -12,21 +12,21 @@ const replay={ok:true,trades:[
  {sweepIndex:0,entryIndex:4,barsHeld:2,direction:"BUY",outcome:"TARGET",netR:2,ambiguous:false},
  {sweepIndex:5,entryIndex:6,barsHeld:2,direction:"SELL",outcome:"STOP",netR:-1,ambiguous:false}
 ]};
-const manifest={mirrorOnlyNoDirectTickMinutes:["2025-01-02T00:05:00+00:00"],sourceDisagreementMinutes:[]};
+const manifestAt=(index)=>({mirrorOnlyNoDirectTickMinutes:[new Date(minute+index*60000).toISOString().replace("Z","+00:00")],sourceDisagreementMinutes:[]});
 test("flagged path is excluded only from sensitivity; baseline remains intact",()=>{
- const out=compareFlaggedSensitivity(candles,sequences,replay,manifest);
+ const out=compareFlaggedSensitivity(candles,sequences,replay,manifestAt(4));
  assert.equal(out.ok,true);
  assert.equal(out.tradeImpact.affectedRecords,1);
  assert.equal(out.tradeImpact.retainedRecords,1);
  assert.equal(out.baseline.scoredTrades,2);
  assert.equal(out.flaggedExcluded.scoredTrades,1);
- assert.equal(out.flaggedExcluded.wins,1);
+ assert.equal(out.flaggedExcluded.wins,0);
  assert.equal(replay.trades.length,2);
 });
 test("flags on incomplete sequence are counted in sequence impact",()=>{
- const out=compareFlaggedSensitivity(candles,sequences,replay,manifest);
- assert.equal(out.sequenceImpact.affectedSequences,2);
- assert.equal(out.sequenceImpact.completedAffectedSequences,1);
+ const out=compareFlaggedSensitivity(candles,sequences,replay,manifestAt(6));
+ assert.equal(out.sequenceImpact.affectedSequences,1);
+ assert.equal(out.sequenceImpact.completedAffectedSequences,0);
 });
 test("source disagreement and mirror-only flags are unioned without double count",()=>{
  const m={mirrorOnlyNoDirectTickMinutes:["2025-01-02T00:05:00+00:00"],sourceDisagreementMinutes:["2025-01-02T00:05:00Z"]};

@@ -107,8 +107,8 @@ test("MSS without a later displacement remains waiting", () => {
   assert.equal(result.observations.latestSequence.status, "WAITING_FOR_FVG");
 });
 
-test("displacement without a later directional FVG remains waiting", () => {
-  const truncated = sequenceCandles.slice(0, 8);
+test("displacement without its adjacent directional FVG remains waiting", () => {
+  const truncated = sequenceCandles.slice(0, 7);
   const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: truncated, config });
   assert.equal(result.observations.latestSequence.status, "WAITING_FOR_FVG");

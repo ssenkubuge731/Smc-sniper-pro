@@ -82,3 +82,14 @@ test("duplicate and out-of-order M1 timestamps are rejected", () => {
   assert.equal(outOfOrderResult.skippedMisalignedCandles, 1);
   assert.equal(outOfOrderResult.outputCount, 0);
 });
+
+test("H4 and D1 context aggregation requires complete contiguous UTC buckets", () => {
+  for (const [tf, count] of [["H4", 240], ["D1", 1440]]) {
+    const r = aggregateM1Candles(series(count * 2), tf);
+    assert.equal(r.ok, true, tf);
+    assert.equal(r.outputCount, 2, tf);
+    assert.equal(r.candles[0].timestamp, 0, tf);
+    assert.equal(r.candles[1].timestamp, count * MIN, tf);
+    assert.equal(r.skippedIncompleteBuckets, 0, tf);
+  }
+});

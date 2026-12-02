@@ -1,0 +1,128 @@
+name: ICT independent multi-timeframe outcome replay (research only)
+on:
+  push:
+    branches: [review/ict-independent-mtf-outcomes-20261202]
+  pull_request:
+    paths:
+      - 'ict-mtf-outcome-replay-runner.js'
+      - 'ict-course-replay-runner.js'
+      - 'ict-course-parameter-sweep.js'
+      - 'ict-course-replay-core.js'
+      - 'tests/ict-course-replay-core.test.js'
+      - 'tests/ict-course-replay-runner.integration.test.js'
+      - 'ict-mtf-outcome-year-aggregate.js'
+      - 'ict-timeframe-aggregation.js'
+      - 'ict-csv-loader.js'
+      - 'ict-mss-diagnostic.js'
+      - 'ict-sequence-audit.js'
+      - 'ict-sequence-outcome-replay.js'
+      - 'ict-xauusd-session-calendar.js'
+      - 'ict-xauusd-session-filter.js'
+      - 'ict-course-candle-detector.js'
+      - 'ict-course-model.js'
+      - 'ict-engine.js'
+      - 'tests/ict-*.test.js'
+      - '.github/workflows/ict-independent-mtf-outcomes.yml'
+  workflow_dispatch:
+concurrency:
+  group: ict-independent-mtf-outcomes-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  independent-replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check course-based replay runner syntax
+        run: |
+          node --check ict-course-replay-runner.js
+          node --check ict-course-parameter-sweep.js
+      - name: Run ICT replay and aggregation regression tests
+        run: node --test tests/ict-course-replay-core.test.js tests/ict-course-replay-runner.integration.test.js tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js tests/ict-htf-context.test.js
+      - name: Download and replay legacy proxy each 2025 month independently (not course-based ICT)
+        run: |
+          mkdir -p data/raw reports
+          # December 2024 is context-only warm-up for the January 2025 evaluation.
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2024_12.csv" \
+            --output data/raw/xauusd_bid_m1_2024_12.csv
+          test -s data/raw/xauusd_bid_m1_2024_12.csv
+          for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            file="xauusd_bid_m1_2025_${month}.csv"
+            url="https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/${file}"
+            curl --fail --location --retry 3 --retry-delay 2 "${url}" --output "data/raw/${file}"
+            test -s "data/raw/${file}"
+            node ict-mtf-outcome-replay-runner.js "data/raw/${file}" > "reports/ict-mtf-outcomes-2025-${month}.json"
+          done
+      - name: Run course-based parameter sensitivity on January 2025 BID candles
+        run: node ict-course-parameter-sweep.js data/raw/xauusd_bid_m1_2025_01.csv > reports/ict-course-parameter-sensitivity-2025-01.json
+      - name: Build chronological BID history with December 2024 HTF warm-up and one CSV header
+        run: |
+          head -n 1 data/raw/xauusd_bid_m1_2024_12.csv > data/raw/xauusd_bid_m1_2025_full.csv
+          tail -n +2 data/raw/xauusd_bid_m1_2024_12.csv >> data/raw/xauusd_bid_m1_2025_full.csv
+          for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            tail -n +2 "data/raw/xauusd_bid_m1_2025_${month}.csv" >> data/raw/xauusd_bid_m1_2025_full.csv
+          done
+          test -s data/raw/xauusd_bid_m1_2025_full.csv
+      - name: Run course-based ICT replay on first trading week with prior HTF warm-up
+        run: |
+          cat > reports/ict-course-baseline-2025.json <<'EOF'
+          {
+            "swingLookback": 3,
+            "liquidityTolerance": 0.2,
+            "displacementBodyRatio": 0.6,
+            "minimumDisplacementRange": 0.5,
+            "stopBuffer": 0.1,
+            "maximumSetupAgeBars": 20,
+            "maximumHoldBars": 20,
+            "sessionTimezone": "America/New_York",
+            "killZoneWindows": [
+              { "start": "20:00", "end": "00:00" },
+              { "start": "02:00", "end": "05:00" }
+            ],
+            "htfPivotLookback": 2,
+            "minimumRiskReward": 2.5,
+            "replayStart": "2025-01-06T00:00:00Z",
+            "replayEnd": "2025-01-11T00:00:00Z"
+          }
+          EOF
+          node ict-course-replay-runner.js data/raw/xauusd_bid_m1_2025_full.csv reports/ict-course-baseline-2025.json > reports/ict-course-mtf-outcomes-2025-first-week.json
+      - name: Run course-based ICT replay across the full 2025 year with December 2024 HTF warm-up
+        run: |
+          cat > reports/ict-course-baseline-2025-full-year.json <<'EOF'
+          {
+            "swingLookback": 3,
+            "liquidityTolerance": 0.2,
+            "displacementBodyRatio": 0.6,
+            "minimumDisplacementRange": 0.5,
+            "stopBuffer": 0.1,
+            "maximumSetupAgeBars": 20,
+            "maximumHoldBars": 20,
+            "sessionTimezone": "America/New_York",
+            "killZoneWindows": [
+              { "start": "20:00", "end": "00:00" },
+              { "start": "02:00", "end": "05:00" }
+            ],
+            "htfPivotLookback": 2,
+            "minimumRiskReward": 2.5,
+            "replayStart": "2025-01-01T00:00:00Z",
+            "replayEnd": "2026-01-01T00:00:00Z"
+          }
+          EOF
+          node ict-course-replay-runner.js data/raw/xauusd_bid_m1_2025_full.csv reports/ict-course-baseline-2025-full-year.json > reports/ict-course-mtf-outcomes-2025-full-year.json
+      - name: Aggregate legacy proxy results by timeframe without joining months
+        run: node ict-mtf-outcome-year-aggregate.js reports/ict-mtf-outcomes-2025-*.json | tee ict-mtf-outcomes-2025-full-year.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-2025-replay-reports
+          path: |
+            reports/ict-mtf-outcomes-2025-*.json
+            ict-mtf-outcomes-2025-full-year.json
+            reports/ict-course-parameter-sensitivity-2025-01.json
+            reports/ict-course-baseline-2025.json
+            reports/ict-course-mtf-outcomes-2025-first-week.json
+            reports/ict-course-baseline-2025-full-year.json
+            reports/ict-course-mtf-outcomes-2025-full-year.json
+          if-no-files-found: error

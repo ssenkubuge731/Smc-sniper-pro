@@ -32,7 +32,8 @@ permissions:
 
 # Prevent push + pull_request events for the same commit from running duplicate inventories.
 concurrency:
-  group: central-monitor-${{ github.ref }}
+  # Push and pull_request events for the same source branch share one run group.
+  group: central-monitor-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

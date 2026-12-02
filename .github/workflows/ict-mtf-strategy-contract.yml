@@ -1,0 +1,15 @@
+name: ICT MTF strategy contract tests (review only)
+on:
+  push:
+    branches: [review/ict-mtf-strategy-contract-20261202]
+  workflow_dispatch:
+jobs:
+  deterministic-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test explicit ICT multi-timeframe contract
+        run: node --test tests/ict-mtf-strategy-contract.test.js tests/ict-htf-ltf-alignment.test.js tests/ict-mtf-sequence-audit.test.js tests/ict-timeframe-aggregation.test.js

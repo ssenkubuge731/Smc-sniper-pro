@@ -5,7 +5,7 @@
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  */
 "use strict";
-const TIMEFRAME_MINUTES=Object.freeze({M1:1,M5:5,M15:15,M30:30,H1:60});
+const TIMEFRAME_MINUTES=Object.freeze({M1:1,M5:5,M15:15,M30:30,H1:60,H4:240,D1:1440});
 function validateSeries(candles,timeframe){
  const minutes=TIMEFRAME_MINUTES[timeframe];
  if(!minutes)return "UNSUPPORTED_TIMEFRAME";

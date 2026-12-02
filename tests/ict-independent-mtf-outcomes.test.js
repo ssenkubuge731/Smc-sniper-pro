@@ -5,7 +5,7 @@ const {aggregateM1Candles}=require("../ict-timeframe-aggregation");
 test("independent ICT timeframe set is M1, M5, M15, M30 and H1",()=>{
  const candles=Array.from({length:60},(_,i)=>({timestamp:i*60000,open:100+i,high:102+i,low:99+i,close:101+i}));
  for(const tf of ["M1","M5","M15","M30","H1"])assert.equal(aggregateM1Candles(candles,tf).ok,true,tf);
- assert.equal(aggregateM1Candles(candles,"H4").reason,"UNSUPPORTED_TIMEFRAME");
+ assert.equal(aggregateM1Candles(candles,"H4").ok,true,"H4 is supported for context aggregation");\n assert.equal(aggregateM1Candles(candles,"D1").ok,true,"D1 is supported for context aggregation");
 });
 test("clock-duration normalization preserves or rounds up each M1 baseline window",()=>{
  const base={mss:15,displacement:5,fvg:5,entry:20,maxHold:120};

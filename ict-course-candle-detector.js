@@ -115,6 +115,9 @@ function detectICTCourseCandles(input = {}) {
     }
     if (hits.length !== 1) continue;
     const sweep = hits[0];
+    // The course requires the manipulation sweep itself to occur inside the
+    // permitted kill zone; a later retest outside that window is not tradable.
+    if (!isWithinSession(sweep.timestamp, config.sessionTimezone, config.killZoneWindows)) continue;
     if ((sweep.direction === "BUY" && context.bias !== "BULLISH") ||
         (sweep.direction === "SELL" && context.bias !== "BEARISH")) continue;
     const structuralType = sweep.direction === "BUY" ? "HIGH" : "LOW";

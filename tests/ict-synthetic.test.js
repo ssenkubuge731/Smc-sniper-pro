@@ -390,7 +390,7 @@ function smtIfvgFixture(finalClose = 9.5, finalLow = 9) {
 
 test("raw paired candles detect chronological SMT then MSS then decisive IFVG", () => {
   const { primary, comparison } = smtIfvgFixture();
-  const results = deriveSMTMSSIFVGObservations(primary, comparison, 1);
+  const results = deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" });
   const sell = results.find((item) => item.direction === "SELL" && item.ifvg);
   assert.ok(sell);
   assert.equal(sell.model, "SMT_MSS_IFVG");
@@ -405,15 +405,15 @@ test("raw paired candles detect chronological SMT then MSS then decisive IFVG", 
 test("SMT plus MSS plus IFVG rejects mismatched paired timestamps and wick-only inversion", () => {
   const { primary, comparison } = smtIfvgFixture(10.2, 9);
   const mismatch = comparison.map((c, i) => i === 4 ? { ...c, timestamp: 4500 } : c);
-  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, mismatch, 1), []);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, mismatch, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
   const wickOnly = deriveSMTMSSIFVGObservations(primary, comparison, 1);
   assert.ok(wickOnly.every((item) => item.status !== "IFVG_OBSERVED_RULES_PENDING"));
 });
 
-test("SMT plus MSS plus IFVG fails closed for missing comparison instrument and invalid lookback", () => {
+test("SMT model requires two distinct explicitly named instruments", () => {\n  const { primary, comparison } = smtIfvgFixture();\n  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1), []);\n  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "ES" }), []);\n});\n\ntest("SMT plus MSS plus IFVG fails closed for missing comparison instrument and invalid lookback", () => {
   const { primary, comparison } = smtIfvgFixture();
-  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison.slice(1), 1), []);
-  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 0), []);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison.slice(1), 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 0, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
 });
 
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {

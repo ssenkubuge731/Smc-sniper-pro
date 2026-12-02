@@ -62,7 +62,19 @@ for (const [tf, spec] of Object.entries(specs)) {
         (!cfg.replayStart || c.timestamp >= Date.parse(cfg.replayStart)) &&
         (!cfg.replayEnd || c.timestamp < Date.parse(cfg.replayEnd)))
     : entryAgg.candles;
-  if (!entryCandles.length) fail("REPLAY_WINDOW_HAS_NO_ENTRY_CANDLES", { timeframe: tf });
+  if (!entryCandles.length) {
+    // Short fixtures or narrow evaluation windows may not contain a complete
+    // bucket for every timeframe. Preserve the independent report instead of
+    // aborting the entire multi-timeframe replay.
+    timeframes[tf] = {
+      entryCandles: 0, contextTimeframe: spec.context,
+      contextCandles: contextAgg.outputCount, detectorReason: "NO_COMPLETE_ENTRY_CANDLES_IN_WINDOW",
+      candidates: 0, qualified: 0, scored: 0, wins: 0, losses: 0,
+      stageDiagnostics: null, ambiguous: 0, timeouts: 0,
+      winRatePct: null, trades: []
+    };
+    continue;
+  }
   const detectorConfig = {
     swingLookback: cfg.swingLookback,
     liquidityTolerance: cfg.liquidityTolerance,

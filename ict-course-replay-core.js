@@ -5,19 +5,16 @@
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  */
 "use strict";
-
 function scoreCandidate(candles, candidate, maxBars) {
   if (!Array.isArray(candles) || !candidate || !Number.isInteger(candidate.entryIndex) ||
       candidate.entryIndex < 0 || candidate.entryIndex >= candles.length ||
-      !Number.isInteger(maxBars) || maxBars < 1 ||
-      !candidate.validation || !["BUY", "SELL"].includes(candidate.sweep?.direction)) {
+      !Number.isInteger(maxBars) || maxBars < 1 || !candidate.validation ||
+      !["BUY", "SELL"].includes(candidate.sweep?.direction)) {
     return { result: "INVALID_CANDIDATE", exitIndex: null, exitPrice: null };
   }
-  const { stopPrice, targetPrice } = candidate.validation;
-  if (!Number.isFinite(stopPrice) || !Number.isFinite(targetPrice) ||
-      !Number.isFinite(candidate.validation.entryPrice)) {
+  const { stopPrice, targetPrice, entryPrice } = candidate.validation;
+  if (![stopPrice, targetPrice, entryPrice].every(Number.isFinite))
     return { result: "INVALID_CANDIDATE", exitIndex: null, exitPrice: null };
-  }
   const direction = candidate.sweep.direction;
   for (let i = candidate.entryIndex + 1; i < candles.length && i <= candidate.entryIndex + maxBars; i++) {
     const c = candles[i];
@@ -30,7 +27,6 @@ function scoreCandidate(candles, candidate, maxBars) {
   }
   return { result: "TIMEOUT", exitIndex: null, exitPrice: null };
 }
-
 function selectNonOverlappingCandidates(candles, candidates, maxBars) {
   const ordered = [...candidates].sort((a, b) => a.entryIndex - b.entryIndex);
   const trades = [];
@@ -39,10 +35,12 @@ function selectNonOverlappingCandidates(candles, candidates, maxBars) {
     if (!Number.isInteger(candidate.entryIndex) || candidate.entryIndex <= nextFreeIndex) continue;
     const outcome = scoreCandidate(candles, candidate, maxBars);
     if (outcome.result === "INVALID_CANDIDATE") continue;
-    if (outcome.exitIndex !== null) nextFreeIndex = outcome.exitIndex;
+    // A timeout still occupies the position until its full holding horizon ends.
+    nextFreeIndex = outcome.exitIndex !== null
+      ? outcome.exitIndex
+      : Math.min(candles.length - 1, candidate.entryIndex + maxBars);
     trades.push({ candidate, ...outcome });
   }
   return trades;
 }
-
 module.exports = { scoreCandidate, selectNonOverlappingCandidates };

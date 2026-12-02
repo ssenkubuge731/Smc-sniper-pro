@@ -37,7 +37,7 @@ if (!Number.isInteger(cfg.swingLookback) || cfg.swingLookback < 1 ||
     (cfg.maximumHoldBars !== undefined && (!Number.isInteger(cfg.maximumHoldBars) || cfg.maximumHoldBars < 1)) ||
     cfg.sessionTimezone !== "America/New_York" || !Array.isArray(cfg.killZoneWindows) ||
     !cfg.killZoneWindows.length || cfg.killZoneWindows.some(w => !w ||
-      !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(w.start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(w.end))) {
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.end))) {
   fail("INVALID_OR_MISSING_EXPLICIT_CONFIG");
 }
 const parsed = importHistoricalCSV(fs.readFileSync(file, "utf8"), { instrument: "XAUUSD", timeframe: "M1" });

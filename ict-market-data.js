@@ -92,6 +92,99 @@ function validateInput(input) {
 }
 
 /**
+ * Observe ICT's SMT + MSS + IFVG model from two explicitly paired candle
+ * streams. Pairing is timestamp-exact; MSS and the original FVG are measured
+ * on instrument A. The IFVG must invert after the MSS and agree with SMT.
+ * This remains an observation only, never an executable signal.
+ */
+function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLookback) {
+  if (!validSeries(primaryCandles) || !validSeries(comparisonCandles) ||
+      primaryCandles.length !== comparisonCandles.length ||
+      !Number.isInteger(swingLookback) || swingLookback < 1) return [];
+  for (let i = 0; i < primaryCandles.length; i += 1) {
+    if (normalizePairTimestamp(primaryCandles[i].timestamp) === null ||
+        normalizePairTimestamp(comparisonCandles[i].timestamp) === null ||
+        normalizePairTimestamp(primaryCandles[i].timestamp) !==
+          normalizePairTimestamp(comparisonCandles[i].timestamp)) return [];
+  }
+
+  const pivots = findPivots(primaryCandles, swingLookback);
+  const observations = [];
+  for (let i = 1; i < primaryCandles.length - 1; i += 1) {
+    for (const direction of ["BUY", "SELL"]) {
+      const smt = detectSMTDivergence(
+        primaryCandles[i - 1], primaryCandles[i],
+        comparisonCandles[i - 1], comparisonCandles[i], direction
+      );
+      if (!smt) continue;
+      const pivotType = direction === "BUY" ? "HIGH" : "LOW";
+      const structure = pivots
+        .filter((p) => p.type === pivotType && p.confirmedAtIndex < i)
+        .sort((a, b) => b.confirmedAtIndex - a.confirmedAtIndex)[0];
+      if (!structure) {
+        observations.push({ model: "SMT_MSS_IFVG", status: "WAITING_FOR_MSS",
+          signal: "WAIT", direction, smt: { ...smt, confirmed: true, index: i,
+            timestamp: primaryCandles[i].timestamp }, mss: null, ifvg: null,
+          reason: "NO_PRE_SMT_STRUCTURE" });
+        continue;
+      }
+
+      let mss = null;
+      for (let j = i + 1; j < primaryCandles.length; j += 1) {
+        if (detectMSS(primaryCandles[j - 1], primaryCandles[j], structure.price, direction)) {
+          mss = { confirmed: true, direction, level: structure.price,
+            index: j, timestamp: primaryCandles[j].timestamp };
+          break;
+        }
+      }
+      if (!mss) {
+        observations.push({ model: "SMT_MSS_IFVG", status: "WAITING_FOR_MSS",
+          signal: "WAIT", direction, smt: { ...smt, confirmed: true, index: i,
+            timestamp: primaryCandles[i].timestamp }, mss: null, ifvg: null,
+          reason: "WAITING_FOR_MSS" });
+        continue;
+      }
+
+      let originalFVG = null;
+      let ifvg = null;
+      for (let end = mss.index + 2; end < primaryCandles.length; end += 1) {
+        const gap = detectFVG(primaryCandles.slice(end - 2, end + 1));
+        if (!gap || gap.direction === direction) continue;
+        const candidate = { ...gap, index: end, timestamp: primaryCandles[end].timestamp };
+        for (let k = end + 1; k < primaryCandles.length; k += 1) {
+          const inversion = detectIFVG(candidate, primaryCandles[k]);
+          if (inversion && inversion.direction === direction) {
+            originalFVG = candidate;
+            ifvg = { ...inversion, confirmed: true, index: k,
+              timestamp: primaryCandles[k].timestamp,
+              originalFVGIndex: end };
+            break;
+          }
+        }
+        if (ifvg) break;
+      }
+
+      observations.push({
+        model: "SMT_MSS_IFVG",
+        status: ifvg ? "IFVG_OBSERVED_RULES_PENDING" : "WAITING_FOR_IFVG",
+        signal: "WAIT",
+        direction: ifvg ? direction : null,
+        smt: { ...smt, confirmed: true, index: i, timestamp: primaryCandles[i].timestamp },
+        mss,
+        originalFVG,
+        ifvg,
+        reason: ifvg ? "PATTERN_OBSERVED_ENTRY_RULES_PENDING" : "WAITING_FOR_DIRECTIONAL_IFVG"
+      });
+    }
+  }
+  return observations;
+}
+
+function normalizePairTimestamp(value) {
+  return normalizeTimestamp(value);
+}
+
+/**
  * Search forward through the candle stream:
  * confirmed liquidity pool -> sweep/reclaim -> later MSS -> later
  * displacement -> later directional FVG. The full sequence is observational
@@ -262,5 +355,5 @@ function analyzeICTCandles(input = {}) {
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveICTSequence, analyzeICTCandles
 };

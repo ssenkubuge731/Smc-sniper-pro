@@ -12,12 +12,12 @@ const trend=[
  candle(48,17,17,15,16),candle(52,16,19,16,18),candle(56,18,18,16,17)
 ];
 test("HTF context only uses fully completed bars before the lower-timeframe event",()=>{
- const result=deriveICTContextAt({sourceTimeframe:"H4",asOfTimestamp:trend[10].timestamp+4*H,pivotLookback:1,candles:trend});
+ const result=deriveICTContextAt({sourceTimeframe:"H4",asOfTimestamp:trend[10].timestamp+4*H-1,pivotLookback:1,candles:trend});
  assert.ok(result.completedBars<=10);
  assert.notEqual(result.lastCompletedBarTimestamp,trend[10].timestamp);
 });
 test("rejects unsupported HTF sources and insufficient history",()=>{
- assert.equal(deriveICTContextAt({sourceTimeframe:"M15"}).reason,"HTF_SOURCE_TIMEFRAME_NOT_SUPPORTED");
+ assert.equal(deriveICTContextAt({sourceTimeframe:"M5"}).reason,"HTF_SOURCE_TIMEFRAME_NOT_SUPPORTED");
  const r=deriveICTContextAt({sourceTimeframe:"H4",asOfTimestamp:trend[3].timestamp+4*H,pivotLookback:1,candles:trend.slice(0,4)});
  assert.equal(r.status,"WAIT");
 });

@@ -221,14 +221,18 @@ jobs:
             fi
             mapfile -t pr_file_paths < <(jq -r '.[] | .filename' "$pr_file")
             pr_tests=()
+            pr_py_tests=()
             pr_js=()
+            pr_py=()
             pr_workflows=()
             for changed_path in "${pr_file_paths[@]}"; do
               case "$changed_path" in
                 tests/*.test.js|tests/*.test.mjs|tests/*.spec.js|tests/*.spec.mjs) pr_tests+=("$changed_path") ;;
+                tests/test_*.py|tests/*_test.py) pr_py_tests+=("$changed_path") ;;
               esac
               case "$changed_path" in
                 *.js|*.mjs) pr_js+=("$changed_path") ;;
+                *.py) pr_py+=("$changed_path") ;;
               esac
               if [[ "$changed_path" == .github/workflows/* ]]; then pr_workflows+=("$changed_path"); fi
             done
@@ -236,10 +240,14 @@ jobs:
               echo "PR #${pr_number} changed JS files: ${#pr_js[@]}"
               echo "PR #${pr_number} changed test files: ${#pr_tests[@]}"
               printf '%s\n' "${pr_tests[@]}"
+              echo "PR #${pr_number} changed Python files: ${#pr_py[@]}"
+              printf '%s\n' "${pr_py[@]}"
+              echo "PR #${pr_number} changed Python test files: ${#pr_py_tests[@]}"
+              printf '%s\n' "${pr_py_tests[@]}"
               echo "PR #${pr_number} changed workflow files: ${#pr_workflows[@]}"
               printf '%s\n' "${pr_workflows[@]}"
             } > "monitor-logs/PR-${pr_number}-discovery.log"
-            if [ ${#pr_tests[@]} -eq 0 ] && [ ${#pr_js[@]} -eq 0 ] && [ ${#pr_workflows[@]} -eq 0 ]; then
+            if [ ${#pr_tests[@]} -eq 0 ] && [ ${#pr_py_tests[@]} -eq 0 ] && [ ${#pr_js[@]} -eq 0 ] && [ ${#pr_py[@]} -eq 0 ] && [ ${#pr_workflows[@]} -eq 0 ]; then
               continue
             fi
             pr_ref="refs/remotes/central-pr/${pr_number}"
@@ -274,8 +282,29 @@ jobs:
                 echo "1" > "monitor-logs/$name.exit"
               fi
             done
+            for path in "${pr_py[@]}"; do
+              path_slug="$(printf '%s' "$path" | tr '/' '-')"
+              name="PR-${pr_number}-python-syntax-${path_slug}"
+              if [ -f "$pr_dir/$path" ]; then
+                launch "$name" bash -c 'cd "$1" && python3 -m py_compile "$2"' _ "$pr_dir" "$path"
+              else
+                echo "Changed Python file missing from PR archive: $path" > "monitor-logs/$name.log"
+                echo "1" > "monitor-logs/$name.exit"
+              fi
+            done
+            for path in "${pr_py_tests[@]}"; do
+              path_slug="$(printf '%s' "$path" | tr '/' '-')"
+              name="PR-${pr_number}-python-test-${path_slug}"
+              if [ -f "$pr_dir/$path" ]; then
+                launch "$name" bash -c 'cd "$1" && python3 -m unittest "$2"' _ "$pr_dir" "$path"
+              else
+                echo "Changed Python test file missing from PR archive: $path" > "monitor-logs/$name.log"
+                echo "1" > "monitor-logs/$name.exit"
+              fi
+            done
             for path in "${pr_workflows[@]}"; do
-              name="PR-${pr_number}-yaml-${path//\\//-}"
+              path_slug="$(printf '%s' "$path" | tr '/' '-')"
+              name="PR-${pr_number}-yaml-${path_slug}"
               if [ -f "$pr_dir/$path" ]; then
                 launch "$name" ruby -e 'require "yaml"; YAML.parse_file(ARGV[0])' "$pr_dir/$path"
               else
@@ -346,6 +375,7 @@ jobs:
             else
               echo "0" > monitor-logs/ICT-coverage.exit
               launch ICT-syntax bash -c 'cd ict-review && for f in ict-engine.js ict-market-data.js ict-sequence-audit.js ict-sequence-outcome-replay.js ict-episode-mss-bounded.js ict-sweep-episodes.js ict-timeframe-aggregation.js ict-xauusd-session-calendar.js ict-xauusd-session-filter.js ict-xauusd-open-session-flat-diagnostic.js; do node --check "$f" || exit 1; done'
+              launch ICT-direct-feed-python-tests bash -c 'cd ict-review && python3 -m py_compile ict_dukascopy_direct_feed_crosscheck.py && python3 -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py'
               for testfile in "${ict_tests[@]}"; do
                 name="ICT-${testfile##*/}"
                 launch "$name" bash -c "cd ict-review && node tests/${testfile##*/}"

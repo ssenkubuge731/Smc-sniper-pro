@@ -15,6 +15,10 @@ const HOLIDAY_CANDIDATES_2025=Object.freeze({
  "2025-07-04":"Independence Day","2025-09-01":"Labor Day",
  "2025-11-27":"Thanksgiving Day","2025-12-25":"Christmas Day"
 });
+const HOLIDAY_ADJACENT_CANDIDATES_2025=Object.freeze({
+ "2024-12-31":"New Year’s Eve (prior-year boundary)","2025-04-17":"Good Friday eve",
+ "2025-11-28":"Day after Thanksgiving","2025-12-24":"Christmas Eve","2025-12-31":"New Year’s Eve"
+});
 const dateFormatter=new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"});
 function isFlat(c){return c.open===c.high&&c.open===c.low&&c.open===c.close;}
 function sameOHLC(a,b){return a.open===b.open&&a.high===b.high&&a.low===b.low&&a.close===b.close;}
@@ -26,7 +30,7 @@ function analyzeOpenSessionFlatMinutes(bidCandles,askCandles){
  const days=new Map(),hours=new Map();let previous=null,consecutivePairs=0,bothFlatConsecutivePairs=0;
  for(const pair of matched){
   const date=dateFormatter.format(new Date(pair.timestamp)),hour=getNewYorkParts(pair.timestamp).hour,key=date+" "+String(hour).padStart(2,"0")+":00";
-  if(!days.has(date))days.set(date,{date,matchedOpenMinutes:0,bidFlat:0,askFlat:0,bothFlat:0,bidOnlyFlat:0,askOnlyFlat:0,neitherFlat:0,repeatedBothOHLC:0,consecutiveMinutePairs:0,bothFlatConsecutivePairs:0,longestBothFlatRun:0,holidayCandidate:HOLIDAY_CANDIDATES_2025[date]||null});
+  if(!days.has(date))days.set(date,{date,matchedOpenMinutes:0,bidFlat:0,askFlat:0,bothFlat:0,bidOnlyFlat:0,askOnlyFlat:0,neitherFlat:0,repeatedBothOHLC:0,consecutiveMinutePairs:0,bothFlatConsecutivePairs:0,longestBothFlatRun:0,holidayCandidate:HOLIDAY_CANDIDATES_2025[date]||null,holidayAdjacentCandidate:HOLIDAY_ADJACENT_CANDIDATES_2025[date]||null});
   if(!hours.has(key))hours.set(key,{date,newYorkHour:hour,matchedOpenMinutes:0,bothFlat:0,bidOnlyFlat:0,askOnlyFlat:0,repeatedBothOHLC:0});
   const d=days.get(date),h=hours.get(key),bf=isFlat(pair.bid),af=isFlat(pair.ask);d.matchedOpenMinutes++;h.matchedOpenMinutes++;
   if(bf)d.bidFlat++;if(af)d.askFlat++;
@@ -38,19 +42,20 @@ function analyzeOpenSessionFlatMinutes(bidCandles,askCandles){
   }
   previous=pair;
  }
- let run=0,lastTime=null;
+ let run=0,lastTime=null,lastDate=null;
  for(const pair of matched){
-  const flat=isFlat(pair.bid)&&isFlat(pair.ask);run=flat&&lastTime!==null&&pair.timestamp-lastTime===60000?run+1:(flat?1:0);
-  const date=dateFormatter.format(new Date(pair.timestamp));days.get(date).longestBothFlatRun=Math.max(days.get(date).longestBothFlatRun,run);lastTime=pair.timestamp;
+  const date=dateFormatter.format(new Date(pair.timestamp));if(date!==lastDate)run=0;
+  const flat=isFlat(pair.bid)&&isFlat(pair.ask);run=flat&&lastTime!==null&&date===lastDate&&pair.timestamp-lastTime===60000?run+1:(flat?1:0);
+  days.get(date).longestBothFlatRun=Math.max(days.get(date).longestBothFlatRun,run);lastTime=pair.timestamp;lastDate=date;
  }
  const daily=[...days.values()].filter(d=>d.bothFlat||d.bidOnlyFlat||d.askOnlyFlat).sort((a,b)=>a.date.localeCompare(b.date));
  const hourly=[...hours.values()].filter(h=>h.bothFlat||h.bidOnlyFlat||h.askOnlyFlat).sort((a,b)=>a.date.localeCompare(b.date)||a.newYorkHour-b.newYorkHour);
- const candidates=daily.filter(d=>d.holidayCandidate),bothFlat=daily.reduce((n,d)=>n+d.bothFlat,0),candidateFlat=candidates.reduce((n,d)=>n+d.bothFlat,0);
+ const candidates=daily.filter(d=>d.holidayCandidate||d.holidayAdjacentCandidate),bothFlat=daily.reduce((n,d)=>n+d.bothFlat,0),candidateFlat=candidates.reduce((n,d)=>n+d.bothFlat,0);
  return {ok:true,policy:"Weekly-session minutes only. Flat candles are preserved. US market holidays are candidate labels, not confirmed XAUUSD closure dates; no rows are filtered.",timezone:"America/New_York",matchedOpenSessionMinutes:matched.length,
  flatCounts:{bidFlat:daily.reduce((n,d)=>n+d.bidFlat,0),askFlat:daily.reduce((n,d)=>n+d.askFlat,0),bothFlat,bidOnlyFlat:daily.reduce((n,d)=>n+d.bidOnlyFlat,0),askOnlyFlat:daily.reduce((n,d)=>n+d.askOnlyFlat,0)},
  repeatedBothOHLCAcrossConsecutiveMinutes:daily.reduce((n,d)=>n+d.repeatedBothOHLC,0),consecutiveMatchedMinutePairs:consecutivePairs,bothFlatConsecutivePairs,
- holidayCandidateSummary:{candidateDatesWithFlatMinutes:candidates.length,candidateDates:candidates.map(d=>({date:d.date,name:d.holidayCandidate,bothFlat:d.bothFlat,bidOnlyFlat:d.bidOnlyFlat,askOnlyFlat:d.askOnlyFlat,longestBothFlatRun:d.longestBothFlatRun})),candidateDateBothFlatMinutes:candidateFlat,shareOfBothFlatMinutesPct:bothFlat?+(candidateFlat/bothFlat*100).toFixed(4):0},daily,hourly};
+ holidayCandidateSummary:{candidateDatesWithFlatMinutes:candidates.length,candidateDates:candidates.map(d=>({date:d.date,name:d.holidayCandidate||d.holidayAdjacentCandidate,candidateType:d.holidayCandidate?"holiday":"adjacent-session",bothFlat:d.bothFlat,bidOnlyFlat:d.bidOnlyFlat,askOnlyFlat:d.askOnlyFlat,longestBothFlatRun:d.longestBothFlatRun})),candidateDateBothFlatMinutes:candidateFlat,shareOfBothFlatMinutesPct:bothFlat?+(candidateFlat/bothFlat*100).toFixed(4):0},daily,hourly};
 }
 function readCsv(file){const p=importHistoricalCSV(fs.readFileSync(file,"utf8"),{instrument:"XAUUSD",timeframe:"M1"});if(!p.ok)throw new Error(file+": "+p.reason);return p.candles;}
 if(require.main===module){const files=process.argv.slice(2);if(!files.length||files.length%2){console.error("EXPECTED_PAIRS: BID_CSV ASK_CSV [BID_CSV ASK_CSV ...]");process.exit(2);}const months=[];for(let i=0;i<files.length;i+=2)months.push({bidFile:files[i],askFile:files[i+1],diagnostic:analyzeOpenSessionFlatMinutes(readCsv(files[i]),readCsv(files[i+1]))});console.log(JSON.stringify({ok:true,instrument:"XAUUSD",timeframe:"M1",source:"Dukascopy-labelled mirrored BID/ASK; not independently authenticated",months},null,2));}
-module.exports={HOLIDAY_CANDIDATES_2025,isFlat,sameOHLC,analyzeOpenSessionFlatMinutes};
+module.exports={HOLIDAY_CANDIDATES_2025,HOLIDAY_ADJACENT_CANDIDATES_2025,isFlat,sameOHLC,analyzeOpenSessionFlatMinutes};

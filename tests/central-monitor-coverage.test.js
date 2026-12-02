@@ -75,7 +75,7 @@ test("navigation targets and demo-only safeguards remain visible", () => {
   assert.deepEqual(nav, sections);
   assert.match(html, /DEMO MODE/);
   assert.match(html, /LIVE TRADING LOCKED/);
-  assert.match(app, /DEMO MONITORING ONLY/);
+  assert.match(app, /DEMO (?:MARKET )?MONITORING ONLY/);
   assert.match(app, /NO ORDER EXECUTION/);
 });
 

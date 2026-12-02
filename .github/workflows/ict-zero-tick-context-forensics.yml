@@ -1,0 +1,47 @@
+name: ICT zero-tick minute context forensics (review only)
+on:
+  push:
+    branches: [review/ict-no-tick-context-forensics-20261202]
+  workflow_dispatch:
+jobs:
+  context-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - batch: "01"
+            hours: "2025-01-09T21:00:00Z,2025-01-12T23:00:00Z,2025-01-15T23:00:00Z,2025-01-19T23:00:00Z,2025-01-30T23:00:00Z,2025-02-02T23:00:00Z,2025-02-03T23:00:00Z,2025-02-18T23:00:00Z,2025-03-05T23:00:00Z"
+          - batch: "02"
+            hours: "2025-03-07T01:00:00Z,2025-03-17T22:00:00Z,2025-03-20T23:00:00Z,2025-04-02T22:00:00Z,2025-04-06T23:00:00Z,2025-04-16T14:00:00Z,2025-04-24T22:00:00Z,2025-04-29T22:00:00Z,2025-05-11T22:00:00Z"
+          - batch: "03"
+            hours: "2025-05-14T23:00:00Z,2025-06-03T22:00:00Z,2025-08-07T23:00:00Z,2025-08-21T22:00:00Z,2025-08-28T22:00:00Z,2025-12-01T07:00:00Z,2025-12-07T23:00:00Z,2025-12-17T23:00:00Z"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test decoder and zero-tick context helper
+        run: |
+          python -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py
+          python -m unittest tests/test_ict_zero_tick_context_forensics.py
+      - name: Download mirrored BID/ASK months
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for month in 2025_01 2025_02 2025_03 2025_04 2025_05 2025_06 2025_08 2025_12; do
+            for side in bid ask; do
+              curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/$side/m1/xauusd_${side}_m1_${month}.csv" --output "data/historical/$side/xauusd_${side}_m1_${month}.csv"
+              test -s "data/historical/$side/xauusd_${side}_m1_${month}.csv"
+            done
+          done
+      - name: Capture nearest direct ticks around mirror-only minutes
+        run: python ict_zero_tick_context_forensics.py --hours "${{ matrix.hours }}" --output "ict-zero-tick-context-batch-${{ matrix.batch }}-2025.json"
+      - name: Upload forensic context artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-zero-tick-context-batch-${{ matrix.batch }}-2025
+          path: ict-zero-tick-context-batch-${{ matrix.batch }}-2025.json
+          if-no-files-found: warn

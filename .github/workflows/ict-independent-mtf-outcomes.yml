@@ -13,7 +13,7 @@ on:
       - 'ict-sequence-outcome-replay.js'
       - 'ict-xauusd-session-calendar.js'
       - 'ict-xauusd-session-filter.js'
-      - 'tests/ict-*.test.js'
+      - 'ict-course-candle-detector.js'\n      - 'tests/ict-*.test.js'
       - '.github/workflows/ict-independent-mtf-outcomes.yml'
   workflow_dispatch:
 concurrency:

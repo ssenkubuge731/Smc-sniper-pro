@@ -437,6 +437,82 @@ function deriveICTSequence(candles, config) {
   return { confirmedPivots, liquidityPools: pools, sweeps, sequences, latestSequence, sweepBPRModels };
 }
 
+/**
+ * ICT model 5: liquidity sweep -> MSS -> displacement -> directional FVG,
+ * plus a displacement-linked opposing order block that fails and is retested.
+ * This combines observations only; it does not authorize an entry.
+ */
+function deriveSweepMSSBreakerFVGObservations(candles, config) {
+  if (!validSeries(candles) || !config ||
+      !["BODY", "FULL_CANDLE"].includes(config.orderBlockBoundsMode) ||
+      !Number.isFinite(config.displacementBodyRatio) ||
+      !Number.isFinite(config.minimumDisplacementRange)) return [];
+  const base = deriveICTSequence(candles, config);
+  const results = [];
+  for (const sequence of base.sequences) {
+    const sweep = sequence.sweep;
+    if (!sweep || sweep.ambiguous || !sequence.mss || !sequence.displacement ||
+        !sequence.fvg || sequence.status === "INVALIDATED" || sequence.status === "STALE") continue;
+    const direction = sweep.direction;
+    let model = null;
+    for (let d = sequence.displacement.index; d < candles.length - 2 && !model; d += 1) {
+      if (!detectDisplacement(candles[d], direction,
+        config.displacementBodyRatio, config.minimumDisplacementRange)) continue;
+      const obCandidate = detectOrderBlock(candles.slice(0, d + 1), d,
+        direction === "BUY" ? "SELL" : "BUY", config.orderBlockBoundsMode);
+      if (!obCandidate) continue;
+      const orderBlock = { ...obCandidate, timestamp: candles[obCandidate.index].timestamp };
+      for (let b = d + 1; b < candles.length - 1 && !model; b += 1) {
+        const broke = orderBlock.direction === "BUY"
+          ? candles[b].close < orderBlock.lower
+          : candles[b].close > orderBlock.upper;
+        if (!broke) continue;
+        for (let r = b + 1; r < candles.length; r += 1) {
+          const breaker = detectBreakerBlock(orderBlock, candles[b], candles[r]);
+          if (!breaker || breaker.direction !== direction) continue;
+          // The model's FVG must be formed after displacement and before
+          // breaker retest, and must point in the sweep/MSS direction.
+          const matchingFVG = sequence.fvg.direction === direction &&
+            sequence.fvg.index > sequence.displacement.index &&
+            sequence.fvg.index < r ? sequence.fvg : null;
+          if (!matchingFVG) continue;
+          model = {
+            model: "SWEEP_MSS_BREAKER_FVG",
+            status: "BREAKER_RETEST_AND_FVG_OBSERVED_RULES_PENDING",
+            signal: "WAIT",
+            direction,
+            sweep,
+            mss: sequence.mss,
+            displacement: sequence.displacement,
+            orderBlock,
+            breaker: { ...breaker, confirmed: true, breakIndex: b,
+              breakTimestamp: candles[b].timestamp, retestIndex: r,
+              retestTimestamp: candles[r].timestamp },
+            fvg: matchingFVG,
+            reason: "PATTERN_OBSERVED_ENTRY_RULES_PENDING"
+          };
+          break;
+        }
+      }
+    }
+    if (model) results.push(model);
+    else results.push({
+      model: "SWEEP_MSS_BREAKER_FVG",
+      status: "WAITING_FOR_BREAKER_RETEST",
+      signal: "WAIT",
+      direction,
+      sweep,
+      mss: sequence.mss,
+      displacement: sequence.displacement,
+      orderBlock: null,
+      breaker: null,
+      fvg: sequence.fvg,
+      reason: "WAITING_FOR_FAILED_OB_RETEST_AFTER_FVG"
+    });
+  }
+  return results;
+}
+
 function analyzeICTCandles(input = {}) {
   const error = validateInput(input);
   if (error) {
@@ -450,10 +526,11 @@ function analyzeICTCandles(input = {}) {
     config.swingLookback, pair);
   const smtMSSBreakerModels = deriveSMTMSSBreakerObservations(candles, comparisonCandles,
     config.swingLookback, pair, config.orderBlockBoundsMode);
+  const sweepMSSBreakerFVGModels = deriveSweepMSSBreakerFVGObservations(candles, config);
   const reason = observations.latestSequence?.reason || "NO_CONFIRMED_LIQUIDITY_SWEEP";
-  return { strategy: "ICT", signal: "WAIT", reason, instrument, mode, timeframe, observations, smtMSSIFVGModels, smtMSSBreakerModels };
+  return { strategy: "ICT", signal: "WAIT", reason, instrument, mode, timeframe, observations, smtMSSIFVGModels, smtMSSBreakerModels, sweepMSSBreakerFVGModels };
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations, deriveSweepMSSBreakerFVGObservations, deriveICTSequence, analyzeICTCandles
 };

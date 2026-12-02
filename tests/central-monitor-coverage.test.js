@@ -167,6 +167,6 @@ test("GitHub API inventory retries transient failures and preserves diagnostics"
 test("Inventory failures remain explicit after bounded API retries", () => {
   assert.match(workflow, /RECENT_COMMITS_UNAVAILABLE_AFTER_RETRIES/);
   assert.match(workflow, /WORKFLOW_RUNS_UNAVAILABLE_AFTER_RETRIES/);
-  assert.match(workflow, /changed test\\/workflow file list unavailable after retries/);
+  assert.match(workflow, /changed test\/workflow file list unavailable after retries/);
   assert.match(workflow, /inventory_status=1/);
 });

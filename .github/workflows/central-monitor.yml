@@ -224,8 +224,12 @@ jobs:
             pr_js=()
             pr_workflows=()
             for changed_path in "${pr_file_paths[@]}"; do
-              if [[ "$changed_path" =~ ^tests/.*\\.(test|spec)\\.(js|mjs)$ ]]; then pr_tests+=("$changed_path"); fi
-              if [[ "$changed_path" =~ \\.(js|mjs)$ ]]; then pr_js+=("$changed_path"); fi
+              case "$changed_path" in
+                tests/*.test.js|tests/*.test.mjs|tests/*.spec.js|tests/*.spec.mjs) pr_tests+=("$changed_path") ;;
+              esac
+              case "$changed_path" in
+                *.js|*.mjs) pr_js+=("$changed_path") ;;
+              esac
               if [[ "$changed_path" == .github/workflows/* ]]; then pr_workflows+=("$changed_path"); fi
             done
             {
@@ -283,7 +287,8 @@ jobs:
           launch Website-HTTP curl --fail --silent --show-error --max-time 20 https://ssenkubuge731.github.io/Smc-sniper-pro/
           launch MT5-public-status curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status
           launch MT5-public-config curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-config
-          launch Deriv-public-WebSocket timeout 12s node -e "const w=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');w.onopen=()=>{console.log('WebSocket OPEN: public endpoint handshake succeeded');w.close();process.exit(0)};w.onerror=()=>{console.error('WebSocket ERROR: handshake failed');process.exit(1)};w.onclose=e=>console.log('WebSocket CLOSE',e.code,e.reason);"
+          launch News-calendar-provider node -e "const url='https://showmytrades.com/api/public/calendar/v1?impact=high,medium&days=2';fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(async r=>{if(!r.ok){console.error('NEWS_CALENDAR_HTTP_ERROR: '+r.status);process.exitCode=2;return}let p;try{p=await r.json()}catch(e){console.error('NEWS_CALENDAR_JSON_ERROR: '+e.message);process.exitCode=1;return}if(!p||!Array.isArray(p.events)){console.error('NEWS_CALENDAR_SCHEMA_ERROR: events array missing');process.exitCode=1;return}console.log('NEWS_CALENDAR_RESPONSE: '+p.events.length+' events')}).catch(e=>{console.error('NEWS_CALENDAR_UNAVAILABLE: '+e.message);process.exitCode=2})"
+          launch Deriv-public-WebSocket timeout 15s node -e "const w=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');let done=false;const timer=setTimeout(()=>finish(2,'ACTIVE_SYMBOLS_UNAVAILABLE: timeout waiting for response'),10000);function finish(code,message){if(done)return;done=true;clearTimeout(timer);console.log(message);try{w.close()}catch{};process.exitCode=code;}w.onopen=()=>{console.log('WebSocket OPEN: public endpoint handshake succeeded');w.send(JSON.stringify({active_symbols:'brief',req_id:1}))};w.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch{return};if(d.error){finish(1,'ACTIVE_SYMBOLS_API_ERROR: '+(d.error.message||'unknown'));return};const symbols=d.active_symbols||d.data?.active_symbols||d.underlying_symbols;if(Array.isArray(symbols)){if(symbols.length)finish(0,'ACTIVE_SYMBOLS_RESPONSE: '+symbols.length+' symbols');else finish(1,'ACTIVE_SYMBOLS_EMPTY: no active symbols returned')}};w.onerror=()=>finish(2,'ACTIVE_SYMBOLS_UNAVAILABLE: WebSocket error');w.onclose=()=>{if(!done)finish(2,'ACTIVE_SYMBOLS_UNAVAILABLE: closed before response')}};"
 
           # Run every CRT test discovered on the latest stop-audit branch.
           shopt -s nullglob
@@ -417,7 +422,8 @@ jobs:
             if grep -q "No Gold/XAUUSD data-quality tests found" monitor-logs/Gold-coverage.log 2>/dev/null; then echo "- **Gold/XAUUSD:** NOT AVAILABLE — no data-quality test files found"; elif [ -f monitor-logs/Gold-coverage.exit ] && [ "$(cat monitor-logs/Gold-coverage.exit)" = "0" ]; then echo "- **Gold/XAUUSD:** data-quality/session tests discovered and executed in the ICT suite; historical trade-outcome runs remain opt-in"; fi
             if grep -q "NO_CONFIGURATION" monitor-logs/MT5-public-config.log 2>/dev/null; then echo "- **MT5 configuration:** NOT CONFIGURED — endpoint reachable, no configuration published"; elif [ -f monitor-logs/MT5-public-config.exit ] && [ "$(cat monitor-logs/MT5-public-config.exit)" = "0" ]; then echo "- **MT5 configuration:** response received; inspect artifact"; fi
             if grep -q "NO_HEARTBEAT_RECEIVED" monitor-logs/MT5-public-status.log 2>/dev/null; then echo "- **MT5 terminal:** NOT CONNECTED — no heartbeat received"; elif [ -f monitor-logs/MT5-public-status.exit ] && [ "$(cat monitor-logs/MT5-public-status.exit)" = "0" ]; then echo "- **MT5 terminal:** status response received; inspect artifact"; fi
-            if grep -q "WebSocket OPEN" monitor-logs/Deriv-public-WebSocket.log 2>/dev/null; then echo "- **Deriv public WebSocket:** CONNECTED — handshake confirmed; active-symbol response is a separate check"; elif [ -f monitor-logs/Deriv-public-WebSocket.exit ] && [ "$(cat monitor-logs/Deriv-public-WebSocket.exit)" != "0" ]; then echo "- **Deriv public WebSocket:** FAILED/UNCONFIRMED"; fi
+             if grep -q "ACTIVE_SYMBOLS_RESPONSE" monitor-logs/Deriv-public-WebSocket.log 2>/dev/null; then echo "- **Deriv public WebSocket and active-symbol loading:** CONNECTED — handshake and symbol response confirmed"; elif grep -q "WebSocket OPEN" monitor-logs/Deriv-public-WebSocket.log 2>/dev/null; then echo "- **Deriv public WebSocket:** handshake confirmed; active-symbol response failed or was unavailable"; elif [ -f monitor-logs/Deriv-public-WebSocket.exit ] && [ "$(cat monitor-logs/Deriv-public-WebSocket.exit)" != "0" ]; then echo "- **Deriv public WebSocket:** FAILED/UNCONFIRMED"; fi
+             if grep -q "NEWS_CALENDAR_RESPONSE" monitor-logs/News-calendar-provider.log 2>/dev/null; then echo "- **News calendar provider:** HTTP response and events schema confirmed"; elif [ -f monitor-logs/News-calendar-provider.exit ] && [ "$(cat monitor-logs/News-calendar-provider.exit)" = "2" ]; then echo "- **News calendar provider:** NOT AVAILABLE — external request failed"; elif [ -f monitor-logs/News-calendar-provider.exit ] && [ "$(cat monitor-logs/News-calendar-provider.exit)" = "1" ]; then echo "- **News calendar provider:** FAILED — response JSON/schema invalid"; fi
             echo ""
             echo "HTTP endpoint reachability is not treated as broker/terminal readiness."
           } >> "$GITHUB_STEP_SUMMARY"

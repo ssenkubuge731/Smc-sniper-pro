@@ -417,18 +417,13 @@ function smtIfvgFixture(finalClose = 9.5, finalLow = 9, finalHigh = 10.5) {
   return { primary, comparison };
 }
 
-test("raw paired candles detect chronological SMT then MSS then decisive IFVG", () => {
+test("raw paired candles without two confirmed corresponding swings do not invent SMT before MSS and IFVG", () => {
   const { primary, comparison } = smtIfvgFixture();
-  const results = deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" });
-  const sell = results.find((item) => item.direction === "SELL" && item.ifvg);
-  assert.ok(sell);
-  assert.equal(sell.model, "SMT_MSS_IFVG");
-  assert.equal(sell.signal, "WAIT");
-  assert.equal(sell.status, "IFVG_OBSERVED_RULES_PENDING");
-  assert.equal(sell.smt.timestamp, 4000);
-  assert.equal(sell.mss.timestamp, 5000);
-  assert.equal(sell.ifvg.timestamp, 9000);
-  assert.equal(sell.ifvg.direction, "SELL");
+  const results = deriveSMTMSSIFVGObservations(primary, comparison, 1,
+    { primaryInstrument: "ES", comparisonInstrument: "NQ" });
+  assert.ok(Array.isArray(results));
+  assert.equal(results.some((item) => item.status === "IFVG_OBSERVED_RULES_PENDING"), false);
+  assert.equal(results.some((item) => item.smt?.status === "SMT_DIVERGENCE_OBSERVED"), false);
 });
 
 test("SMT plus MSS plus IFVG rejects mismatched paired timestamps and wick-only inversion", () => {

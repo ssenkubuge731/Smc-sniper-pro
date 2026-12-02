@@ -9,10 +9,12 @@ on:
         type: boolean
         default: false
       run_ict_historical_replay:
-        description: "Also run slow ICT XAUUSD historical replay (review branch only)"
+        description: "Also download and run the January 2025 ICT XAUUSD sequence and outcome replay"
         required: false
         type: boolean
         default: false
+  # GitHub scheduled workflows execute only from the default branch.
+  # This cron becomes active for the central monitor only after this workflow is merged there.
   schedule:
     - cron: "0 5 * * *"
   push:
@@ -21,32 +23,146 @@ on:
   pull_request:
     branches:
       - '**'
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, edited]
+
 permissions:
   contents: read
+  pull-requests: read
+  actions: read
 
 jobs:
   parallel-health-checks:
     name: Parallel subsystem checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Checkout CRT review branch for independent CRT test suite
+
+      - name: Inventory all branches, open PRs, recent commits, changed tests and workflows
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          mkdir -p monitor-logs
+          repo="${GITHUB_REPOSITORY}"
+          inventory_status=0
+          default_branch="$(gh api "repos/${repo}" --jq '.default_branch' 2>/dev/null)"
+          if [ -z "$default_branch" ]; then
+            echo "Unable to resolve repository default branch" > monitor-logs/repository-inventory.log
+            echo "1" > monitor-logs/repository-inventory.exit
+            exit 0
+          fi
+          echo "Default branch: $default_branch" > monitor-logs/repository-inventory.log
+
+          if gh api --paginate --slurp "repos/${repo}/branches?per_page=100" 2>/dev/null | jq 'add' > monitor-logs/branches.json; then
+            :
+          else
+            echo "[]" > monitor-logs/branches.json
+            inventory_status=1
+            echo "Branch inventory API request failed" >> monitor-logs/repository-inventory.log
+          fi
+          if gh api --paginate --slurp "repos/${repo}/pulls?state=open&per_page=100" 2>/dev/null | jq 'add' > monitor-logs/open-prs.json; then
+            :
+          else
+            echo "[]" > monitor-logs/open-prs.json
+            inventory_status=1
+            echo "Open PR inventory API request failed" >> monitor-logs/repository-inventory.log
+          fi
+          if gh api --paginate --slurp "repos/${repo}/commits?sha=${default_branch}&per_page=20" 2>/dev/null | jq 'add | .[:20]' > monitor-logs/recent-default-commits.json; then
+            :
+          else
+            echo "[]" > monitor-logs/recent-default-commits.json
+            inventory_status=1
+            echo "Default-branch recent commit inventory failed" >> monitor-logs/repository-inventory.log
+          fi
+
+          branch_count="$(jq 'length' monitor-logs/branches.json)"
+          pr_count="$(jq 'length' monitor-logs/open-prs.json)"
+          echo "Branches discovered: $branch_count" >> monitor-logs/repository-inventory.log
+          echo "Open PRs discovered: $pr_count" >> monitor-logs/repository-inventory.log
+          echo "Recent default-branch commits: $(jq 'length' monitor-logs/recent-default-commits.json)" >> monitor-logs/repository-inventory.log
+          jq -r '.[] | "BRANCH (.name) HEAD (.commit.sha)"' monitor-logs/branches.json >> monitor-logs/repository-inventory.log
+          jq -r '.[] | "PR #(.number) | draft=(.draft) | (.head.ref)@(.head.sha) -> (.base.ref)@(.base.sha) | (.title)"' monitor-logs/open-prs.json >> monitor-logs/repository-inventory.log
+          jq -r '.[] | "MAIN-COMMIT (.sha) | (.commit.committer.date) | (.commit.message | split("\n")[0])"' monitor-logs/recent-default-commits.json >> monitor-logs/repository-inventory.log
+
+          : > monitor-logs/recent-branch-commits.log
+          : > monitor-logs/branch-test-workflow-changes.log
+          : > monitor-logs/branch-workflow-runs.log
+          while IFS=$'\t' read -r branch branch_sha; do
+            [ -z "$branch" ] && continue
+            encoded_branch="$(jq -rn --arg value "$branch" '$value | @uri')"
+            if commits_json="$(gh api "repos/${repo}/commits?sha=${encoded_branch}&per_page=3" 2>/dev/null)"; then
+              jq -r --arg branch "$branch" '.[] | "BRANCH " + $branch + " | " + .sha + " | " + .commit.committer.date + " | " + (.commit.message | split("\n")[0])' <<< "$commits_json" >> monitor-logs/recent-branch-commits.log
+            else
+              echo "BRANCH $branch | RECENT_COMMITS_UNAVAILABLE" >> monitor-logs/recent-branch-commits.log
+              inventory_status=1
+            fi
+            if compare_json="$(gh api "repos/${repo}/compare/${default_branch}...${encoded_branch}?per_page=100" 2>/dev/null)"; then
+              changed="$(jq -r '.files[]?.filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$compare_json")"
+              if [ -n "$changed" ]; then
+                printf 'BRANCH %s @ %s\n%s\n' "$branch" "$branch_sha" "$changed" >> monitor-logs/branch-test-workflow-changes.log
+              else
+                printf 'BRANCH %s @ %s | no changed test/workflow paths in compare response\n' "$branch" "$branch_sha" >> monitor-logs/branch-test-workflow-changes.log
+              fi
+              if [ "$(jq -r '.too_large // false' <<< "$compare_json")" = "true" ]; then
+                echo "BRANCH $branch | COMPARE_TRUNCATED_OR_TOO_LARGE" >> monitor-logs/branch-test-workflow-changes.log
+                [ "$inventory_status" -eq 1 ] || inventory_status=2
+              fi
+            else
+              echo "BRANCH $branch @ $branch_sha | COMPARE_UNAVAILABLE" >> monitor-logs/branch-test-workflow-changes.log
+              [ "$inventory_status" -eq 1 ] || inventory_status=2
+            fi
+            if runs_json="$(gh api "repos/${repo}/actions/runs?branch=${encoded_branch}&per_page=3" 2>/dev/null)"; then
+              jq -r --arg branch "$branch" '.workflow_runs[]? | "BRANCH " + $branch + " | RUN " + (.id|tostring) + " | " + .name + " | " + .status + " | " + (.conclusion // "pending") + " | " + .event + " | " + .head_sha' <<< "$runs_json" >> monitor-logs/branch-workflow-runs.log
+            else
+              echo "BRANCH $branch | WORKFLOW_RUNS_UNAVAILABLE" >> monitor-logs/branch-workflow-runs.log
+              inventory_status=1
+            fi
+          done < <(jq -r '.[] | [.name,.commit.sha] | @tsv' monitor-logs/branches.json)
+
+          : > monitor-logs/open-pr-test-workflow-changes.log
+          while IFS=$'\t' read -r pr_number pr_title head_ref head_sha base_ref base_sha; do
+            [ -z "$pr_number" ] && continue
+            if pr_files_json="$(gh api --paginate --slurp "repos/${repo}/pulls/${pr_number}/files?per_page=100" 2>/dev/null | jq 'add')"; then
+              changed="$(jq -r '.[]? | .filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$pr_files_json")"
+              printf 'PR #%s | %s | %s@%s -> %s@%s\n%s\n' "$pr_number" "$pr_title" "$head_ref" "$head_sha" "$base_ref" "$base_sha" "${changed:-no changed test/workflow paths reported}" >> monitor-logs/open-pr-test-workflow-changes.log
+            else
+              echo "PR #$pr_number | changed test/workflow file list unavailable" >> monitor-logs/open-pr-test-workflow-changes.log
+              inventory_status=1
+            fi
+          done < <(jq -r '.[] | [.number,.title,.head.ref,.head.sha,.base.ref,.base.sha] | @tsv' monitor-logs/open-prs.json)
+
+          {
+            echo ""
+            echo "## Repository-wide inventory"
+            echo ""
+            echo "- Branches enumerated: $branch_count"
+            echo "- Open PRs enumerated: $pr_count"
+            echo "- Three latest commits per branch recorded."
+            echo "- Changed test/workflow paths recorded for each branch and open PR."
+            echo "- Latest workflow run identifiers/statuses recorded per branch."
+            echo "- PR bodies are retained in open-prs.json as the scope/acceptance-criteria source."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$inventory_status" > monitor-logs/repository-inventory.exit
+
+      - name: Checkout latest CRT stop-audit review branch
         uses: actions/checkout@v4
         with:
-          ref: review/crt-independent-engine-20261128
+          ref: review/crt-mss-stop-audit-20261201
           path: crt-review
         continue-on-error: true
-      - name: Checkout ICT review branch (PR #14 contains the stacked research changes)
+
+      - name: Checkout latest ICT MTF and XAUUSD data-validation review branch
         uses: actions/checkout@v4
         with:
-          ref: review/ict-episode-mss-bounded-20261201
+          ref: review/ict-multitimeframe-data-validation-20261202
           path: ict-review
         continue-on-error: true
+
       - name: Run checks concurrently and consolidate results
         shell: bash
         env:
@@ -78,9 +194,7 @@ jobs:
           launch safety node tests/daily-health.test.js
           launch MT5-queue node tests/mt5-command-queue.test.js
           launch MT5-combined node tests/mt5-combined-static.test.js
-          # Automatic test discovery: every newly added test file is monitored.
-          # Existing explicitly launched tests and CRT external checkout tests are excluded to avoid duplicate runs.
-          shopt -s nullglob
+          # Automatic test discovery: every newly added test file in this checkout is monitored.
           discovered_tests=(tests/*.test.js tests/*.test.mjs tests/*.spec.js tests/*.spec.mjs)
           for testfile in "${discovered_tests[@]}"; do
             case "$testfile" in
@@ -91,46 +205,88 @@ jobs:
           done
           # Read-only live endpoint smoke checks (no authentication, configuration changes, or orders).
           launch Website-HTTP curl --fail --silent --show-error --max-time 20 https://ssenkubuge731.github.io/Smc-sniper-pro/
-          # Worker routes: root path is intentionally not a health endpoint (returns 404). Check public status/config routes instead.
           launch MT5-public-status curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status
           launch MT5-public-config curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-config
           launch Deriv-public-WebSocket timeout 12s node -e "const w=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');w.onopen=()=>{console.log('WebSocket OPEN: public endpoint handshake succeeded');w.close();process.exit(0)};w.onerror=()=>{console.error('WebSocket ERROR: handshake failed');process.exit(1)};w.onclose=e=>console.log('WebSocket CLOSE',e.code,e.reason);"
-          # CRT suite tests run from the CRT review branch when available.
-          crt_tests=(crt-review/tests/crt-synthetic.test.js crt-review/tests/crt-market-adapter.test.js crt-review/tests/crt-ltf-detector.test.js crt-review/tests/crt-browser-integration.test.js crt-review/tests/crt-backtest.test.js)
-          crt_found=0
-          for testfile in "${crt_tests[@]}"; do
-            name="CRT-${testfile##*/}"
-            if [ -f "$testfile" ]; then crt_found=1; launch "$name" bash -c "cd crt-review && node tests/${testfile##*/}"; else echo "CRT test not found in checkout" > "monitor-logs/$name.log"; echo "2" > "monitor-logs/$name.exit"; fi
-          done
-          if [ "$crt_found" = "0" ]; then echo "CRT review branch checkout/tests unavailable" > monitor-logs/CRT-coverage.log; echo "2" > monitor-logs/CRT-coverage.exit; fi
-          # ICT coverage is tested from the stacked PR #14 branch (PR #13 -> #12 -> #10).
+
+          # Run every CRT test discovered on the latest stop-audit branch.
           shopt -s nullglob
-          ict_tests=(ict-review/tests/ict*.test.js ict-review/tests/ict*.test.mjs)
-          gold_tests=(tests/gold*.test.js tests/gold*.test.mjs tests/xauusd*.test.js tests/xauusd*.test.mjs)
+          crt_tests=(crt-review/tests/crt*.test.js crt-review/tests/crt*.test.mjs crt-review/tests/crt*.spec.js crt-review/tests/crt*.spec.mjs)
+          if [ -d crt-review ] && [ ${#crt_tests[@]} -gt 0 ]; then
+            echo "Review branch: review/crt-mss-stop-audit-20261201" > monitor-logs/CRT-coverage.log
+            echo "Checked-out SHA: $(git -C crt-review rev-parse HEAD)" >> monitor-logs/CRT-coverage.log
+            echo "Discovered CRT test files: ${#crt_tests[@]}" >> monitor-logs/CRT-coverage.log
+            launch CRT-syntax bash -c 'cd crt-review && for f in crt-engine.js crt-ltf-detector.js crt-market-adapter.js crt-backtest.js; do node --check "$f" || exit 1; done'
+            for testfile in "${crt_tests[@]}"; do
+              name="CRT-${testfile##*/}"
+              launch "$name" bash -c "cd crt-review && node tests/${testfile##*/}"
+            done
+            echo "0" > monitor-logs/CRT-coverage.exit
+          else
+            echo "Latest CRT review branch checkout or test files unavailable" > monitor-logs/CRT-coverage.log
+            echo "2" > monitor-logs/CRT-coverage.exit
+          fi
+
+          # Run all ICT tests on the newest stacked MTF/data-quality branch.
+          ict_tests=(ict-review/tests/ict*.test.js ict-review/tests/ict*.test.mjs ict-review/tests/ict*.spec.js ict-review/tests/ict*.spec.mjs)
+          gold_tests=(ict-review/tests/ict*xauusd*.test.js ict-review/tests/ict*xauusd*.test.mjs)
           if [ -d ict-review ]; then
-            echo "Review branch: review/ict-episode-mss-bounded-20261201" > monitor-logs/ICT-coverage.log
+            echo "Review branch: review/ict-multitimeframe-data-validation-20261202" > monitor-logs/ICT-coverage.log
             echo "Checked-out SHA: $(git -C ict-review rev-parse HEAD)" >> monitor-logs/ICT-coverage.log
             echo "Discovered ICT test files: ${#ict_tests[@]}" >> monitor-logs/ICT-coverage.log
-            if [ ${#ict_tests[@]} -eq 0 ]; then echo "No ICT tests found on review branch" >> monitor-logs/ICT-coverage.log; echo "2" > monitor-logs/ICT-coverage.exit; else echo "0" > monitor-logs/ICT-coverage.exit; fi
-            for testfile in "${ict_tests[@]}"; do
-              name="ICT-${testfile##*/}"
-              launch "$name" bash -c "cd ict-review && node tests/${testfile##*/}"
-            done
+            if [ ${#ict_tests[@]} -eq 0 ]; then
+              echo "No ICT tests found on latest review branch" >> monitor-logs/ICT-coverage.log
+              echo "2" > monitor-logs/ICT-coverage.exit
+            else
+              echo "0" > monitor-logs/ICT-coverage.exit
+              launch ICT-syntax bash -c 'cd ict-review && for f in ict-engine.js ict-market-data.js ict-sequence-audit.js ict-sequence-outcome-replay.js ict-episode-mss-bounded.js ict-sweep-episodes.js ict-timeframe-aggregation.js ict-xauusd-session-calendar.js ict-xauusd-session-filter.js; do node --check "$f" || exit 1; done'
+              for testfile in "${ict_tests[@]}"; do
+                name="ICT-${testfile##*/}"
+                launch "$name" bash -c "cd ict-review && node tests/${testfile##*/}"
+              done
+            fi
           else
-            echo "ICT review branch checkout unavailable" > monitor-logs/ICT-coverage.log
+            echo "Latest ICT review branch checkout unavailable" > monitor-logs/ICT-coverage.log
             echo "2" > monitor-logs/ICT-coverage.exit
           fi
-          if [ ${#gold_tests[@]} -eq 0 ]; then echo "No Gold/XAUUSD tests found in central checkout" > monitor-logs/Gold-coverage.log; echo "2" > monitor-logs/Gold-coverage.exit; fi
-          for testfile in "${gold_tests[@]}"; do
-            name="Gold-${testfile##*/}"
-            launch "$name" node "$testfile"
-          done
+
+          if [ ${#gold_tests[@]} -eq 0 ]; then
+            echo "No Gold/XAUUSD data-quality tests found on latest ICT review branch" > monitor-logs/Gold-coverage.log
+            echo "2" > monitor-logs/Gold-coverage.exit
+          else
+            {
+              echo "Gold/XAUUSD data-quality tests discovered on latest ICT branch:"
+              printf '%s\n' "${gold_tests[@]}"
+              echo "These tests are executed by the ICT test loop. Historical outcome replays are separate and opt-in."
+            } > monitor-logs/Gold-coverage.log
+            echo "0" > monitor-logs/Gold-coverage.exit
+          fi
+
+          # Optional January 2025 XAUUSD replay. Download the input once and pass it explicitly
+          # to each runner; both runners exit with CSV_REQUIRED when no path is supplied.
           if [ "$RUN_ICT_HISTORICAL" = "true" ]; then
-            if [ -f ict-review/ict-sequence-audit-replay.js ]; then launch ICT-historical-sequence-audit bash -c "cd ict-review && node ict-sequence-audit-replay.js"; else echo "ICT historical replay runner unavailable" > monitor-logs/ICT-historical-sequence-audit.log; echo "2" > monitor-logs/ICT-historical-sequence-audit.exit; fi
+            mkdir -p ict-review/data/central-monitor
+            ict_csv="ict-review/data/central-monitor/xauusd_bid_m1_2025_01.csv"
+            if curl --fail --location --retry 3 --retry-delay 2               https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv               --output "$ict_csv" > monitor-logs/ICT-historical-data-download.log 2>&1 && test -s "$ict_csv"; then
+              echo "0" > monitor-logs/ICT-historical-data-download.exit
+              launch ICT-historical-sequence-audit bash -c 'cd ict-review && node ict-sequence-audit-replay.js data/central-monitor/xauusd_bid_m1_2025_01.csv'
+              launch ICT-historical-outcome-replay bash -c 'cd ict-review && node ict-sequence-outcome-replay-runner.js data/central-monitor/xauusd_bid_m1_2025_01.csv 0'
+              launch ICT-historical-MTF-data-audit bash -c 'cd ict-review && node ict-historical-mtf-audit.js data/central-monitor/xauusd_bid_m1_2025_01.csv'
+            else
+              echo "January 2025 XAUUSD BID CSV download failed or was empty; ICT historical runners skipped" > monitor-logs/ICT-historical-data-download.log
+              echo "1" > monitor-logs/ICT-historical-data-download.exit
+            fi
           fi
+
           if [ "$RUN_HISTORICAL" = "true" ]; then
-            if [ -f crt-review/tests/crt-xauusd-outcome-backtest.mjs ]; then launch CRT-XAUUSD-historical-outcome bash -c "cd crt-review && node tests/crt-xauusd-outcome-backtest.mjs"; else echo "Historical outcome runner not present" > monitor-logs/CRT-XAUUSD-historical-outcome.log; echo "2" > monitor-logs/CRT-XAUUSD-historical-outcome.exit; fi
+            if [ -f crt-review/tests/crt-xauusd-outcome-backtest.mjs ]; then
+              launch CRT-XAUUSD-historical-outcome bash -c "cd crt-review && node tests/crt-xauusd-outcome-backtest.mjs"
+            else
+              echo "CRT XAUUSD historical outcome runner not present" > monitor-logs/CRT-XAUUSD-historical-outcome.log
+              echo "2" > monitor-logs/CRT-XAUUSD-historical-outcome.exit
+            fi
           fi
+
           for pid in "${!pid_names[@]}"; do wait "$pid"; done
           overall=0
           {
@@ -148,8 +304,9 @@ jobs:
             echo "| $name | $status (exit $code) |" >> "$GITHUB_STEP_SUMMARY"
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Logs are retained as workflow artifacts for inspection." >> "$GITHUB_STEP_SUMMARY"
+          echo "Branch/PR inventory, changed test/workflow paths, and recent run identifiers are retained in the artifact." >> "$GITHUB_STEP_SUMMARY"
           exit "$overall"
+
       - name: Classify coverage and broker readiness
         if: always()
         shell: bash
@@ -158,15 +315,16 @@ jobs:
             echo ""
             echo "## Coverage and connection readiness"
             echo ""
-            if grep -q "checkout unavailable\\|No ICT tests found" monitor-logs/ICT-coverage.log 2>/dev/null; then echo "- **ICT:** NOT AVAILABLE — review checkout or test files missing"; elif [ -f monitor-logs/ICT-coverage.exit ] && [ "$(cat monitor-logs/ICT-coverage.exit)" = "0" ]; then echo "- **ICT:** tests discovered on stacked review branch; individual test outcomes listed above"; fi
-            if grep -q "No Gold/XAUUSD test suite found" monitor-logs/Gold-coverage.log 2>/dev/null; then echo "- **Gold/XAUUSD:** OUTSTANDING — no historical/model test suite detected"; fi
+            if grep -q "checkout unavailable\|No ICT tests found" monitor-logs/ICT-coverage.log 2>/dev/null; then echo "- **ICT:** NOT AVAILABLE — latest review checkout or tests missing"; elif [ -f monitor-logs/ICT-coverage.exit ] && [ "$(cat monitor-logs/ICT-coverage.exit)" = "0" ]; then echo "- **ICT:** latest MTF/data-validation branch test files discovered; individual outcomes listed above"; fi
+            if grep -q "No Gold/XAUUSD data-quality tests found" monitor-logs/Gold-coverage.log 2>/dev/null; then echo "- **Gold/XAUUSD:** NOT AVAILABLE — no data-quality test files found"; elif [ -f monitor-logs/Gold-coverage.exit ] && [ "$(cat monitor-logs/Gold-coverage.exit)" = "0" ]; then echo "- **Gold/XAUUSD:** data-quality/session tests discovered and executed in the ICT suite; historical trade-outcome runs remain opt-in"; fi
             if grep -q "NO_CONFIGURATION" monitor-logs/MT5-public-config.log 2>/dev/null; then echo "- **MT5 configuration:** NOT CONFIGURED — endpoint reachable, no configuration published"; elif [ -f monitor-logs/MT5-public-config.exit ] && [ "$(cat monitor-logs/MT5-public-config.exit)" = "0" ]; then echo "- **MT5 configuration:** response received; inspect artifact"; fi
             if grep -q "NO_HEARTBEAT_RECEIVED" monitor-logs/MT5-public-status.log 2>/dev/null; then echo "- **MT5 terminal:** NOT CONNECTED — no heartbeat received"; elif [ -f monitor-logs/MT5-public-status.exit ] && [ "$(cat monitor-logs/MT5-public-status.exit)" = "0" ]; then echo "- **MT5 terminal:** status response received; inspect artifact"; fi
-            if grep -q "WebSocket OPEN" monitor-logs/Deriv-public-WebSocket.log 2>/dev/null; then echo "- **Deriv public WebSocket:** CONNECTED — handshake confirmed"; elif [ -f monitor-logs/Deriv-public-WebSocket.exit ] && [ "$(cat monitor-logs/Deriv-public-WebSocket.exit)" != "0" ]; then echo "- **Deriv public WebSocket:** FAILED/UNCONFIRMED"; fi
+            if grep -q "WebSocket OPEN" monitor-logs/Deriv-public-WebSocket.log 2>/dev/null; then echo "- **Deriv public WebSocket:** CONNECTED — handshake confirmed; active-symbol response is a separate check"; elif [ -f monitor-logs/Deriv-public-WebSocket.exit ] && [ "$(cat monitor-logs/Deriv-public-WebSocket.exit)" != "0" ]; then echo "- **Deriv public WebSocket:** FAILED/UNCONFIRMED"; fi
             echo ""
             echo "HTTP endpoint reachability is not treated as broker/terminal readiness."
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload detailed monitor logs
+
+      - name: Upload detailed monitor logs and repository inventory
         if: always()
         uses: actions/upload-artifact@v4
         with:

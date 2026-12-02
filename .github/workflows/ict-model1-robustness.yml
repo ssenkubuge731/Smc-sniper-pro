@@ -1,0 +1,34 @@
+name: ICT Model 1 12-month robustness replay (review only)
+on:
+  push:
+    branches:
+      - review/ict-model1-robustness-20261202
+  pull_request:
+    branches:
+      - main
+jobs:
+  model1-robustness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Model 1 regression tests
+        run: node --test tests/ict-model1-replay.test.js tests/ict-model1-robustness.test.js
+      - name: Download all 2025 XAUUSD BID M1 monthly samples
+        run: |
+          mkdir -p data/raw/2025
+          for month in $(seq -w 1 12); do
+            file="xauusd_bid_m1_2025_${month}.csv"
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/${file}" --output "data/raw/2025/${file}"
+            test -s "data/raw/2025/${file}"
+          done
+      - name: Run fixed-rule multi-month cost sensitivity replay
+        run: |
+          node ict-model1-multimonth-runner.js data/raw/2025/xauusd_bid_m1_2025_*.csv --costs=0,0.1,0.2,0.3 | tee ict-model1-robustness-2025.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-model1-robustness-2025
+          path: ict-model1-robustness-2025.json
+          if-no-files-found: error

@@ -10,7 +10,7 @@ const candles=[
  {open:103,high:104,low:101,close:102},     // FVG retest
  {open:102,high:103,low:101.5,close:102.5}, // no confirmation yet
  {open:102.5,high:104,low:102,close:103.8}, // bullish close > prior high
- {open:104,high:114,low:103.5,close:113}    // entry / target
+ {open:104,high:117,low:103.5,close:116.5}  // entry / target
 ];
 const sequence={reason:"SEQUENCE_COMPLETE",direction:"BUY",sweepIndex:0,mssIndex:1,
  displacementIndex:2,fvgIndex:3,entryIndex:4,fvg:{low:101,high:102.5,direction:"BUY"}};

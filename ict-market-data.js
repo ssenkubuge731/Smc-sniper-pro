@@ -7,7 +7,7 @@
  */
 "use strict";
 
-const { validCandle, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG, detectOrderBlock, detectBreakerBlock } = require("./ict-engine");
+const { validCandle, normalizeTimestamp, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG, detectOrderBlock, detectBreakerBlock } = require("./ict-engine");
 
 const MODE_TIMEFRAMES = Object.freeze({
   scalping: ["M1", "M5"],
@@ -366,7 +366,8 @@ function deriveSweepBPRObservations(candles, sweeps) {
           bullishFVG: gaps[a].direction === "BUY" ? gaps[a] : gaps[b],
           bearishFVG: gaps[a].direction === "SELL" ? gaps[a] : gaps[b],
           bpr: { ...overlap, midpoint: (overlap.lower + overlap.upper) / 2,
-            firstIndex: gaps[a].index, secondIndex: gaps[b].index },
+            confirmed: true, timestamp: Math.max(gaps[a].timestamp, gaps[b].timestamp) },
+          fvgIndices: [gaps[a].index, gaps[b].index],
           reason: "BPR_OVERLAP_OBSERVED_DIRECTION_RULE_PENDING"
         });
       }

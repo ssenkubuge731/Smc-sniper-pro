@@ -199,15 +199,13 @@ function detectICTCourseCandles(input = {}) {
     if (!mss) { stageDiagnostics.mssWindowExpired++; continue; }
     stageDiagnostics.mssConfirmed++;
 
-    let displacement = null;
-    // Keep MSS and displacement as separate, chronologically confirmed events.
-    // A single candle cannot satisfy both stages in the course validator.
-    for (let k = mss.index + 1; k <= setupDeadline; k++) {
-      if (detectDisplacement(candles[k], sweep.direction, config.displacementBodyRatio, config.minimumDisplacementRange)) {
-        displacement = { confirmed: true, direction: sweep.direction, timestamp: candles[k].timestamp, index: k };
-        break;
-      }
-    }
+    // The course's entry model describes MSS occurring on the displacement move.
+    // Require the same candle to body-close through structure and meet displacement
+    // criteria; do not wait for a second, later expansion candle.
+    const displacement = detectDisplacement(candles[mss.index], sweep.direction,
+      config.displacementBodyRatio, config.minimumDisplacementRange)
+      ? { confirmed: true, direction: sweep.direction, timestamp: candles[mss.index].timestamp, index: mss.index }
+      : null;
     if (!displacement) { stageDiagnostics.displacementWindowExpired++; continue; }
     stageDiagnostics.displacementConfirmed++;
 

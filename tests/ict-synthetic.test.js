@@ -342,10 +342,38 @@ test("raw candle sweep plus BPR detector finds two later overlapping opposite FV
   assert.equal(models[0].model, "SWEEP_BPR");
   assert.equal(models[0].signal, "WAIT");
   assert.equal(models[0].direction, null);
+  assert.equal(models[0].status, "BPR_OBSERVED_RULES_PENDING");
   assert.deepEqual(models[0].bpr, {
     lower: 11, upper: 12, midpoint: 11.5, type: "BPR",
-    confirmed: true, timestamp: 7000
+    confirmed: true, timestamp: 7000, formationIndex: 6,
+    lifecycle: "OBSERVED_NO_APPROVED_INVALIDATION_RULE"
   });
+  assert.deepEqual(models[0].retests, []);
+  assert.equal(models[0].midpointCrossed, false);
+});
+
+test("BPR tracks a later retest and midpoint crossing as context, never as a trade signal", () => {
+  const candles = [
+    { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 10, high: 13, low: 9, close: 11 },
+    { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
+    { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
+    { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },
+    { timestamp: 7000, open: 10, high: 11, low: 9, close: 10 },
+    { timestamp: 8000, open: 10, high: 12, low: 10, close: 11.8 }
+  ];
+  const models = deriveSweepBPRObservations(candles, [
+    { direction: "BUY", level: 9, timestamp: 1000, index: 0 }
+  ]);
+  assert.equal(models.length, 1);
+  assert.equal(models[0].status, "BPR_RETEST_OBSERVED_RULES_PENDING");
+  assert.equal(models[0].direction, null);
+  assert.equal(models[0].signal, "WAIT");
+  assert.equal(models[0].retests.length, 1);
+  assert.equal(models[0].retests[0].timestamp, 8000);
+  assert.equal(models[0].midpointCrossed, true);
+  assert.equal(models[0].midpointCrossings[0].from, "BELOW");
 });
 
 test("raw candle sweep plus BPR detector rejects edge-only overlap and gaps formed before sweep", () => {

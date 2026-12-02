@@ -428,7 +428,9 @@ function deriveICTSequence(candles, config) {
     }
 
     let displacement = null;
-    for (let k = mss.index + 1; k < candles.length; k += 1) {
+    // The MSS break candle may itself be the displacement candle.
+    // Requiring a later candle can discard the actual impulsive structure break.
+    for (let k = mss.index; k < candles.length; k += 1) {
       if (detectDisplacement(candles[k], sweep.direction,
         config.displacementBodyRatio, config.minimumDisplacementRange)) {
         displacement = { direction: sweep.direction, timestamp: candles[k].timestamp, index: k };
@@ -441,12 +443,16 @@ function deriveICTSequence(candles, config) {
       continue;
     }
 
+    // In the three-candle ICT FVG, the displacement candle is the
+    // middle candle; only the immediately adjacent three-candle pattern
+    // can be attributed to this displacement.
     let fvg = null;
-    for (let n = displacement.index + 1; n < candles.length; n += 1) {
-      const gap = detectFVG(candles.slice(n - 2, n + 1));
+    const fvgEndIndex = displacement.index + 1;
+    if (fvgEndIndex < candles.length && displacement.index >= 1) {
+      const gap = detectFVG(candles.slice(displacement.index - 1, displacement.index + 2));
       if (gap && gap.direction === sweep.direction) {
-        fvg = { ...gap, timestamp: candles[n].timestamp, index: n };
-        break;
+        fvg = { ...gap, timestamp: candles[fvgEndIndex].timestamp, index: fvgEndIndex,
+          displacementIndex: displacement.index };
       }
     }
     if (!fvg) {

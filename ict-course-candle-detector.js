@@ -1,0 +1,196 @@
+/**
+ * ICT course-aligned raw-candle sequence detector — research only.
+ * Derives sweep -> body-close MSS -> displacement -> FVG/OB overlap -> confirmed retest.
+ * Context and NY-time kill-zone windows must be explicitly supplied; unresolved
+ * course-specific thresholds are never guessed. No order execution.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
+ */
+"use strict";
+
+const { validCandle, detectLiquiditySweep, detectMSS, detectDisplacement, detectFVG, isWithinSession } = require("./ict-engine");
+const { validateICTCourseSetup } = require("./ict-course-model");
+
+const TIMEFRAMES = Object.freeze({
+  scalping: ["M1", "M5"],
+  intraday: ["M1", "M5", "M15", "M30", "H1"]
+});
+
+function validInput(input) {
+  if (!input || !TIMEFRAMES[input.mode]?.includes(input.timeframe)) return "TIMEFRAME_OR_MODE_NOT_ALLOWED";
+  if (typeof input.instrument !== "string" || !input.instrument.trim()) return "INSTRUMENT_REQUIRED";
+  if (!Array.isArray(input.candles) || input.candles.length < 8 ||
+      !input.candles.every(c => validCandle(c) && Number.isFinite(c.timestamp))) return "INVALID_CANDLE_SERIES";
+  for (let i = 1; i < input.candles.length; i++) {
+    if (input.candles[i].timestamp <= input.candles[i - 1].timestamp) return "CANDLES_NOT_CHRONOLOGICAL";
+  }
+  const c = input.config || {};
+  const required = ["swingLookback", "liquidityTolerance", "displacementBodyRatio",
+    "minimumDisplacementRange", "stopBuffer", "maximumSetupAgeBars", "sessionTimezone", "killZoneWindows"];
+  const missing = required.filter(k => c[k] === undefined || c[k] === null);
+  if (missing.length) return { reason: "DETECTOR_CONFIG_REQUIRED", missingConfig: missing };
+  if (!Number.isInteger(c.swingLookback) || c.swingLookback < 1 ||
+      !Number.isFinite(c.liquidityTolerance) || c.liquidityTolerance < 0 ||
+      !Number.isFinite(c.displacementBodyRatio) || c.displacementBodyRatio <= 0 || c.displacementBodyRatio > 1 ||
+      !Number.isFinite(c.minimumDisplacementRange) || c.minimumDisplacementRange < 0 ||
+      !Number.isFinite(c.stopBuffer) || c.stopBuffer < 0 ||
+      !Number.isInteger(c.maximumSetupAgeBars) || c.maximumSetupAgeBars < 1 ||
+      typeof c.sessionTimezone !== "string" || !Array.isArray(c.killZoneWindows) || !c.killZoneWindows.length) {
+    return "INVALID_DETECTOR_CONFIG";
+  }
+  const ctx = input.context || {};
+  if (!["D1", "H4"].includes(ctx.sourceTimeframe) || !["BULLISH", "BEARISH"].includes(ctx.bias) ||
+      !Number.isFinite(ctx.rangeLow) || !Number.isFinite(ctx.rangeHigh) || ctx.rangeLow >= ctx.rangeHigh ||
+      !Number.isFinite(ctx.liquidityDraw)) return "HTF_CONTEXT_REQUIRED";
+  return null;
+}
+
+function pivotsConfirmedBefore(candles, endIndex, lookback) {
+  const out = [];
+  for (let i = lookback; i + lookback < endIndex; i++) {
+    const current = candles[i];
+    const left = candles.slice(i - lookback, i);
+    const right = candles.slice(i + 1, i + lookback + 1);
+    if (left.every(x => current.high > x.high) && right.every(x => current.high > x.high)) {
+      out.push({ type: "HIGH", price: current.high, index: i, confirmedAtIndex: i + lookback, timestamp: current.timestamp });
+    }
+    if (left.every(x => current.low < x.low) && right.every(x => current.low < x.low)) {
+      out.push({ type: "LOW", price: current.low, index: i, confirmedAtIndex: i + lookback, timestamp: current.timestamp });
+    }
+  }
+  return out;
+}
+
+function liquidityPools(pivots, tolerance) {
+  const pools = [];
+  for (const p of pivots) {
+    let pool = pools.find(x => x.type === p.type && Math.abs(x.price - p.price) <= tolerance);
+    if (!pool) pools.push(pool = { type: p.type, price: p.price, members: 0, confirmedAtIndex: -1 });
+    pool.members++;
+    pool.price += (p.price - pool.price) / pool.members;
+    pool.confirmedAtIndex = Math.max(pool.confirmedAtIndex, p.confirmedAtIndex);
+  }
+  return pools.filter(p => p.members >= 2);
+}
+
+function findOrderBlock(candles, startIndex, displacementIndex, direction) {
+  const opposite = direction === "BUY" ? c => c.close < c.open : c => c.close > c.open;
+  for (let i = displacementIndex - 1; i >= startIndex; i--) {
+    const c = candles[i];
+    if (opposite(c) && c.close !== c.open) {
+      return { direction, originDirection: direction === "BUY" ? "SELL" : "BUY",
+        originTimestamp: c.timestamp, originIndex: i, low: c.low, high: c.high };
+    }
+  }
+  return null;
+}
+
+function zoneOverlap(a, b) {
+  const low = Math.max(a.low, b.low), high = Math.min(a.high, b.high);
+  return low < high ? { low, high } : null;
+}
+
+/**
+ * The function replays candles chronologically. An entry is only reported
+ * after a later candle revisits the shared FVG/OB interval and closes back
+ * in the setup direction. It never treats an unconfirmed touch as an entry.
+ */
+function detectICTCourseCandles(input = {}) {
+  const error = validInput(input);
+  if (error) return { strategy: "ICT", signal: "WAIT", ...(typeof error === "string" ? { reason: error } : error) };
+  const { candles, context, config, mode, timeframe, instrument } = input;
+  const allPivots = pivotsConfirmedBefore(candles, candles.length, config.swingLookback);
+  const candidates = [];
+
+  for (let i = config.swingLookback * 3; i < candles.length; i++) {
+    const knownPivots = allPivots.filter(p => p.confirmedAtIndex < i);
+    const pools = liquidityPools(knownPivots, config.liquidityTolerance)
+      .filter(p => p.confirmedAtIndex < i);
+    const hits = [];
+    for (const pool of pools) {
+      const direction = pool.type === "LOW" ? "BUY" : "SELL";
+      if (detectLiquiditySweep(candles[i], pool.price, direction)) {
+        hits.push({ direction, level: pool.price, extreme: direction === "BUY" ? candles[i].low : candles[i].high,
+          timestamp: candles[i].timestamp, index: i, reclaimed: true, confirmed: true });
+      }
+    }
+    if (hits.length !== 1) continue;
+    const sweep = hits[0];
+    if ((sweep.direction === "BUY" && context.bias !== "BULLISH") ||
+        (sweep.direction === "SELL" && context.bias !== "BEARISH")) continue;
+    const structuralType = sweep.direction === "BUY" ? "HIGH" : "LOW";
+    const structure = knownPivots.filter(p => p.type === structuralType && p.confirmedAtIndex < i)
+      .sort((a,b) => b.confirmedAtIndex - a.confirmedAtIndex)[0];
+    if (!structure) continue;
+
+    let mss = null;
+    for (let j = i + 1; j < candles.length; j++) {
+      if (detectMSS(candles[j-1], candles[j], structure.price, sweep.direction)) {
+        mss = { confirmed: true, direction: sweep.direction, bodyCloseBreak: true, timestamp: candles[j].timestamp, index: j, level: structure.price };
+        break;
+      }
+    }
+    if (!mss) continue;
+
+    let displacement = null;
+    for (let k = mss.index + 1; k < candles.length; k++) {
+      if (detectDisplacement(candles[k], sweep.direction, config.displacementBodyRatio, config.minimumDisplacementRange)) {
+        displacement = { confirmed: true, direction: sweep.direction, timestamp: candles[k].timestamp, index: k };
+        break;
+      }
+    }
+    if (!displacement) continue;
+
+    const orderBlock = findOrderBlock(candles, i + 1, displacement.index, sweep.direction);
+    if (!orderBlock) continue;
+    let fvg = null;
+    for (let n = displacement.index + 1; n < candles.length; n++) {
+      const gap = detectFVG(candles.slice(n - 2, n + 1));
+      if (gap && gap.direction === sweep.direction) {
+        fvg = { confirmed: true, direction: gap.direction, low: gap.lower, high: gap.upper,
+          timestamp: candles[n].timestamp, index: n };
+        break;
+      }
+    }
+    if (!fvg) continue;
+    const overlap = zoneOverlap(fvg, orderBlock);
+    if (!overlap) continue;
+    const equilibrium = (context.rangeLow + context.rangeHigh) / 2;
+    if ((sweep.direction === "BUY" && overlap.high >= equilibrium) ||
+        (sweep.direction === "SELL" && overlap.low <= equilibrium)) continue;
+
+    let entry = null;
+    for (let e = fvg.index + 1; e < candles.length; e++) {
+      const c = candles[e];
+      const touches = c.low <= overlap.high && c.high >= overlap.low;
+      const confirms = sweep.direction === "BUY" ? c.close > overlap.low : c.close < overlap.high;
+      if (!touches || !confirms) continue;
+      if (!isWithinSession(c.timestamp, config.sessionTimezone, config.killZoneWindows)) continue;
+      entry = { confirmed: true, retestConfirmed: true, price: c.close, timestamp: c.timestamp, index: e };
+      break;
+    }
+    if (!entry) continue;
+    const stopPrice = sweep.direction === "BUY" ? sweep.extreme - config.stopBuffer : sweep.extreme + config.stopBuffer;
+    const targetPrice = context.liquidityDraw;
+    const validationInput = {
+      direction: sweep.direction, entryTimeframe: timeframe, context,
+      session: { inKillZone: true, window: config.sessionLabel || "CONFIGURED_KILL_ZONE" },
+      sweep, mss, displacement,
+      fvg: { ...fvg, low: fvg.low, high: fvg.high },
+      orderBlock: { ...orderBlock, confirmed: true, timestamp: fvg.timestamp, confirmedAt: fvg.timestamp },
+      entry, stopPrice, targetPrice
+    };
+    const validated = validateICTCourseSetup(validationInput, {
+      mode, targetTolerancePrice: config.targetTolerancePrice ?? 0,
+      minimumRiskReward: config.minimumRiskReward
+    });
+    candidates.push({ status: validated.qualified ? "CONFIRMED_RETEST" : "WAIT",
+      reason: validated.reason, sweep, mss, displacement, fvg, orderBlock,
+      overlap, entry, validation: validated, entryIndex: entry.index });
+  }
+
+  const latest = candidates.sort((a,b) => a.entryIndex - b.entryIndex).at(-1) || null;
+  return { strategy: "ICT", signal: "WAIT", reason: latest?.reason || "NO_COMPLETE_CONFIRMED_COURSE_SEQUENCE",
+    instrument, mode, timeframe, observations: { candidates, latest } };
+}
+
+module.exports = { detectICTCourseCandles, validInput, pivotsConfirmedBefore, liquidityPools, findOrderBlock, zoneOverlap };

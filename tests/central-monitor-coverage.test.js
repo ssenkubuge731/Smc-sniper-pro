@@ -132,7 +132,7 @@ test("News calendar provider reachability and events schema are checked", () => 
 
  
 test("PR changed-file logs flatten nested paths before launching checks", () => {
-  assert.match(workflow, /path_slug="\\$\\(printf '%s' "\\$path" \\| tr '\\/' '- '\\)"/);
-  assert.match(workflow, /name="PR-\\$\\{pr_number\\}-test-\\$\\{path_slug\\}"/);
-  assert.match(workflow, /name="PR-\\$\\{pr_number\\}-syntax-\\$\\{path_slug\\}"/);
+  assert.ok(workflow.includes("path_slug=\"$(printf '%s' \"$path\" | tr '/' '-')\""));
+  assert.ok(workflow.includes("name=\"PR-${pr_number}-test-${path_slug}\""));
+  assert.ok(workflow.includes("name=\"PR-${pr_number}-syntax-${path_slug}\""));
 });

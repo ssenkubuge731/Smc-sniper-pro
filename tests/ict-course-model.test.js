@@ -7,7 +7,7 @@ function valid(){
  const stamp=n=>new Date(t+n*60000).toISOString();
  return {
   direction:"BUY",entryTimeframe:"M5",
-  context:{sourceTimeframe:"H4",bias:"BULLISH",rangeLow:90,rangeHigh:110,liquidityDraw:120},
+  context:{sourceTimeframe:"H1",bias:"BULLISH",rangeLow:90,rangeHigh:110,liquidityDraw:120},
   session:{inKillZone:true,window:"NY_AM"},
   sweep:{confirmed:true,direction:"BUY",reclaimed:true,extreme:94,timestamp:stamp(0)},
   mss:{confirmed:true,direction:"BUY",bodyCloseBreak:true,timestamp:stamp(1)},

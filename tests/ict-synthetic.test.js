@@ -495,8 +495,8 @@ test("Model 5 observes a complete bullish sweep-MSS-FVG-breaker sequence in chro
     { timestamp: 3000, open: 11, high: 12, low: 10, close: 11.5 },
     { timestamp: 4000, open: 10, high: 11, low: 9.1, close: 9.8 },
     { timestamp: 5000, open: 10, high: 11, low: 9.5, close: 10.5 },
-    // Sweep candle is also the bearish order-block candidate immediately
-    // before the bullish MSS/displacement candle.
+    // The final bullish candle before displacement is the opposing bearish
+    // order-block candidate for a later bullish breaker.
     { timestamp: 6000, open: 10.5, high: 10.8, low: 8.5, close: 9.5 },
     { timestamp: 7000, open: 11, high: 13.5, low: 10.8, close: 13 },
     { timestamp: 8000, open: 13, high: 14, low: 12.2, close: 13.5 },
@@ -524,7 +524,7 @@ test("Model 5 observes a complete bullish sweep-MSS-FVG-breaker sequence in chro
   assert.equal(result.mss.index, 6);
   assert.equal(result.displacement.index, 6);
   assert.equal(result.fvg.index, 7);
-  assert.equal(result.orderBlock.index, 5);
+  assert.equal(result.orderBlock.index, 4);
   assert.equal(result.breaker.breakIndex, 8);
   assert.equal(result.breaker.retestIndex, 9);
   assert.ok(result.sweep.index < result.mss.index);

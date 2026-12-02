@@ -7,7 +7,7 @@ Compare ICT-style sequence outcomes independently on M1, M5, M15, M30 and H1 usi
 - Each of the 12 calendar-month CSVs is downloaded and processed independently.
 - Before aggregation, apply the existing DST-aware XAU/USD baseline session mask (America/New_York Sunday 18:00 to Friday 17:00, daily 17:00–18:00 break). Preserve flat candles during open hours; exclude closed-session minutes. Holiday-specific closures are not modelled.
 - M1 is the existing baseline. Higher timeframes are built from UTC epoch-aligned complete contiguous M1 buckets only; no filling or interpolation; flat candles are retained.
-- The existing M1 window settings are converted to elapsed clock-time durations and rounded up to whole bars for each timeframe. Every effective window duration and max-hold duration is reported. This normalization is a transparent research choice, not an owner-approved production rule.
+- Setup formation uses `maximumSetupAgeBars`; forward trade outcome scoring uses a separate, mandatory `maximumHoldBars`. The runner rejects configs that omit the holding horizon. Neither value silently substitutes for the other. Any timeframe-specific elapsed-time conversion must be explicitly supplied and reported; it is a research choice, not an owner-approved production rule.
 - Each timeframe runs its own sweep diagnostics, sequence audit and conservative 2R outcome replay. There is no cross-timeframe signal confirmation, no D1/H4 input and no top-down production inference.
 - Costs are compared at 0, 0.20 and 0.50 illustrative price units, matching the earlier M1 sensitivity study.
 - Monthly reports are aggregated only after each month has been replayed independently.

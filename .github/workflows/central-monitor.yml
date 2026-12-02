@@ -219,9 +219,22 @@ jobs:
               echo "1" > "monitor-logs/PR-${pr_number}-manifest.exit"
               continue
             fi
-            mapfile -t pr_tests < <(jq -r '.[] | .filename | select(test("^tests/.*\\.(test|spec)\\.(js|mjs)$"))' "$pr_file")
-            mapfile -t pr_js < <(jq -r '.[] | .filename | select(test("\\.(js|mjs)$"))' "$pr_file")
-            mapfile -t pr_workflows < <(jq -r '.[] | .filename | select(startswith(".github/workflows/"))' "$pr_file")
+            mapfile -t pr_file_paths < <(jq -r '.[] | .filename' "$pr_file")
+            pr_tests=()
+            pr_js=()
+            pr_workflows=()
+            for changed_path in "${pr_file_paths[@]}"; do
+              if [[ "$changed_path" =~ ^tests/.*\\.(test|spec)\\.(js|mjs)$ ]]; then pr_tests+=("$changed_path"); fi
+              if [[ "$changed_path" =~ \\.(js|mjs)$ ]]; then pr_js+=("$changed_path"); fi
+              if [[ "$changed_path" == .github/workflows/* ]]; then pr_workflows+=("$changed_path"); fi
+            done
+            {
+              echo "PR #${pr_number} changed JS files: ${#pr_js[@]}"
+              echo "PR #${pr_number} changed test files: ${#pr_tests[@]}"
+              printf '%s\\n' "${pr_tests[@]}"
+              echo "PR #${pr_number} changed workflow files: ${#pr_workflows[@]}"
+              printf '%s\\n' "${pr_workflows[@]}"
+            } > "monitor-logs/PR-${pr_number}-discovery.log"
             if [ ${#pr_tests[@]} -eq 0 ] && [ ${#pr_js[@]} -eq 0 ] && [ ${#pr_workflows[@]} -eq 0 ]; then
               continue
             fi

@@ -128,7 +128,7 @@ jobs:
           while IFS=$'\t' read -r pr_number pr_title head_ref head_sha base_ref base_sha; do
             [ -z "$pr_number" ] && continue
             if pr_files_json="$(gh api --paginate --slurp "repos/${repo}/pulls/${pr_number}/files?per_page=100" 2>/dev/null | jq 'add')"; then
-              printf '%s\\n' "$pr_files_json" > "monitor-logs/pr-files-${pr_number}.json"
+              printf '%s' "$pr_files_json" > "monitor-logs/pr-files-${pr_number}.json"
               changed="$(jq -r '.[]? | .filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$pr_files_json")"
               printf 'PR #%s | %s | %s@%s -> %s@%s\n%s\n' "$pr_number" "$pr_title" "$head_ref" "$head_sha" "$base_ref" "$base_sha" "${changed:-no changed test/workflow paths reported}" >> monitor-logs/open-pr-test-workflow-changes.log
             else
@@ -212,6 +212,11 @@ jobs:
             if [ ! -f "$pr_file" ]; then
               echo "PR #${pr_number} changed-file manifest unavailable" > "monitor-logs/PR-${pr_number}-checkout.log"
               echo "2" > "monitor-logs/PR-${pr_number}-checkout.exit"
+              continue
+            fi
+            if ! jq -e 'type == "array"' "$pr_file" > /dev/null 2>&1; then
+              echo "PR #${pr_number} changed-file manifest is not valid JSON array; tests were not silently skipped" > "monitor-logs/PR-${pr_number}-manifest.log"
+              echo "1" > "monitor-logs/PR-${pr_number}-manifest.exit"
               continue
             fi
             mapfile -t pr_tests < <(jq -r '.[] | .filename | select(test("^tests/.*\\.(test|spec)\\.(js|mjs)$"))' "$pr_file")

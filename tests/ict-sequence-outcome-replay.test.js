@@ -51,7 +51,7 @@ test("end-of-data position is censored and excluded from metrics",()=>{
 test("rejects missing confirmation, zone and nonpositive risk; rejects invalid settings",()=>{
  assert.equal(replayICTSequenceOutcomes(candles,[{...seq[0],entryIndex:4}]).rejected[0].reason,"MISSING_RETEST_CONFIRMATION_OR_ZONE");
  assert.equal(replayICTSequenceOutcomes(candles,[{...seq[0],fvg:null}]).rejectedCount,1);
- const bad=[{open:100,high:101,low:99,close:100},{open:100,high:101,low:99,close:100},{open:100,high:102,low:99,close:101},{open:98,high:100,low:97,close:98}];
+ const bad=[{open:100,high:101,low:99,close:100},{open:100,high:101,low:99,close:100},{open:100,high:101.5,low:99,close:101.2},{open:98,high:100,low:97,close:98}];
  assert.equal(replayICTSequenceOutcomes(bad,seq).rejected[0].reason,"NON_POSITIVE_RISK");
  assert.equal(replayICTSequenceOutcomes(candles,seq,{targetR:0}).ok,false);
 });

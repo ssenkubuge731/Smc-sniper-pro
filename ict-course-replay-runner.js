@@ -90,6 +90,7 @@ for (const [tf, spec] of Object.entries(specs)) {
     entryCandles: entryAgg.outputCount, contextTimeframe: spec.context,
     contextCandles: contextAgg.outputCount, detectorReason: detected.reason,
     candidates: candidates.length, qualified: qualified.length, scored, wins, losses,
+    stageDiagnostics: detected.observations?.stageDiagnostics || null,
     ambiguous: trades.filter(t => t.result === "AMBIGUOUS").length,
     timeouts: trades.filter(t => t.result === "TIMEOUT").length,
     winRatePct: scored ? +(wins / scored * 100).toFixed(2) : null, trades

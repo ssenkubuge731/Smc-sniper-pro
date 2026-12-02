@@ -7,7 +7,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");\nconst { deriveSweepBPRObservations } = require("../ict-market-data");
+const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");\nconst { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations } = require("../ict-market-data");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -366,6 +366,54 @@ test("raw candle sweep plus BPR detector rejects edge-only overlap and gaps form
   assert.equal(deriveSweepBPRObservations(candles, [
     { direction: "BUY", timestamp: 1000, index: 0, ambiguous: true }
   ]).length, 0);
+});
+
+
+function smtIfvgFixture(finalClose = 9.5, finalLow = 9) {
+  const primary = [
+    { timestamp: 1000, open: 9.5, high: 10, low: 9, close: 9.5 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 9.2, high: 10, low: 9, close: 9.5 },
+    { timestamp: 4000, open: 10, high: 12, low: 9, close: 11 },
+    { timestamp: 5000, open: 11, high: 11.5, low: 7, close: 7.5 },
+    { timestamp: 6000, open: 8, high: 10, low: 8, close: 9 },
+    { timestamp: 7000, open: 9, high: 12, low: 9, close: 11 },
+    { timestamp: 8000, open: 12, high: 13, low: 11, close: 12 },
+    { timestamp: 9000, open: 10, high: 10.5, low: finalLow, close: finalClose }
+  ];
+  const comparison = primary.map((c, i) => ({
+    timestamp: c.timestamp, open: 9, high: i === 2 ? 10 : i === 3 ? 9.8 : 10,
+    low: 8, close: 9
+  }));
+  return { primary, comparison };
+}
+
+test("raw paired candles detect chronological SMT then MSS then decisive IFVG", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  const results = deriveSMTMSSIFVGObservations(primary, comparison, 1);
+  const sell = results.find((item) => item.direction === "SELL" && item.ifvg);
+  assert.ok(sell);
+  assert.equal(sell.model, "SMT_MSS_IFVG");
+  assert.equal(sell.signal, "WAIT");
+  assert.equal(sell.status, "IFVG_OBSERVED_RULES_PENDING");
+  assert.equal(sell.smt.timestamp, 4000);
+  assert.equal(sell.mss.timestamp, 5000);
+  assert.equal(sell.ifvg.timestamp, 9000);
+  assert.equal(sell.ifvg.direction, "SELL");
+});
+
+test("SMT plus MSS plus IFVG rejects mismatched paired timestamps and wick-only inversion", () => {
+  const { primary, comparison } = smtIfvgFixture(10.2, 9);
+  const mismatch = comparison.map((c, i) => i === 4 ? { ...c, timestamp: 4500 } : c);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, mismatch, 1), []);
+  const wickOnly = deriveSMTMSSIFVGObservations(primary, comparison, 1);
+  assert.ok(wickOnly.every((item) => item.status !== "IFVG_OBSERVED_RULES_PENDING"));
+});
+
+test("SMT plus MSS plus IFVG fails closed for missing comparison instrument and invalid lookback", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison.slice(1), 1), []);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 0), []);
 });
 
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {

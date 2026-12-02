@@ -215,7 +215,7 @@ jobs:
               continue
             fi
             mapfile -t pr_tests < <(jq -r '.[] | .filename | select(test("^tests/.*\\.(test|spec)\\.(js|mjs)$"))' "$pr_file")
-            mapfile -t pr_js < <(jq -r '.[] | .filename | select(test("\\.(js|mjs)$")) | select(startswith("tests/") | not)' "$pr_file")
+            mapfile -t pr_js < <(jq -r '.[] | .filename | select(test("\\.(js|mjs)$"))' "$pr_file")
             mapfile -t pr_workflows < <(jq -r '.[] | .filename | select(startswith(".github/workflows/"))' "$pr_file")
             if [ ${#pr_tests[@]} -eq 0 ] && [ ${#pr_js[@]} -eq 0 ] && [ ${#pr_workflows[@]} -eq 0 ]; then
               continue

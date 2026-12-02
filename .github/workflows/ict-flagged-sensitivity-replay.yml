@@ -13,15 +13,22 @@ jobs:
           node-version: 22
       - name: Run sensitivity and replay regression tests
         run: node --test tests/ict-flagged-sensitivity.test.js tests/ict-research-flag-manifest.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js
-      - name: Download fixed January 2025 XAUUSD BID M1 sample
+      - name: Download and replay each 2025 month independently
         run: |
-          mkdir -p data/raw
-          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
-          test -s data/raw/xauusd_bid_m1_2025_01.csv
-      - name: Run baseline-versus-flagged sensitivity replay
-        run: node ict-flagged-sensitivity-runner.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-flagged-sensitivity-report.json
+          mkdir -p data/raw reports
+          for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            file="xauusd_bid_m1_2025_${month}.csv"
+            url="https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/${file}"
+            curl --fail --location --retry 3 --retry-delay 2 "${url}" --output "data/raw/${file}"
+            test -s "data/raw/${file}"
+            node ict-flagged-sensitivity-runner.js "data/raw/${file}" > "reports/ict-sensitivity-2025-${month}.json"
+          done
+      - name: Aggregate monthly reports without joining month boundaries
+        run: node ict-flagged-sensitivity-year-aggregate.js reports/ict-sensitivity-2025-*.json | tee ict-flagged-sensitivity-2025-full-year.json
       - uses: actions/upload-artifact@v4
         with:
-          name: ict-flagged-sensitivity-jan-2025
-          path: ict-flagged-sensitivity-report.json
+          name: ict-flagged-sensitivity-full-year-2025
+          path: |
+            reports/ict-sensitivity-2025-*.json
+            ict-flagged-sensitivity-2025-full-year.json
           if-no-files-found: error

@@ -44,6 +44,11 @@ jobs:
       - name: Download and replay legacy proxy each 2025 month independently (not course-based ICT)
         run: |
           mkdir -p data/raw reports
+          # December 2024 is context-only warm-up for the January 2025 evaluation.
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2024_12.csv" \
+            --output data/raw/xauusd_bid_m1_2024_12.csv
+          test -s data/raw/xauusd_bid_m1_2024_12.csv
           for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
             file="xauusd_bid_m1_2025_${month}.csv"
             url="https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/${file}"
@@ -53,9 +58,10 @@ jobs:
           done
       - name: Run course-based parameter sensitivity on January 2025 BID candles
         run: node ict-course-parameter-sweep.js data/raw/xauusd_bid_m1_2025_01.csv > reports/ict-course-parameter-sensitivity-2025-01.json
-      - name: Build chronological full-year BID history with one CSV header
+      - name: Build chronological BID history with December 2024 HTF warm-up and one CSV header
         run: |
-          head -n 1 data/raw/xauusd_bid_m1_2025_01.csv > data/raw/xauusd_bid_m1_2025_full.csv
+          head -n 1 data/raw/xauusd_bid_m1_2024_12.csv > data/raw/xauusd_bid_m1_2025_full.csv
+          tail -n +2 data/raw/xauusd_bid_m1_2024_12.csv >> data/raw/xauusd_bid_m1_2025_full.csv
           for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
             tail -n +2 "data/raw/xauusd_bid_m1_2025_${month}.csv" >> data/raw/xauusd_bid_m1_2025_full.csv
           done

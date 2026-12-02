@@ -334,6 +334,47 @@ function trackSetupLifecycle(candles, sweep, fvg, config) {
   return { status: "ACTIVE", ageBars };
 }
 
+/**
+ * Raw-candle observation for ICT liquidity-sweep + BPR.
+ * BPR requires strict overlap between opposite-polarity three-candle FVGs,
+ * both formed after the same unambiguous sweep. Direction remains unresolved.
+ */
+function deriveSweepBPRObservations(candles, sweeps) {
+  if (!validSeries(candles) || !Array.isArray(sweeps)) return [];
+  const results = [];
+  for (const sweep of sweeps) {
+    if (!sweep || sweep.ambiguous || !Number.isInteger(sweep.index) ||
+        !["BUY", "SELL"].includes(sweep.direction)) continue;
+    const gaps = [];
+    for (let end = Math.max(2, sweep.index + 3); end < candles.length; end += 1) {
+      const gap = detectFVG(candles.slice(end - 2, end + 1));
+      if (!gap) continue;
+      gaps.push({ ...gap, index: end, timestamp: candles[end].timestamp });
+    }
+    for (let a = 0; a < gaps.length; a += 1) {
+      for (let b = a + 1; b < gaps.length; b += 1) {
+        if (gaps[a].direction === gaps[b].direction) continue;
+        const overlap = detectBPR(gaps[a], gaps[b]);
+        if (!overlap) continue;
+        results.push({
+          model: "SWEEP_BPR",
+          status: "BPR_OBSERVED_RULES_PENDING",
+          signal: "WAIT",
+          direction: null,
+          directionStatus: "OWNER_DIRECTION_RULE_REQUIRED",
+          sweep: { ...sweep },
+          bullishFVG: gaps[a].direction === "BUY" ? gaps[a] : gaps[b],
+          bearishFVG: gaps[a].direction === "SELL" ? gaps[a] : gaps[b],
+          bpr: { ...overlap, midpoint: (overlap.lower + overlap.upper) / 2,
+            firstIndex: gaps[a].index, secondIndex: gaps[b].index },
+          reason: "BPR_OVERLAP_OBSERVED_DIRECTION_RULE_PENDING"
+        });
+      }
+    }
+  }
+  return results;
+}
+
 function deriveICTSequence(candles, config) {
   const allPivots = findPivots(candles, config.swingLookback);
   const confirmedPivots = allPivots;

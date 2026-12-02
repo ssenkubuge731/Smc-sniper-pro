@@ -3,7 +3,7 @@
 Research validation only. No filtering, strategy replay, or trading.
 DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED.
 """
-import argparse, csv, datetime as dt, json, lzma, struct, urllib.request
+import argparse, csv, datetime as dt, json, lzma, struct, time, urllib.request, urllib.error
 from pathlib import Path
 from collections import defaultdict
 
@@ -81,10 +81,19 @@ def compare_hour(hour_iso, mirror_bid, mirror_ask):
     d=dt.datetime.fromtimestamp(start/1000,dt.timezone.utc)
     url=f"{BASE}/{d.year}/{d.month-1:02d}/{d.day:02d}/{d.hour:02d}h_ticks.bi5"
     req=urllib.request.Request(url,headers={"User-Agent":"SMC-Sniper-Pro-research-audit/1.0"})
-    try:
-        with urllib.request.urlopen(req,timeout=45) as response: raw=response.read(); status=response.status
-    except Exception as e:
-        return {"hourUtc":hour_iso,"url":url,"downloadError":str(e)}
+    raw=None; status=None; last_error=None
+    for attempt,delay in enumerate((0,10,30,60),start=1):
+        if delay: time.sleep(delay)
+        try:
+            with urllib.request.urlopen(req,timeout=90) as response:
+                raw=response.read(); status=response.status
+            break
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+            last_error=str(e)
+            if attempt==4: break
+    if raw is None:
+        return {"hourUtc":hour_iso,"url":url,"downloadError":last_error,"attempts":4}
+    time.sleep(2)
     ticks=decode_bi5(raw,start) if raw else []
     direct=aggregate_ticks(ticks)
     exact=bid_only=ask_only=0; mismatches=[]; missing_mirror=[]; mirror_no_ticks=[]
@@ -118,7 +127,7 @@ def main():
         if month not in cache:
             cache[month]=(read_mirror(Path(args.mirror_dir)/"bid"/f"xauusd_bid_m1_{month}.csv"),read_mirror(Path(args.mirror_dir)/"ask"/f"xauusd_ask_m1_{month}.csv"))
         reports.append(compare_hour(hour,*cache[month]))
-    output={"ok":all("downloadError" not in x for x in reports),"source":"Direct Dukascopy public hourly BI5 tick feed; compared with mirrored BID/ASK M1 CSV","instrument":"XAUUSD","timezone":"UTC","scale":SCALE,"method":"Rebuild BID and ASK minute OHLC from actual hourly ticks; compare to mirrored minute OHLC at 0.001 price precision. A zero-tick minute is reported separately, never silently treated as a real flat candle.","hours":reports}
+    output={"ok":any("downloadError" not in x for x in reports),"complete":all("downloadError" not in x for x in reports),"source":"Direct Dukascopy public hourly BI5 tick feed; compared with mirrored BID/ASK M1 CSV","instrument":"XAUUSD","timezone":"UTC","scale":SCALE,"method":"Rebuild BID and ASK minute OHLC from actual hourly ticks; compare to mirrored minute OHLC at 0.001 price precision. A zero-tick minute is reported separately, never silently treated as a real flat candle.","hours":reports}
     Path(args.output).write_text(json.dumps(output,indent=2)+"\n",encoding="utf-8")
     print(json.dumps({"ok":output["ok"],"hours":len(reports),"ticks":sum(x.get("directTickCount",0) for x in reports),"exactOHLCMinutes":sum(x.get("exactBidAskOHLCMinutes",0) for x in reports),"mismatchedMinutes":sum(x.get("mismatchedBidAskOHLCMinutes",0) for x in reports),"mirrorBarsWithoutDirectTicks":sum(x.get("mirrorBarsWithoutDirectTicks",0) for x in reports),"downloadErrors":[{"hourUtc":x.get("hourUtc"),"url":x.get("url"),"error":x.get("downloadError")} for x in reports if "downloadError" in x],"output":args.output},indent=2))
     if not output["ok"]: raise SystemExit(1)

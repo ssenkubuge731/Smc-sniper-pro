@@ -284,6 +284,28 @@ jobs:
               name="CRT-${testfile##*/}"
               launch "$name" bash -c "cd crt-review && node tests/${testfile##*/}"
             done
+            # The current CRT stop-audit branch also carries MT5 Worker/EA compatibility changes.
+            if [ -f crt-review/tests/mt5-combined-static.test.js ]; then
+              launch CRT-MT5-combined bash -c 'cd crt-review && node tests/mt5-combined-static.test.js'
+            fi
+            if [ -f crt-review/tests/mt5-command-queue.test.js ]; then
+              launch CRT-MT5-queue bash -c 'cd crt-review && node tests/mt5-command-queue.test.js'
+            fi
+            if [ -f crt-review/mt5-bridge/worker.js ]; then
+              launch CRT-Worker-syntax bash -c 'cd crt-review && node --input-type=module --check < mt5-bridge/worker.js'
+            fi
+            if [ -f crt-review/mt5-bridge/mt5-command-queue.js ]; then
+              launch CRT-MT5-queue-syntax bash -c 'cd crt-review && node --check mt5-bridge/mt5-command-queue.js'
+            fi
+            if [ -f crt-review/mt5-bridge/wrangler.toml ]; then
+              launch CRT-wrangler-config python -c 'import sys,tomllib; tomllib.load(open(sys.argv[1], "rb"))' crt-review/mt5-bridge/wrangler.toml
+            fi
+            crt_workflows=(crt-review/.github/workflows/crt*.yml crt-review/.github/workflows/smc-synthetic-tests.yml)
+            for workflow_file in "${crt_workflows[@]}"; do
+              [ -f "$workflow_file" ] || continue
+              name="CRT-workflow-${workflow_file##*/}"
+              launch "$name" ruby -e 'require "yaml"; YAML.parse_file(ARGV[0])' "$workflow_file"
+            done
             echo "0" > monitor-logs/CRT-coverage.exit
           else
             echo "Latest CRT review branch checkout or test files unavailable" > monitor-logs/CRT-coverage.log

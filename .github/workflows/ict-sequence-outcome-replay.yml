@@ -1,7 +1,7 @@
 name: ICT sequence outcome replay (review only)
 on:
   push:
-    branches: [review/ict-sequence-outcome-replay-20261202]
+    branches: [review/ict-open-session-flat-attribution-20261202]
   workflow_dispatch:
 jobs:
   replay:

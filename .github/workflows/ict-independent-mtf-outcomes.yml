@@ -60,7 +60,7 @@ jobs:
             tail -n +2 "data/raw/xauusd_bid_m1_2025_${month}.csv" >> data/raw/xauusd_bid_m1_2025_full.csv
           done
           test -s data/raw/xauusd_bid_m1_2025_full.csv
-      - name: Run course-based ICT replay across full-year history with HTF warm-up
+      - name: Run course-based ICT replay on first trading week with prior HTF warm-up
         run: |
           cat > reports/ict-course-baseline-2025.json <<'EOF'
           {
@@ -77,10 +77,12 @@ jobs:
               { "start": "02:00", "end": "05:00" }
             ],
             "htfPivotLookback": 2,
-            "minimumRiskReward": 2.5
+            "minimumRiskReward": 2.5,
+            "replayStart": "2025-01-06T00:00:00Z",
+            "replayEnd": "2025-01-11T00:00:00Z"
           }
           EOF
-          node ict-course-replay-runner.js data/raw/xauusd_bid_m1_2025_full.csv reports/ict-course-baseline-2025.json > reports/ict-course-mtf-outcomes-2025-full-year.json
+          node ict-course-replay-runner.js data/raw/xauusd_bid_m1_2025_full.csv reports/ict-course-baseline-2025.json > reports/ict-course-mtf-outcomes-2025-first-week.json
       - name: Aggregate legacy proxy results by timeframe without joining months
         run: node ict-mtf-outcome-year-aggregate.js reports/ict-mtf-outcomes-2025-*.json | tee ict-mtf-outcomes-2025-full-year.json
       - uses: actions/upload-artifact@v4
@@ -91,5 +93,5 @@ jobs:
             ict-mtf-outcomes-2025-full-year.json
             reports/ict-course-parameter-sensitivity-2025-01.json
             reports/ict-course-baseline-2025.json
-            reports/ict-course-mtf-outcomes-2025-full-year.json
+            reports/ict-course-mtf-outcomes-2025-first-week.json
           if-no-files-found: error

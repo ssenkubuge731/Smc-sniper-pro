@@ -16,7 +16,7 @@ const CONFIG = {
   stopBuffer: 0.1,
   maximumSetupAgeBars: 10,
   sessionTimezone: "America/New_York",
-  killZoneWindows: [{ start: "02:00", end: "05:00" }],
+  killZoneWindows: [{ start: "20:00", end: "00:00" }, { start: "02:00", end: "05:00" }],
   htfPivotLookback: 2,
   minimumRiskReward: 2
 };
@@ -59,6 +59,13 @@ test("course replay CLI processes a valid CSV and emits all five independent tim
     assert.ok(Number.isInteger(report.timeframes[tf].scored));
     assert.ok(Array.isArray(report.timeframes[tf].trades));
   }
+  assert.equal(report.timeframes.H1.contextTimeframe, "D1");
+  for (const tf of ["M1", "M5", "M15", "M30"]) {
+    assert.notEqual(report.timeframes[tf].contextTimeframe, "D1");
+  }
+  /*
+  }
+  */
   assert.match(report.limitations.join(" "), /deterministic proxy/);
 });
 

@@ -3,7 +3,7 @@ name: ICT synthetic tests
 on:
   push:
     branches:
-      - review/ict-independent-engine-20261128
+      - review/ict-open-session-flat-attribution-20261202
   pull_request:
     branches:
       - main

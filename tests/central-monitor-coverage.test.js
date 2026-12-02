@@ -39,8 +39,8 @@ test("repository inventory covers all branches, open PRs, recent commits and wor
   assert.match(workflow, /pr_tests\+=\(/);
   assert.match(workflow, /PR-\$\{pr_number\}-discovery\.log/);
   assert.match(workflow, /for path in "\$\{pr_tests\[@\]\}"/);
-  assert.match(workflow, /printf '%s' "\$pr_files_json"/);
-  assert.match(workflow, /printf '%s' "\$pr_files_json" > "monitor-logs\/pr-files-\$\{pr_number\}\.json"/);
+  assert.match(workflow, /printf '%s\\n' "\$pr_files_json"/);
+  assert.match(workflow, /printf '%s\\n' "\$pr_files_json" > "monitor-logs\/pr-files-\$\{pr_number\}\.json"/);
   assert.match(workflow, /jq -e 'type == "array"'/);
 });
 

@@ -194,7 +194,7 @@ function detectICTCourseCandles(input = {}) {
       session: { inKillZone: true, window: config.sessionLabel || "CONFIGURED_KILL_ZONE" },
       sweep, mss, displacement,
       fvg: { ...fvg, low: fvg.low, high: fvg.high },
-      orderBlock: { ...orderBlock, confirmed: true, timestamp: fvg.timestamp + 1, confirmedAt: fvg.timestamp + 1 },
+      orderBlock: { ...orderBlock, confirmed: true, timestamp: displacement.timestamp, confirmedAt: displacement.timestamp },
       entry, stopPrice, targetPrice
     };
     const validated = validateICTCourseSetup(validationInput, {

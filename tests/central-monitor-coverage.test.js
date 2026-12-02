@@ -28,6 +28,11 @@ test("repository inventory covers all branches, open PRs, recent commits and wor
   assert.match(workflow, /repos\/\$\{repo\}\/compare\//);
   assert.match(workflow, /repos\/\$\{repo\}\/actions\/runs\?branch=/);
   assert.match(workflow, /open-pr-test-workflow-changes\.log/);
+  assert.match(workflow, /pr-files-\$\{pr_number\}\.json/);
+  assert.match(workflow, /refs\/pull\/\$\{pr_number\}\/head/);
+  assert.match(workflow, /node --check "\$2"/);
+  assert.match(workflow, /node "\$2"/);
+  assert.match(workflow, /YAML\.parse_file/);
 });
 
 test("latest CRT stop-audit branch is checked and all CRT tests are discovered", () => {

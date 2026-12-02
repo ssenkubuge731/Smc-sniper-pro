@@ -103,3 +103,26 @@ test("SMC detection, display and confirmation-count regression suite stays in ce
   assert.match(workflow, /node tests\/smc-synthetic\.test\.js/);
   assert.match(workflow, /node tests\/daily-health\.test\.js/);
 });
+
+test("PR changed-file discovery recognizes JavaScript and test files", () => {
+  const start = workflow.indexOf("for changed_path in");
+  const end = workflow.indexOf("done", start);
+  assert.ok(start >= 0 && end > start, "PR changed-path loop must exist");
+  const block = workflow.slice(start, end);
+  assert.ok(block.includes("tests/*.test.js|tests/*.test.mjs|tests/*.spec.js|tests/*.spec.mjs"),
+    "changed test files must be matched with shell glob patterns");
+  assert.ok(block.includes("*.js|*.mjs"),
+    "changed JavaScript files must be matched with shell glob patterns");
+});
+
+test("Deriv live smoke check requests and waits for active-symbol data", () => {
+  assert.match(workflow, /Deriv-public-WebSocket timeout 15s node -e/);
+  assert.match(workflow, /active_symbols:'brief'/);
+  assert.match(workflow, /ACTIVE_SYMBOLS_RESPONSE/);
+});
+
+test("News calendar provider reachability and events schema are checked", () => {
+  assert.ok(app.includes("https://showmytrades.com/api/public/calendar/v1"));
+  assert.match(workflow, /News-calendar-provider node -e/);
+  assert.match(workflow, /NEWS_CALENDAR_RESPONSE/);
+});

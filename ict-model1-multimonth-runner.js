@@ -12,7 +12,7 @@ const {importHistoricalCSV}=require("./ict-csv-loader");
 const {diagnoseMSS}=require("./ict-mss-diagnostic");
 const {auditICTSequences}=require("./ict-sequence-audit");
 const {replayICTModel1}=require("./ict-model1-replay");
-const {summarizeTrades}=require("./ict-model1-robustness");
+const {summarizeTrades,aggregateMonthly}=require("./ict-model1-robustness");
 
 const files=process.argv.slice(2).filter(x=>!x.startsWith("--"));
 const costsArg=process.argv.find(x=>x.startsWith("--costs="));
@@ -60,34 +60,5 @@ for(const file of files){
 months.sort((a,b)=>a.month.localeCompare(b.month));
 const aggregate={};
 for(const cost of costs){
- const trades=months.flatMap(m=>{
-  // Re-run aggregation from compact monthly summaries is not statistically valid;
-  // the full trade rows are accumulated below in the private array.
-  return [];
- });
- aggregate[String(cost)]={
-  monthly:months.map(m=>({month:m.month,...m.scenarios[String(cost)]})),
-  note:"Monthly metrics are reported separately; aggregate is intentionally not fabricated from summary-only data."
- };
+ aggregate[String(cost)]=aggregateMonthly(months,cost);
 }
-const output={
- ok:true,model:"ICT_MODEL_1_SWEEP_MSS_FVG",period:"2025-01 through 2025-12",
- instrument:"XAUUSD",timeframe:"M1",fixedRules:true,
- detectorSettings:{swingLookback:3,liquidityTolerance:0.5,
-  windows:{mss:15,displacement:5,fvg:5,entry:20},displacementBodyAtrMin:0.8,closeNearExtremePct:0.25},
- replaySettings:{targetR:2,maxHoldBars:120,confirmationWindowBars:5,stopBufferPrice:0,
-  confirmation:"BUY bullish close above prior candle high; SELL bearish close below prior candle low",
-  entry:"next candle open after confirmation close",sameBarAmbiguity:"STOP"},
- costScenariosPriceUnits:costs,
- months,
- aggregates:aggregate,
- limitations:[
-  "Mirrored BID-only CSV source; provenance and feed equivalence are not authenticated.",
-  "Cost scenarios are illustrative fixed XAUUSD price-unit deductions, not measured broker spread or slippage.",
-  "No ask-side execution, variable spread, slippage, commission, financing, session or news filters.",
-  "Exploratory sequence detector thresholds remain unvalidated against a fully operationalized ICT rulebook.",
-  "Trade overlap is reported; this replay does not impose a portfolio concurrency or risk cap.",
-  "Historical simulation is not proof of future profitability and does not authorize live trading."
- ]
-};
-console.log(JSON.stringify(output,null,2));

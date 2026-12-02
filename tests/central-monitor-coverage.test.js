@@ -20,28 +20,11 @@ test("central monitor retains a daily cron but documents default-branch requirem
   assert.match(workflow, /scheduled workflows execute only from the default branch/i);
 });
 
-test("repository inventory covers all branches, open PRs, recent commits and workflow runs", () => {
-  assert.match(workflow, /repos\/\$\{repo\}\/branches\?per_page=100/);
-  assert.match(workflow, /repos\/\$\{repo\}\/pulls\?state=open/);
-  assert.match(workflow, /repos\/\$\{repo\}\/commits\?sha=/);
-  assert.match(workflow, /gh api --paginate --slurp/);
-  assert.ok(workflow.includes("jq -r --arg branch \"$branch\" '.[] | [\"BRANCH\", $branch, .sha"));
-  assert.match(workflow, /repos\/\$\{repo\}\/compare\//);
-  assert.match(workflow, /repos\/\$\{repo\}\/actions\/runs\?branch=/);
-  assert.match(workflow, /open-pr-test-workflow-changes\.log/);
-  assert.match(workflow, /pr-files-\$\{pr_number\}\.json/);
-  assert.match(workflow, /refs\/pull\/\$\{pr_number\}\/head/);
-  assert.match(workflow, /node --check "\$2"/);
-  assert.match(workflow, /node "\$2"/);
-  assert.match(workflow, /YAML\.parse_file/);
-  assert.match(workflow, /mapfile -t pr_file_paths/);
-  assert.match(workflow, /pr_tests=\(\)/);
-  assert.match(workflow, /pr_tests\+=\(/);
-  assert.match(workflow, /PR-\$\{pr_number\}-discovery\.log/);
-  assert.match(workflow, /for path in "\$\{pr_tests\[@\]\}"/);
-  assert.match(workflow, /printf '%s\\n' "\$pr_files_json"/);
-  assert.match(workflow, /printf '%s\\n' "\$pr_files_json" > "monitor-logs\/pr-files-\$\{pr_number\}\.json"/);
-  assert.match(workflow, /jq -e 'type == "array"'/);
+test("repository inventory is explicitly kept outside the strategy-test critical path", () => {
+  assert.match(workflow, /Repository-wide branch\/PR inventory intentionally skipped/);
+  assert.match(workflow, /PR-specific changed-file discovery is NOT AVAILABLE/);
+  assert.match(workflow, /repository-inventory\.exit/);
+  assert.doesNotMatch(workflow, /repos\/\$\{repo\}\/branches\?per_page=100/);
 });
 
 test("latest CRT stop-audit branch is checked and all CRT tests are discovered", () => {
@@ -106,17 +89,9 @@ test("SMC detection, display and confirmation-count regression suite stays in ce
   assert.match(workflow, /node tests\/daily-health\.test\.js/);
 });
 
-test("PR changed-file discovery recognizes JavaScript, Python and test files", () => {
-  const start = workflow.indexOf("for changed_path in");
-  const end = workflow.indexOf("done", start);
-  assert.ok(start >= 0 && end > start, "PR changed-path loop must exist");
-  const block = workflow.slice(start, end);
-  assert.ok(block.includes("tests/*.test.js|tests/*.test.mjs|tests/*.spec.js|tests/*.spec.mjs"),
-    "changed JavaScript tests must be matched with shell glob patterns");
-  assert.ok(block.includes("tests/test_*.py|tests/*_test.py"),
-    "changed Python tests must be matched with shell glob patterns");
-  assert.ok(block.includes("*.js|*.mjs") && block.includes("*.py) pr_py+=("),
-    "changed JavaScript and Python source files must be discovered");
+test("PR changed-file coverage is explicitly reported unavailable when inventory is skipped", () => {
+  assert.match(workflow, /PR-specific changed-file discovery is NOT AVAILABLE in this run/);
+  assert.match(workflow, /no PR changed-file coverage is claimed/);
 });
 
 test("Deriv live smoke check requests and waits for active-symbol data", () => {
@@ -154,19 +129,14 @@ test("ICT direct-feed Python validation is included in the central monitor", () 
 });
 
 
-test("GitHub API inventory retries transient failures and preserves diagnostics", () => {
-  assert.ok(workflow.includes("api_get_json()"));
-  assert.ok(workflow.includes("api_get_array()"));
-  assert.ok(workflow.includes('while [ "$attempt" -le 3 ]'));
-  assert.ok(workflow.includes("sleep $((attempt * 2))"));
-  assert.ok(workflow.includes("github-api-errors.log"));
-  assert.ok(workflow.includes('api_get_array "repos/\${repo}/pulls/\${pr_number}/files?per_page=100"'));
-  assert.ok(!workflow.includes('gh api --paginate --slurp "repos/\${repo}/pulls/\${pr_number}/files?per_page=100" 2>/dev/null'));
+test("strategy checks do not depend on GitHub API inventory calls", () => {
+  assert.match(workflow, /Initialize optional repository inventory/);
+  assert.match(workflow, /Strategy suites and active ICT\/CRT review branch checks run independently/);
+  assert.doesNotMatch(workflow, /api_get_json\(\)/);
 });
 
-test("Inventory failures remain explicit after bounded API retries", () => {
-  assert.match(workflow, /RECENT_COMMITS_UNAVAILABLE_AFTER_RETRIES/);
-  assert.match(workflow, /WORKFLOW_RUNS_UNAVAILABLE_AFTER_RETRIES/);
-  assert.match(workflow, /changed test\/workflow file list unavailable after retries/);
-  assert.match(workflow, /inventory_status=1/);
+test("inventory status is non-blocking and clearly classified", () => {
+  assert.match(workflow, /echo "2" > monitor-logs\/repository-inventory\.exit/);
+  assert.match(workflow, /Repository inventory: NOT AVAILABLE/);
+  assert.match(workflow, /NOT AVAILABLE/);
 });

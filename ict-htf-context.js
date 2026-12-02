@@ -7,7 +7,7 @@
  */
 "use strict";
 
-const DURATIONS = Object.freeze({ H4: 4 * 60 * 60 * 1000, D1: 24 * 60 * 60 * 1000 });
+const DURATIONS = Object.freeze({ M15: 15 * 60 * 1000, H1: 60 * 60 * 1000, H4: 4 * 60 * 60 * 1000, D1: 24 * 60 * 60 * 1000 });
 
 function toMs(value) {
   if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
@@ -35,7 +35,7 @@ function confirmedPivots(bars, lookback, duration) {
 }
 function deriveICTContextAt(input={}) {
   const tf=input.sourceTimeframe, eventTime=toMs(input.asOfTimestamp), lookback=input.pivotLookback;
-  if(!["D1","H4"].includes(tf)) return {status:"WAIT",reason:"HTF_SOURCE_MUST_BE_D1_OR_H4"};
+  if(!["M15","H1","H4","D1"].includes(tf)) return {status:"WAIT",reason:"HTF_SOURCE_TIMEFRAME_NOT_SUPPORTED"};
   if(eventTime===null || !Array.isArray(input.candles) || !Number.isInteger(lookback) || lookback<1)
     return {status:"WAIT",reason:"HTF_CONTEXT_INPUT_INVALID"};
   const duration=input.barDurationMs ?? DURATIONS[tf];

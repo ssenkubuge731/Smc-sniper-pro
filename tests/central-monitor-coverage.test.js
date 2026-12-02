@@ -7,6 +7,7 @@ const workflow = fs.readFileSync(".github/workflows/central-monitor.yml", "utf8"
 const app = fs.readFileSync("app.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const smcTests = fs.readFileSync("tests/smc-synthetic.test.js", "utf8");
+const derivSmoke = fs.readFileSync("scripts/deriv-active-symbols-smoke.mjs", "utf8");
 
 test("central monitor triggers on pushes and PRs targeting every branch", () => {
   assert.match(workflow, /push:\s*\n\s+branches:\s*\n\s+-\s+'\*\*'/);
@@ -52,12 +53,13 @@ test("latest CRT stop-audit branch is checked and all CRT tests are discovered",
   assert.match(workflow, /CRT-workflow-/);
 });
 
-test("latest ICT MTF validation branch and all ICT tests are checked", () => {
-  assert.match(workflow, /review\/ict-multitimeframe-data-validation-20261202/);
+test("latest ICT open-session attribution branch and all ICT tests are checked", () => {
+  assert.match(workflow, /review\/ict-open-session-flat-attribution-20261202/);
   assert.match(workflow, /ict_tests=\(ict-review\/tests\/ict\*\.test\.js/);
   assert.match(workflow, /ict-episode-mss-bounded\.js/);
   assert.match(workflow, /ict-sweep-episodes\.js/);
   assert.match(workflow, /ict-sequence-audit\.js/);
+  assert.match(workflow, /ict-xauusd-open-session-flat-diagnostic\.js/);
 });
 
 test("Gold/XAUUSD data-quality tests are discovered from the ICT review branch", () => {
@@ -116,13 +118,21 @@ test("PR changed-file discovery recognizes JavaScript and test files", () => {
 });
 
 test("Deriv live smoke check requests and waits for active-symbol data", () => {
-  assert.match(workflow, /Deriv-public-WebSocket timeout 15s node -e/);
-  assert.match(workflow, /active_symbols:'brief'/);
-  assert.match(workflow, /ACTIVE_SYMBOLS_RESPONSE/);
+  assert.match(workflow, /Deriv-public-WebSocket timeout 15s node scripts\\/deriv-active-symbols-smoke\\.mjs/);
+  assert.match(workflow, /Deriv-smoke-syntax node --check scripts\\/deriv-active-symbols-smoke\\.mjs/);
+  assert.match(derivSmoke, /active_symbols:\\s*"brief"/);
+  assert.match(derivSmoke, /ACTIVE_SYMBOLS_RESPONSE/);
 });
 
 test("News calendar provider reachability and events schema are checked", () => {
   assert.ok(app.includes("https://showmytrades.com/api/public/calendar/v1"));
   assert.match(workflow, /News-calendar-provider node -e/);
   assert.match(workflow, /NEWS_CALENDAR_RESPONSE/);
+});
+
+ 
+test("PR changed-file logs flatten nested paths before launching checks", () => {
+  assert.match(workflow, /path_slug="\\$\\(printf '%s' "\\$path" \\| tr '\\/' '- '\\)"/);
+  assert.match(workflow, /name="PR-\\$\\{pr_number\\}-test-\\$\\{path_slug\\}"/);
+  assert.match(workflow, /name="PR-\\$\\{pr_number\\}-syntax-\\$\\{path_slug\\}"/);
 });

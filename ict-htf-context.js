@@ -33,6 +33,19 @@ function confirmedPivots(bars, lookback, duration) {
   }
   return out;
 }
+function isUntakenLiquidityPivot(bars, pivot) {
+  if (!Array.isArray(bars) || !pivot ||
+      !Number.isInteger(pivot.confirmedIndex) ||
+      pivot.confirmedIndex < 0 || pivot.confirmedIndex >= bars.length ||
+      !finitePrice(pivot.price) || !["HIGH", "LOW"].includes(pivot.type)) return false;
+  // A target is valid only if no completed candle after the pivot was confirmed
+  // has already traded through that level. Equality counts as a touch.
+  return !bars.slice(pivot.confirmedIndex + 1).some(bar =>
+    pivot.type === "HIGH" ? bar.high >= pivot.price : bar.low <= pivot.price
+  );
+}
+function finitePrice(value) { return typeof value === "number" && Number.isFinite(value); }
+
 function deriveICTContextAt(input={}) {
   const tf=input.sourceTimeframe, eventTime=toMs(input.asOfTimestamp), lookback=input.pivotLookback;
   if(!["M15","H1","H4","D1"].includes(tf)) return {status:"WAIT",reason:"HTF_SOURCE_TIMEFRAME_NOT_SUPPORTED"};
@@ -53,7 +66,10 @@ function deriveICTContextAt(input={}) {
   if(!bullish&&!bearish) return {status:"WAIT",reason:"HTF_STRUCTURE_NOT_DIRECTIONAL",completedBars:bars.length};
   const bias=bullish?"BULLISH":"BEARISH", last=bars.at(-1);
   const rangeHigh=Math.max(h2.price,l2.price), rangeLow=Math.min(h2.price,l2.price);
-  const targetPivots=(bullish?highs:lows).filter(p=>bullish?p.price>last.close:p.price<last.close);
+  const targetPivots=(bullish?highs:lows).filter(p =>
+    (bullish ? p.price > last.close : p.price < last.close) &&
+    isUntakenLiquidityPivot(bars, p)
+  );
   if(!targetPivots.length) return {status:"WAIT",reason:"NO_UNTAKEN_OPPOSING_LIQUIDITY_DRAW",bias,completedBars:bars.length};
   const draw=bullish?Math.min(...targetPivots.map(p=>p.price)):Math.max(...targetPivots.map(p=>p.price));
   if(!(rangeHigh>rangeLow)) return {status:"WAIT",reason:"INVALID_DEALING_RANGE"};
@@ -61,4 +77,4 @@ function deriveICTContextAt(input={}) {
     liquidityDraw:draw,asOfTimestamp:input.asOfTimestamp,lastCompletedBarTimestamp:last.timestamp,
     completedBars:bars.length,structure:{previousHigh:h1.price,latestHigh:h2.price,previousLow:l1.price,latestLow:l2.price}};
 }
-module.exports={deriveICTContextAt,confirmedPivots,toMs,DURATIONS};
+module.exports={deriveICTContextAt,confirmedPivots,isUntakenLiquidityPivot,toMs,DURATIONS};

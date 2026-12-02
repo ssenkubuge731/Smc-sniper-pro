@@ -245,7 +245,8 @@ function deriveICTSequence(candles, config) {
   }
 
   const latestSequence = sequences[sequences.length - 1] || null;
-  return { confirmedPivots, liquidityPools: pools, sequences, latestSequence };
+  const sweepBPRModels = deriveSweepBPRObservations(candles, sweeps);
+  return { confirmedPivots, liquidityPools: pools, sweeps, sequences, latestSequence, sweepBPRModels };
 }
 
 function analyzeICTCandles(input = {}) {

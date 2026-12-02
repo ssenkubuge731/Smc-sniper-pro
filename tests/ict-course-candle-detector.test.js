@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { detectICTCourseCandles, pivotsConfirmedBefore, findOrderBlock, zoneOverlap } = require("../ict-course-candle-detector");
+const { detectICTCourseCandles, pivotsConfirmedBefore, findOrderBlock, zoneOverlap, isConfirmedArrayRetest } = require("../ict-course-candle-detector");
 
 const baseConfig = {
   swingLookback: 1, liquidityTolerance: 0.2, displacementBodyRatio: 0.6,
@@ -56,4 +56,14 @@ test("rejects swing mode and H4/D1 as entry timeframe", () => {
   const candles=Array.from({length:20},(_,i)=>({timestamp:i+1,open:1,high:2,low:0,close:1}));
   assert.equal(detectICTCourseCandles({instrument:"XAUUSD",mode:"swing",timeframe:"H1",candles,config:baseConfig,context:baseContext}).reason,"TIMEFRAME_OR_MODE_NOT_ALLOWED");
   assert.equal(detectICTCourseCandles({instrument:"XAUUSD",mode:"intraday",timeframe:"H4",candles,config:baseConfig,context:baseContext}).reason,"TIMEFRAME_OR_MODE_NOT_ALLOWED");
+});
+
+test("confirmed array retest must touch and close inside OB/FVG overlap in directional half", () => {
+  const zone = { low: 100, high: 102 };
+  assert.equal(isConfirmedArrayRetest({ low: 100.5, high: 102.5, close: 101.6 }, zone, "BUY"), true);
+  assert.equal(isConfirmedArrayRetest({ low: 99.5, high: 101, close: 100.4 }, zone, "SELL"), true);
+  // A wick through the zone followed by a close outside it is not an entry.
+  assert.equal(isConfirmedArrayRetest({ low: 100, high: 103, close: 102.4 }, zone, "BUY"), false);
+  assert.equal(isConfirmedArrayRetest({ low: 99, high: 102, close: 99.4 }, zone, "SELL"), false);
+  assert.equal(isConfirmedArrayRetest({ low: 100.2, high: 101.8, close: 100.5 }, zone, "BUY"), false);
 });

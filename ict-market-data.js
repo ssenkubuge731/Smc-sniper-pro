@@ -7,7 +7,7 @@
  */
 "use strict";
 
-const { validCandle, normalizeTimestamp, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG, detectOrderBlock, detectBreakerBlock } = require("./ict-engine");
+const { validCandle, normalizeTimestamp, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG, detectOrderBlock, detectBreakerBlock, detectSMTDivergence } = require("./ict-engine");
 
 const MODE_TIMEFRAMES = Object.freeze({
   scalping: ["M1", "M5"],

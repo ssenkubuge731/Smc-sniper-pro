@@ -47,7 +47,9 @@ for(const file of files){
    stopBufferPrice:0,roundTripCostPrice:cost
   });
   if(!replay.ok){console.error(JSON.stringify({month,cost,reason:"REPLAY_FAILED",detail:replay}));process.exit(1);}
-  const single=filterSinglePosition(replay.trades);\n  scenarios[String(cost)]={...summarizeTrades(replay.trades,cost),rejectedCount:replay.rejectedCount,\n   onePosition:summarizeTrades(single.accepted,cost),onePositionSkippedTrades:single.skipped};
+  const single=filterSinglePosition(replay.trades);
+  scenarios[String(cost)]={...summarizeTrades(replay.trades,cost),rejectedCount:replay.rejectedCount,
+   onePosition:summarizeTrades(single.accepted,cost),onePositionSkippedTrades:single.skipped};
  }
  months.push({
   month,candles:candles.length,firstTimestamp:candles[0].timestamp,lastTimestamp:candles.at(-1).timestamp,

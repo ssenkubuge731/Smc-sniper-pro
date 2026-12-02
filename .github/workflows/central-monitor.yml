@@ -128,6 +128,7 @@ jobs:
           while IFS=$'\t' read -r pr_number pr_title head_ref head_sha base_ref base_sha; do
             [ -z "$pr_number" ] && continue
             if pr_files_json="$(gh api --paginate --slurp "repos/${repo}/pulls/${pr_number}/files?per_page=100" 2>/dev/null | jq 'add')"; then
+              printf '%s\\n' "$pr_files_json" > "monitor-logs/pr-files-${pr_number}.json"
               changed="$(jq -r '.[]? | .filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$pr_files_json")"
               printf 'PR #%s | %s | %s@%s -> %s@%s\n%s\n' "$pr_number" "$pr_title" "$head_ref" "$head_sha" "$base_ref" "$base_sha" "${changed:-no changed test/workflow paths reported}" >> monitor-logs/open-pr-test-workflow-changes.log
             else
@@ -204,6 +205,62 @@ jobs:
             name="AUTO-${testfile//\//-}"
             launch "$name" node "$testfile"
           done
+          # Execute changed tests and validate changed JavaScript/workflow files for every open PR head.
+          # PR bodies (including acceptance criteria) and changed-file manifests are retained in the inventory artifact.
+          for pr_number in $(jq -r '.[].number' monitor-logs/open-prs.json 2>/dev/null); do
+            pr_file="monitor-logs/pr-files-${pr_number}.json"
+            if [ ! -f "$pr_file" ]; then
+              echo "PR #${pr_number} changed-file manifest unavailable" > "monitor-logs/PR-${pr_number}-checkout.log"
+              echo "2" > "monitor-logs/PR-${pr_number}-checkout.exit"
+              continue
+            fi
+            mapfile -t pr_tests < <(jq -r '.[] | .filename | select(test("^tests/.*\\.(test|spec)\\.(js|mjs)$"))' "$pr_file")
+            mapfile -t pr_js < <(jq -r '.[] | .filename | select(test("\\.(js|mjs)$")) | select(startswith("tests/") | not)' "$pr_file")
+            mapfile -t pr_workflows < <(jq -r '.[] | .filename | select(startswith(".github/workflows/"))' "$pr_file")
+            if [ ${#pr_tests[@]} -eq 0 ] && [ ${#pr_js[@]} -eq 0 ] && [ ${#pr_workflows[@]} -eq 0 ]; then
+              continue
+            fi
+            pr_ref="refs/remotes/central-pr/${pr_number}"
+            pr_dir="pr-checkouts/${pr_number}"
+            mkdir -p "$pr_dir"
+            if ! git fetch --no-tags --depth=1 origin "refs/pull/${pr_number}/head:${pr_ref}" > "monitor-logs/PR-${pr_number}-checkout.log" 2>&1; then
+              echo "1" > "monitor-logs/PR-${pr_number}-checkout.exit"
+              continue
+            fi
+            if ! git archive "$pr_ref" | tar -x -C "$pr_dir" >> "monitor-logs/PR-${pr_number}-checkout.log" 2>&1; then
+              echo "1" > "monitor-logs/PR-${pr_number}-checkout.exit"
+              continue
+            fi
+            echo "0" > "monitor-logs/PR-${pr_number}-checkout.exit"
+            for path in "${pr_js[@]}"; do
+              name="PR-${pr_number}-syntax-${path//\\//-}"
+              if [ -f "$pr_dir/$path" ]; then
+                launch "$name" bash -c 'cd "$1" && node --check "$2"' _ "$pr_dir" "$path"
+              else
+                echo "Changed JS file missing from PR archive: $path" > "monitor-logs/$name.log"
+                echo "1" > "monitor-logs/$name.exit"
+              fi
+            done
+            for path in "${pr_tests[@]}"; do
+              name="PR-${pr_number}-test-${path//\\//-}"
+              if [ -f "$pr_dir/$path" ]; then
+                launch "$name" bash -c 'cd "$1" && node "$2"' _ "$pr_dir" "$path"
+              else
+                echo "Changed test file missing from PR archive: $path" > "monitor-logs/$name.log"
+                echo "1" > "monitor-logs/$name.exit"
+              fi
+            done
+            for path in "${pr_workflows[@]}"; do
+              name="PR-${pr_number}-yaml-${path//\\//-}"
+              if [ -f "$pr_dir/$path" ]; then
+                launch "$name" ruby -e 'require "yaml"; YAML.parse_file(ARGV[0])' "$pr_dir/$path"
+              else
+                echo "Changed workflow file missing from PR archive: $path" > "monitor-logs/$name.log"
+                echo "1" > "monitor-logs/$name.exit"
+              fi
+            done
+          done
+
           # Read-only live endpoint smoke checks (no authentication, configuration changes, or orders).
           launch Website-HTTP curl --fail --silent --show-error --max-time 20 https://ssenkubuge731.github.io/Smc-sniper-pro/
           launch MT5-public-status curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status

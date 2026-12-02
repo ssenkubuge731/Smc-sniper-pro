@@ -10,11 +10,11 @@ function valid(){
   context:{sourceTimeframe:"H1",bias:"BULLISH",rangeLow:90,rangeHigh:110,liquidityDraw:120},
   session:{inKillZone:true,window:"NY_AM"},
   sweep:{confirmed:true,direction:"BUY",reclaimed:true,extreme:94,timestamp:stamp(0)},
-  mss:{confirmed:true,direction:"BUY",bodyCloseBreak:true,timestamp:stamp(1)},
+  mss:{confirmed:true,direction:"BUY",bodyCloseBreak:true,timestamp:stamp(2)},
   displacement:{confirmed:true,direction:"BUY",timestamp:stamp(2)},
   fvg:{confirmed:true,direction:"BUY",low:96,high:98,timestamp:stamp(3)},
-  orderBlock:{confirmed:true,direction:"BUY",originDirection:"SELL",originTimestamp:stamp(1.5),low:95,high:97,timestamp:stamp(4),confirmedAt:stamp(4)},
-  entry:{confirmed:true,retestConfirmed:true,price:96.5,timestamp:stamp(5)},
+  orderBlock:{confirmed:true,direction:"BUY",originDirection:"SELL",originTimestamp:stamp(1),low:95,high:97,timestamp:stamp(2),confirmedAt:stamp(2)},
+  entry:{confirmed:true,retestConfirmed:true,price:96.5,timestamp:stamp(4)},
   stopPrice:93.9,targetPrice:120
  };
 }
@@ -58,9 +58,13 @@ test("rejects unsupported swing and D1/H4 entry timeframes",()=>{
  assert.equal(validateICTCourseSetup(x,{mode:"intraday"}).reason,"ENTRY_TIMEFRAME_NOT_ALLOWED");
  assert.equal(validateICTCourseSetup(valid(),{mode:"swing"}).reason,"UNSUPPORTED_MODE");
 });
-test("requires strict chronological confirmation order",()=>{
- const x=valid();x.entry.timestamp=x.fvg.timestamp;
- assert.equal(validateICTCourseSetup(x,{mode:"intraday"}).reason,"COURSE_SEQUENCE_OUT_OF_ORDER");
+test("requires MSS and displacement on the same candle, followed by FVG and retest",()=>{
+ const x=valid();
+ assert.equal(validateICTCourseSetup(x,{mode:"intraday"}).qualified,true);
+ const y=valid();y.displacement.timestamp=new Date(Date.parse(y.mss.timestamp)+60000).toISOString();
+ assert.equal(validateICTCourseSetup(y,{mode:"intraday"}).reason,"COURSE_SEQUENCE_OUT_OF_ORDER");
+ const z=valid();z.entry.timestamp=z.fvg.timestamp;
+ assert.equal(validateICTCourseSetup(z,{mode:"intraday"}).reason,"COURSE_SEQUENCE_OUT_OF_ORDER");
 });
 test("overlap returns only a real shared interval",()=>{
  assert.deepEqual(overlap({low:1,high:4},{low:3,high:5}),{low:3,high:4});

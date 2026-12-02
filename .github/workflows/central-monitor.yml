@@ -90,7 +90,7 @@ jobs:
             return 1
           }
 
-          if repo_json="$(api_get_json "repos/\${repo}")"; then
+          if repo_json="$(api_get_json "repos/${repo}")"; then
             default_branch="$(jq -r '.default_branch // empty' <<< "$repo_json")"
           else
             default_branch=""
@@ -102,21 +102,21 @@ jobs:
           fi
           echo "Default branch: $default_branch" > monitor-logs/repository-inventory.log
 
-          if branches_json="$(api_get_array "repos/\${repo}/branches?per_page=100")"; then
+          if branches_json="$(api_get_array "repos/${repo}/branches?per_page=100")"; then
             printf '%s\n' "$branches_json" > monitor-logs/branches.json
           else
             echo "[]" > monitor-logs/branches.json
             inventory_status=1
             echo "Branch inventory API request failed after retries; see github-api-errors.log" >> monitor-logs/repository-inventory.log
           fi
-          if prs_json="$(api_get_array "repos/\${repo}/pulls?state=open&per_page=100")"; then
+          if prs_json="$(api_get_array "repos/${repo}/pulls?state=open&per_page=100")"; then
             printf '%s\n' "$prs_json" > monitor-logs/open-prs.json
           else
             echo "[]" > monitor-logs/open-prs.json
             inventory_status=1
             echo "Open PR inventory API request failed after retries; see github-api-errors.log" >> monitor-logs/repository-inventory.log
           fi
-          if commits_json="$(api_get_array "repos/\${repo}/commits?sha=\${default_branch}&per_page=20")"; then
+          if commits_json="$(api_get_array "repos/${repo}/commits?sha=${default_branch}&per_page=20")"; then
             jq '.[0:20]' <<< "$commits_json" > monitor-logs/recent-default-commits.json
           else
             echo "[]" > monitor-logs/recent-default-commits.json
@@ -171,7 +171,7 @@ jobs:
           : > monitor-logs/open-pr-test-workflow-changes.log
           while IFS=$'\t' read -r pr_number pr_title head_ref head_sha base_ref base_sha; do
             [ -z "$pr_number" ] && continue
-            if pr_files_json="$(api_get_array "repos/\${repo}/pulls/\${pr_number}/files?per_page=100")"; then
+            if pr_files_json="$(api_get_array "repos/${repo}/pulls/\${pr_number}/files?per_page=100")"; then
               printf '%s\n' "$pr_files_json" > "monitor-logs/pr-files-\${pr_number}.json"
               changed="$(jq -r '.[]? | .filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$pr_files_json")"
               printf 'PR #%s | %s | %s@%s -> %s@%s\n%s\n' "$pr_number" "$pr_title" "$head_ref" "$head_sha" "$base_ref" "$base_sha" "\${changed:-no changed test/workflow paths reported}" >> monitor-logs/open-pr-test-workflow-changes.log

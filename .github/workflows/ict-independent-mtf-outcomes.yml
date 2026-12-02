@@ -2,6 +2,17 @@ name: ICT independent multi-timeframe outcome replay (research only)
 on:
   push:
     branches: [review/ict-independent-mtf-outcomes-20261202]
+  pull_request:
+    paths:
+      - 'ict-mtf-outcome-replay-runner.js'
+      - 'ict-mtf-outcome-year-aggregate.js'
+      - 'ict-timeframe-aggregation.js'
+      - 'ict-csv-loader.js'
+      - 'ict-mss-diagnostic.js'
+      - 'ict-sequence-audit.js'
+      - 'ict-sequence-outcome-replay.js'
+      - 'tests/ict-*.test.js'
+      - '.github/workflows/ict-independent-mtf-outcomes.yml'
   workflow_dispatch:
 jobs:
   independent-replay:

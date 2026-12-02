@@ -171,8 +171,8 @@ jobs:
           : > monitor-logs/open-pr-test-workflow-changes.log
           while IFS=$'\t' read -r pr_number pr_title head_ref head_sha base_ref base_sha; do
             [ -z "$pr_number" ] && continue
-            if pr_files_json="$(api_get_array "repos/${repo}/pulls/\${pr_number}/files?per_page=100")"; then
-              printf '%s\n' "$pr_files_json" > "monitor-logs/pr-files-\${pr_number}.json"
+            if pr_files_json="$(api_get_array "repos/${repo}/pulls/${pr_number}/files?per_page=100")"; then
+              printf '%s\n' "$pr_files_json" > "monitor-logs/pr-files-${pr_number}.json"
               changed="$(jq -r '.[]? | .filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$pr_files_json")"
               printf 'PR #%s | %s | %s@%s -> %s@%s\n%s\n' "$pr_number" "$pr_title" "$head_ref" "$head_sha" "$base_ref" "$base_sha" "\${changed:-no changed test/workflow paths reported}" >> monitor-logs/open-pr-test-workflow-changes.log
             else

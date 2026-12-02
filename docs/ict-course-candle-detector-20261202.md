@@ -16,7 +16,7 @@ The detector derives the following from chronological OHLC candles:
 
 ## Fail-closed requirements
 
-No signal is emitted. The result remains WAIT unless all detector inputs, HTF context, session timezone/windows, and confirmations are supplied and the separate course validator accepts the sequence. The exact pivot rule, equal-level tolerance, displacement threshold, stop buffer, NY kill-zone clock windows, and higher-timeframe context selection are configuration inputs, not claimed to be universal ICT definitions. OTE remains optional and is not forced.
+No signal is emitted. The result remains WAIT unless all detector inputs, HTF context, session timezone/windows, and confirmations are supplied and the separate course validator accepts the sequence. The course identifies four windows (Asian, London, New York AM, New York PM) and prioritizes London and New York AM, but it explicitly says exact clock times depend on timezone and instrument and must be confirmed. It does not publish fixed clock times in Chapter 22. Therefore the detector requires owner-approved America/New_York windows as configuration; it does not silently hard-code commonly circulated hours. The exact pivot rule, equal-level tolerance, displacement threshold, stop buffer, and higher-timeframe context selection are also explicit configuration inputs, not claimed to be universal ICT definitions. OTE remains optional and is not forced.
 
 ## Important replay limitation
 

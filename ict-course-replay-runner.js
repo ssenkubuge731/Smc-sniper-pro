@@ -23,7 +23,7 @@ let cfg;
 try { cfg = JSON.parse(fs.readFileSync(configFile, "utf8")); }
 catch { fail("CONFIG_JSON_INVALID"); }
 const required = ["swingLookback","liquidityTolerance","displacementBodyRatio","minimumDisplacementRange",
-  "stopBuffer","maximumSetupAgeBars","sessionTimezone","killZoneWindows","htfPivotLookback","minimumRiskReward"];
+  "stopBuffer","maximumSetupAgeBars","maximumHoldBars","sessionTimezone","killZoneWindows","htfPivotLookback","minimumRiskReward"];
 const missing = required.filter(k => cfg[k] === undefined || cfg[k] === null);
 if (missing.length) fail("EXPLICIT_CONFIG_REQUIRED", { missing });
 if (!Number.isInteger(cfg.swingLookback) || cfg.swingLookback < 1 ||
@@ -32,9 +32,9 @@ if (!Number.isInteger(cfg.swingLookback) || cfg.swingLookback < 1 ||
     !Number.isFinite(cfg.minimumDisplacementRange) || cfg.minimumDisplacementRange < 0 ||
     !Number.isFinite(cfg.stopBuffer) || cfg.stopBuffer < 0 ||
     !Number.isInteger(cfg.maximumSetupAgeBars) || cfg.maximumSetupAgeBars < 1 ||
+    !Number.isInteger(cfg.maximumHoldBars) || cfg.maximumHoldBars < 1 ||
     !Number.isInteger(cfg.htfPivotLookback) || cfg.htfPivotLookback < 1 ||
     !Number.isFinite(cfg.minimumRiskReward) || cfg.minimumRiskReward <= 0 ||
-    (cfg.maximumHoldBars !== undefined && (!Number.isInteger(cfg.maximumHoldBars) || cfg.maximumHoldBars < 1)) ||
     cfg.sessionTimezone !== "America/New_York" || !Array.isArray(cfg.killZoneWindows) ||
     !cfg.killZoneWindows.length || cfg.killZoneWindows.some(w => !w ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.end))) {
@@ -76,7 +76,7 @@ for (const [tf, spec] of Object.entries(specs)) {
   const candidates = detected.observations?.candidates || [];
   const qualified = candidates.filter(c => c.status === "CONFIRMED_RETEST" && c.validation?.qualified);
   const scoredCandidates = selectNonOverlappingCandidates(
-    entryAgg.candles, qualified, cfg.maximumHoldBars ?? cfg.maximumSetupAgeBars
+    entryAgg.candles, qualified, cfg.maximumHoldBars
   );
   const trades = scoredCandidates.map(({ candidate: c, ...outcome }) => ({
     direction: c.sweep.direction, entryTimestamp: c.entry.timestamp,
@@ -99,7 +99,7 @@ for (const [tf, spec] of Object.entries(specs)) {
 console.log(JSON.stringify({
   ok: true, mode: "intraday", instrument: "XAUUSD", sourceCandles: parsed.candleCount,
   source: "CSV supplied by caller; BID/ASK provenance must be independently verified",
-  methodology: "Course detector -> completed HTF context -> confirmed retest -> forward stop/target replay. Entry candle excluded; same-bar stop/target is ambiguous and excluded from win-rate denominator; overlapping trades are prevented.",
+  methodology: "Course detector (maximumSetupAgeBars) -> completed HTF context -> confirmed retest -> forward stop/target replay (maximumHoldBars). Setup expiry and trade holding horizon are independent explicit settings. Entry candle excluded; same-bar stop/target is ambiguous and excluded from win-rate denominator; overlapping trades are prevented.",
   config: cfg, timeframes,
   limitations: [
     "No broker-calibrated spread, commission or slippage model.",

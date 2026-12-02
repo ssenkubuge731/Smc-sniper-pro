@@ -7,7 +7,7 @@
  */
 "use strict";
 
-const { validCandle, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG } = require("./ict-engine");
+const { validCandle, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG, detectOrderBlock, detectBreakerBlock } = require("./ict-engine");
 
 const MODE_TIMEFRAMES = Object.freeze({
   scalping: ["M1", "M5"],
@@ -178,6 +178,97 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
         ifvg,
         pair: { ...pair },
         reason: ifvg ? "PATTERN_OBSERVED_ENTRY_RULES_PENDING" : "WAITING_FOR_DIRECTIONAL_IFVG"
+      });
+    }
+  }
+  return observations;
+}
+
+/**
+ * Observe SMT -> MSS -> displacement-associated order block failure ->
+ * later breaker retest. OB bounds are never guessed: caller must choose
+ * BODY or FULL_CANDLE. A retest is only a candidate, not an entry trigger.
+ */
+function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swingLookback, pair = {}, boundsMode) {
+  if (!pair || typeof pair.primaryInstrument !== "string" || !pair.primaryInstrument.trim() ||
+      typeof pair.comparisonInstrument !== "string" || !pair.comparisonInstrument.trim() ||
+      pair.primaryInstrument === pair.comparisonInstrument ||
+      !["BODY", "FULL_CANDLE"].includes(boundsMode) ||
+      !validSeries(primaryCandles) || !validSeries(comparisonCandles) ||
+      primaryCandles.length !== comparisonCandles.length ||
+      !Number.isInteger(swingLookback) || swingLookback < 1) return [];
+  for (let i = 0; i < primaryCandles.length; i += 1) {
+    const a = normalizeTimestamp(primaryCandles[i].timestamp);
+    const b = normalizeTimestamp(comparisonCandles[i].timestamp);
+    if (a === null || b === null || a !== b) return [];
+  }
+
+  const pivots = findPivots(primaryCandles, swingLookback);
+  const observations = [];
+  for (let i = 1; i < primaryCandles.length - 1; i += 1) {
+    for (const direction of ["BUY", "SELL"]) {
+      const smt = detectSMTDivergence(primaryCandles[i - 1], primaryCandles[i],
+        comparisonCandles[i - 1], comparisonCandles[i], direction);
+      if (!smt) continue;
+      const pivotType = direction === "BUY" ? "HIGH" : "LOW";
+      const structure = pivots.filter((p) => p.type === pivotType && p.confirmedAtIndex < i)
+        .sort((a, b) => b.confirmedAtIndex - a.confirmedAtIndex)[0];
+      const base = { model: "SMT_MSS_BREAKER", signal: "WAIT", direction,
+        pair: { ...pair }, boundsMode,
+        smt: { ...smt, confirmed: true, index: i, timestamp: primaryCandles[i].timestamp } };
+      if (!structure) {
+        observations.push({ ...base, status: "WAITING_FOR_MSS", mss: null,
+          orderBlock: null, breaker: null, reason: "NO_PRE_SMT_STRUCTURE" });
+        continue;
+      }
+      let mss = null;
+      for (let j = i + 1; j < primaryCandles.length; j += 1) {
+        if (detectMSS(primaryCandles[j - 1], primaryCandles[j], structure.price, direction)) {
+          mss = { confirmed: true, direction, level: structure.price,
+            index: j, timestamp: primaryCandles[j].timestamp };
+          break;
+        }
+      }
+      if (!mss) {
+        observations.push({ ...base, status: "WAITING_FOR_MSS", mss: null,
+          orderBlock: null, breaker: null, reason: "WAITING_FOR_MSS" });
+        continue;
+      }
+      let orderBlock = null;
+      let breaker = null;
+      for (let d = mss.index + 1; d < primaryCandles.length && !breaker; d += 1) {
+        const candle = primaryCandles[d];
+        const range = candle.high - candle.low;
+        const bodyRatio = range > 0 ? Math.abs(candle.close - candle.open) / range : 0;
+        if (bodyRatio < 0.6) continue;
+        const candidate = detectOrderBlock(primaryCandles.slice(0, d + 1), d,
+          direction === "BUY" ? "SELL" : "BUY", boundsMode);
+        if (!candidate) continue;
+        const ob = { ...candidate, index: candidate.index,
+          timestamp: primaryCandles[candidate.index].timestamp };
+        for (let b = d + 1; b < primaryCandles.length - 1; b += 1) {
+          const failed = ob.direction === "BUY"
+            ? primaryCandles[b].close < ob.lower
+            : primaryCandles[b].close > ob.upper;
+          if (!failed) continue;
+          for (let r = b + 1; r < primaryCandles.length; r += 1) {
+            const found = detectBreakerBlock(ob, primaryCandles[b], primaryCandles[r]);
+            if (found && found.direction === direction) {
+              orderBlock = ob;
+              breaker = { ...found, confirmed: true, breakIndex: b,
+                breakTimestamp: primaryCandles[b].timestamp, retestIndex: r,
+                retestTimestamp: primaryCandles[r].timestamp };
+              break;
+            }
+          }
+          if (breaker) break;
+        }
+        if (breaker) break;
+      }
+      observations.push({ ...base,
+        status: breaker ? "BREAKER_RETEST_OBSERVED_RULES_PENDING" : "WAITING_FOR_BREAKER_RETEST",
+        mss, orderBlock, breaker,
+        reason: breaker ? "PATTERN_OBSERVED_ENTRY_RULES_PENDING" : "WAITING_FOR_FAILED_OB_RETEST"
       });
     }
   }
@@ -361,5 +452,5 @@ function analyzeICTCandles(input = {}) {
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations, deriveICTSequence, analyzeICTCandles
 };

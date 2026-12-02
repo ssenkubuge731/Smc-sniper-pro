@@ -16,6 +16,9 @@ on:
       - 'tests/ict-*.test.js'
       - '.github/workflows/ict-independent-mtf-outcomes.yml'
   workflow_dispatch:
+concurrency:
+  group: ict-independent-mtf-outcomes-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   independent-replay:
     runs-on: ubuntu-latest

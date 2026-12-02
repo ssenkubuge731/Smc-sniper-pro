@@ -1,0 +1,35 @@
+name: ICT retry final unresolved Dukascopy hours (review only)
+on:
+  push:
+    branches: [review/ict-retry-final-503-hours-20261202]
+  workflow_dispatch:
+jobs:
+  retry-final-503-hours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test BI5 decoder and minute aggregation
+        run: python -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py
+      - name: Download only the two unresolved monthly BID/ASK files
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for month in 2025_03 2025_06; do
+            curl --fail --location --retry 3 --retry-all-errors --max-time 60 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            curl --fail --location --retry 3 --retry-all-errors --max-time 60 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/ask/m1/xauusd_ask_m1_${month}.csv" --output "data/historical/ask/xauusd_ask_m1_${month}.csv"
+          done
+      - name: Retry the two unresolved UTC hours
+        run: |
+          python ict_dukascopy_direct_feed_crosscheck.py \
+            --hours "2025-03-20T23:00:00Z,2025-06-03T22:00:00Z" \
+            --output ict-dukascopy-final-503-hours-2025.json
+      - name: Upload retry report, including partial results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-dukascopy-final-503-hours-2025
+          path: ict-dukascopy-final-503-hours-2025.json
+          if-no-files-found: warn

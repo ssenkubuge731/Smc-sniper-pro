@@ -445,10 +445,13 @@ function analyzeICTCandles(input = {}) {
   }
   const { instrument, mode, timeframe, candles, config, comparisonInstrument, comparisonCandles } = input;
   const observations = deriveICTSequence(candles, config);
+  const pair = { primaryInstrument: instrument, comparisonInstrument };
   const smtMSSIFVGModels = deriveSMTMSSIFVGObservations(candles, comparisonCandles,
-    config.swingLookback, { primaryInstrument: instrument, comparisonInstrument });
+    config.swingLookback, pair);
+  const smtMSSBreakerModels = deriveSMTMSSBreakerObservations(candles, comparisonCandles,
+    config.swingLookback, pair, config.orderBlockBoundsMode);
   const reason = observations.latestSequence?.reason || "NO_CONFIRMED_LIQUIDITY_SWEEP";
-  return { strategy: "ICT", signal: "WAIT", reason, instrument, mode, timeframe, observations, smtMSSIFVGModels };
+  return { strategy: "ICT", signal: "WAIT", reason, instrument, mode, timeframe, observations, smtMSSIFVGModels, smtMSSBreakerModels };
 }
 
 module.exports = {

@@ -7,7 +7,7 @@
  */
 "use strict";
 
-const { validCandle, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG } = require("./ict-engine");
+const { validCandle, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG } = require("./ict-engine");
 
 const MODE_TIMEFRAMES = Object.freeze({
   scalping: ["M1", "M5"],
@@ -261,5 +261,5 @@ function analyzeICTCandles(input = {}) {
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveICTSequence, analyzeICTCandles
 };

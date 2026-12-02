@@ -29,3 +29,22 @@ test("empty samples return null rate and expectancy without crashing",()=>{
  assert.equal(r.tradeCount,0);assert.equal(r.winRatePct,null);
  assert.equal(r.expectancyNetR,null);assert.equal(r.totalNetR,0);
 });
+
+const {aggregateMonthly}=require("../ict-model1-robustness");
+test("aggregate monthly results use trade-weighted totals, not averaged percentages",()=>{
+ const months=[
+  {scenarios:{"0":{tradeCount:2,wins:1,losses:1,breakeven:0,totalNetR:1,rejectedCount:3,
+   byOutcome:{TARGET:1,STOP:1,TIMEOUT:0,CENSORED:0},
+   byDirection:{BUY:{count:2,wins:1,netR:1},SELL:{count:0,wins:0,netR:0}},
+   maxConcurrentTrades:2,tradesInAnyOverlap:1}}},
+  {scenarios:{"0":{tradeCount:8,wins:4,losses:4,breakeven:0,totalNetR:2,rejectedCount:5,
+   byOutcome:{TARGET:2,STOP:4,TIMEOUT:2,CENSORED:0},
+   byDirection:{BUY:{count:3,wins:1,netR:0.5},SELL:{count:5,wins:3,netR:1.5}},
+   maxConcurrentTrades:3,tradesInAnyOverlap:2}}}
+ ];
+ const r=aggregateMonthly(months,0);
+ assert.equal(r.tradeCount,10);assert.equal(r.wins,5);assert.equal(r.winRatePct,50);
+ assert.equal(r.totalNetR,3);assert.equal(r.expectancyNetR,0.3);
+ assert.equal(r.rejectedCount,8);assert.equal(r.maxConcurrentTrades,3);
+ assert.equal(r.tradesInAnyOverlap,3);
+});

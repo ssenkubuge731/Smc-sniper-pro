@@ -15,6 +15,7 @@ const CONFIG = {
   minimumDisplacementRange: 0.1,
   stopBuffer: 0.1,
   maximumSetupAgeBars: 10,
+  maximumHoldBars: 120,
   sessionTimezone: "America/New_York",
   killZoneWindows: [{ start: "20:00", end: "00:00" }, { start: "02:00", end: "05:00" }],
   htfPivotLookback: 2,
@@ -50,6 +51,8 @@ test("course replay CLI processes a valid CSV and emits all five independent tim
   const report = JSON.parse(result.stdout);
   assert.equal(report.ok, true);
   assert.equal(report.instrument, "XAUUSD");
+  assert.equal(report.config.maximumSetupAgeBars, 10);
+  assert.equal(report.config.maximumHoldBars, 120);
   assert.equal(report.sourceCandles, 8);
   assert.deepEqual(Object.keys(report.timeframes), ["M1", "M5", "M15", "M30", "H1"]);
   for (const tf of ["M1", "M5", "M15", "M30", "H1"]) {
@@ -74,5 +77,15 @@ test("course replay CLI fails closed when explicit course settings are missing",
   const error = JSON.parse(result.stderr.trim().split("\n").at(-1));
   assert.equal(error.ok, false);
   assert.equal(error.reason, "EXPLICIT_CONFIG_REQUIRED");
-  assert.deepEqual(error.missing, ["minimumRiskReward"]);
+  assert.deepEqual(error.missing, ["maximumHoldBars", "minimumRiskReward"]);
+});
+
+test("course replay requires a separate explicit holding horizon", () => {
+  const incomplete = { ...CONFIG };
+  delete incomplete.maximumHoldBars;
+  const result = runWithFiles(fixtureCsv(), incomplete);
+  assert.equal(result.status, 2);
+  const error = JSON.parse(result.stderr.trim().split("\\n").at(-1));
+  assert.equal(error.reason, "EXPLICIT_CONFIG_REQUIRED");
+  assert.deepEqual(error.missing, ["maximumHoldBars"]);
 });

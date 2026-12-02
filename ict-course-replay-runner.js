@@ -55,6 +55,14 @@ for (const [tf, spec] of Object.entries(specs)) {
   const entryAgg = aggregateM1Candles(source, spec.entry);
   const contextAgg = aggregateM1Candles(source, spec.context);
   if (!entryAgg.ok || !contextAgg.ok) fail("AGGREGATION_FAILED", { timeframe: tf });
+  // Optional evaluation window: entry candles are restricted, while the full
+  // preceding HTF history remains available for context warm-up.
+  const entryCandles = cfg.replayStart || cfg.replayEnd
+    ? entryAgg.candles.filter(c =>
+        (!cfg.replayStart || c.timestamp >= Date.parse(cfg.replayStart)) &&
+        (!cfg.replayEnd || c.timestamp < Date.parse(cfg.replayEnd)))
+    : entryAgg.candles;
+  if (!entryCandles.length) fail("REPLAY_WINDOW_HAS_NO_ENTRY_CANDLES", { timeframe: tf });
   const detectorConfig = {
     swingLookback: cfg.swingLookback,
     liquidityTolerance: cfg.liquidityTolerance,
@@ -69,14 +77,14 @@ for (const [tf, spec] of Object.entries(specs)) {
     sessionLabel: cfg.sessionLabel
   };
   const detected = detectICTCourseCandles({
-    instrument: "XAUUSD", mode: "intraday", timeframe: tf, candles: entryAgg.candles,
+    instrument: "XAUUSD", mode: "intraday", timeframe: tf, candles: entryCandles,
     htfContext: { sourceTimeframe: spec.context, candles: contextAgg.candles, pivotLookback: cfg.htfPivotLookback },
     config: detectorConfig
   });
   const candidates = detected.observations?.candidates || [];
   const qualified = candidates.filter(c => c.status === "CONFIRMED_RETEST" && c.validation?.qualified);
   const scoredCandidates = selectNonOverlappingCandidates(
-    entryAgg.candles, qualified, cfg.maximumHoldBars
+    entryCandles, qualified, cfg.maximumHoldBars
   );
   const trades = scoredCandidates.map(({ candidate: c, ...outcome }) => ({
     direction: c.sweep.direction, entryTimestamp: c.entry.timestamp,
@@ -87,7 +95,7 @@ for (const [tf, spec] of Object.entries(specs)) {
   const losses = trades.filter(t => t.result === "LOSS").length;
   const scored = wins + losses;
   timeframes[tf] = {
-    entryCandles: entryAgg.outputCount, contextTimeframe: spec.context,
+    entryCandles: entryCandles.length, contextTimeframe: spec.context,
     contextCandles: contextAgg.outputCount, detectorReason: detected.reason,
     candidates: candidates.length, qualified: qualified.length, scored, wins, losses,
     stageDiagnostics: detected.observations?.stageDiagnostics || null,
@@ -103,6 +111,7 @@ console.log(JSON.stringify({
   config: cfg, timeframes,
   limitations: [
     "No broker-calibrated spread, commission or slippage model.",
+    "When replayStart/replayEnd are set, only entry candles are windowed; earlier HTF candles are retained for warm-up.",
     "Results depend on explicitly supplied thresholds and kill-zone windows.",
     "HTF structure derivation remains a deterministic proxy, not a fully authenticated transcription of every course rule.",
     "No signals or orders are executed; this runner is research only."

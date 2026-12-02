@@ -31,7 +31,7 @@ test("higher-timeframe aggregation omits incomplete buckets and never fills gaps
  const complete=Array.from({length:5},(_,i)=>({timestamp:i*60000,open:10,high:11,low:9,close:10}));
  const gap=[...complete.slice(0,2),...complete.slice(3)];
  const r=aggregateM1Candles(gap,"M5");
- assert.equal(r.ok,true);assert.equal(r.outputCount,0);assert.equal(r.skippedIncompleteBuckets,2);
+ assert.equal(r.ok,true);assert.equal(r.outputCount,0);assert.equal(r.skippedIncompleteBuckets,1);
 });
 test("invalid or out-of-order source candles contaminate their bucket",()=>{
  const candles=Array.from({length:5},(_,i)=>({timestamp:i*60000,open:10,high:11,low:9,close:10}));
@@ -42,5 +42,5 @@ test("invalid or out-of-order source candles contaminate their bucket",()=>{
 test("M5 buckets align to UTC epoch boundaries rather than first observed candle",()=>{
  const candles=Array.from({length:5},(_,i)=>({timestamp:(60000+i*60000),open:10,high:11,low:9,close:10}));
  const r=aggregateM1Candles(candles,"M5");
- assert.equal(r.ok,true);assert.equal(r.outputCount,0);assert.equal(r.skippedIncompleteBuckets,1);
+ assert.equal(r.ok,true);assert.equal(r.outputCount,0);assert.equal(r.skippedIncompleteBuckets,2);
 });

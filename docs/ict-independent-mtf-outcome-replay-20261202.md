@@ -5,6 +5,7 @@ Compare ICT-style sequence outcomes independently on M1, M5, M15, M30 and H1 usi
 
 ## Method
 - Each of the 12 calendar-month CSVs is downloaded and processed independently.
+- Before aggregation, apply the existing DST-aware XAU/USD baseline session mask (America/New_York Sunday 18:00 to Friday 17:00, daily 17:00–18:00 break). Preserve flat candles during open hours; exclude closed-session minutes. Holiday-specific closures are not modelled.
 - M1 is the existing baseline. Higher timeframes are built from UTC epoch-aligned complete contiguous M1 buckets only; no filling or interpolation; flat candles are retained.
 - The existing M1 window settings are converted to elapsed clock-time durations and rounded up to whole bars for each timeframe. Every effective window duration and max-hold duration is reported. This normalization is a transparent research choice, not an owner-approved production rule.
 - Each timeframe runs its own sweep diagnostics, sequence audit and conservative 2R outcome replay. There is no cross-timeframe signal confirmation, no D1/H4 input and no top-down production inference.
@@ -17,6 +18,7 @@ Do not choose a winner based only on win rate. Review sample size, completed seq
 ## Known limitations
 - Detector thresholds are exploratory proxies, not fully owner-approved ICT entry rules.
 - The mirrored public XAUUSD BID history has unauthenticated provenance and is not confirmed as the user's broker feed.
+- The baseline session mask does not model holiday-specific closures; validate the actual broker's trading calendar before interpreting outcomes.
 - No executable ASK-side spread, commission or slippage model is included.
 - Illustrative price-unit costs are not broker-calibrated.
 - Research flags remain in the raw replay. The earlier flagged-path sensitivity study is a separate diagnostic and did not perform a full counterfactual detector rerun.

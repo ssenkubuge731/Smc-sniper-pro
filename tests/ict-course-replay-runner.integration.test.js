@@ -77,7 +77,7 @@ test("course replay CLI fails closed when explicit course settings are missing",
   const error = JSON.parse(result.stderr.trim().split("\n").at(-1));
   assert.equal(error.ok, false);
   assert.equal(error.reason, "EXPLICIT_CONFIG_REQUIRED");
-  assert.deepEqual(error.missing, ["maximumHoldBars", "minimumRiskReward"]);
+  assert.deepEqual(error.missing, ["minimumRiskReward"]);
 });
 
 test("course replay requires a separate explicit holding horizon", () => {

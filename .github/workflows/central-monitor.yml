@@ -30,6 +30,11 @@ permissions:
   pull-requests: read
   actions: read
 
+# Prevent push + pull_request events for the same commit from running duplicate inventories.
+concurrency:
+  group: central-monitor-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   parallel-health-checks:
     name: Parallel subsystem checks
@@ -58,13 +63,13 @@ jobs:
           api_get_json() {
             local endpoint="$1" attempt=1 tmp
             tmp="$(mktemp)"
-            while [ "$attempt" -le 3 ]; do
-              if gh api "$endpoint" > "$tmp" 2>> "$api_errors"; then
+            while [ "$attempt" -le 2 ]; do
+              if timeout 20s gh api "$endpoint" > "$tmp" 2>> "$api_errors"; then
                 cat "$tmp"
                 rm -f "$tmp"
                 return 0
               fi
-              printf 'GET %s failed on attempt %s/3\n' "$endpoint" "$attempt" >> "$api_errors"
+              printf 'GET %s failed or timed out on attempt %s/2\n' "$endpoint" "$attempt" >> "$api_errors"
               sleep $((attempt * 2))
               attempt=$((attempt + 1))
             done
@@ -76,13 +81,13 @@ jobs:
             local endpoint="$1" attempt=1 tmp
             tmp="$(mktemp)"
             while [ "$attempt" -le 3 ]; do
-              if gh api --paginate --slurp "$endpoint" > "$tmp" 2>> "$api_errors" &&
+              if timeout 30s gh api --paginate --slurp "$endpoint" > "$tmp" 2>> "$api_errors" &&
                 jq -e 'add | type == "array"' "$tmp" > /dev/null 2>> "$api_errors"; then
                 jq 'add' "$tmp"
                 rm -f "$tmp"
                 return 0
               fi
-              printf 'PAGINATED GET %s failed or returned a non-array on attempt %s/3\n' "$endpoint" "$attempt" >> "$api_errors"
+              printf 'PAGINATED GET %s failed, timed out, or returned a non-array on attempt %s/2\n' "$endpoint" "$attempt" >> "$api_errors"
               sleep $((attempt * 2))
               attempt=$((attempt + 1))
             done
@@ -135,8 +140,15 @@ jobs:
           : > monitor-logs/recent-branch-commits.log
           : > monitor-logs/branch-test-workflow-changes.log
           : > monitor-logs/branch-workflow-runs.log
-          while IFS=$'\t' read -r branch branch_sha; do
+          # Keep the full branch-name inventory, but spend detailed API calls only
+          # on open-PR heads and the central/active strategy review branches.
+          {
+            jq -r '.[].head.ref' monitor-logs/open-prs.json
+            printf '%s\n' "$GITHUB_REF_NAME" "review/crt-mss-stop-audit-20261201" "review/ict-open-session-flat-attribution-20261202"
+          } | sort -u | while IFS= read -r branch; do
             [ -z "$branch" ] && continue
+            branch_sha="$(jq -r --arg branch "$branch" '.[] | select(.name == $branch) | .commit.sha' monitor-logs/branches.json | head -n 1)"
+            [ -z "$branch_sha" ] && branch_sha="UNKNOWN"
             encoded_branch="$(jq -rn --arg value "$branch" '$value | @uri')"
             if commits_json="$(api_get_array "repos/${repo}/commits?sha=${encoded_branch}&per_page=3")"; then
               jq -r --arg branch "$branch" '.[] | ["BRANCH", $branch, .sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv' <<< "$commits_json" >> monitor-logs/recent-branch-commits.log

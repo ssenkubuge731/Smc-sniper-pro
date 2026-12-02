@@ -20,3 +20,27 @@ test("M1 identity aggregation preserves candle values and count",()=>{
  const r=aggregateM1Candles(candles,"M1");
  assert.equal(r.ok,true);assert.deepEqual(r.candles,candles);assert.equal(r.outputCount,60);
 });
+
+test("higher-timeframe aggregation retains flat candles and OHLC ordering",()=>{
+ const candles=Array.from({length:5},(_,i)=>({timestamp:i*60000,open:10,high:10,low:10,close:10}));
+ const r=aggregateM1Candles(candles,"M5");
+ assert.equal(r.ok,true);assert.equal(r.outputCount,1);
+ assert.deepEqual(r.candles[0],{timestamp:0,open:10,high:10,low:10,close:10});
+});
+test("higher-timeframe aggregation omits incomplete buckets and never fills gaps",()=>{
+ const complete=Array.from({length:5},(_,i)=>({timestamp:i*60000,open:10,high:11,low:9,close:10}));
+ const gap=[...complete.slice(0,2),...complete.slice(3)];
+ const r=aggregateM1Candles(gap,"M5");
+ assert.equal(r.ok,true);assert.equal(r.outputCount,0);assert.equal(r.skippedIncompleteBuckets,1);
+});
+test("invalid or out-of-order source candles contaminate their bucket",()=>{
+ const candles=Array.from({length:5},(_,i)=>({timestamp:i*60000,open:10,high:11,low:9,close:10}));
+ candles[2]={...candles[2],high:8};
+ const r=aggregateM1Candles(candles,"M5");
+ assert.equal(r.ok,true);assert.equal(r.outputCount,0);assert.equal(r.skippedInvalidCandles,1);
+});
+test("M5 buckets align to UTC epoch boundaries rather than first observed candle",()=>{
+ const candles=Array.from({length:5},(_,i)=>({timestamp:(60000+i*60000),open:10,high:11,low:9,close:10}));
+ const r=aggregateM1Candles(candles,"M5");
+ assert.equal(r.ok,true);assert.equal(r.outputCount,0);assert.equal(r.skippedIncompleteBuckets,1);
+});

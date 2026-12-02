@@ -56,7 +56,7 @@ function validateICTCourseSetup(input = {}, config = {}) {
   if (!input.session || input.session.inKillZone !== true || !input.session.window)
     return wait("OUTSIDE_OR_UNCONFIRMED_KILL_ZONE");
   if (input.conflict === true) return wait("CONFLICTING_CONTEXT");
-  const times = stages.map(k => time(input[k].timestamp));
+  const times = stages.map(k => time(k === "orderBlock" ? (input.orderBlock.confirmedAt ?? input.orderBlock.timestamp) : input[k].timestamp));
   if (times.some(v => v === null)) return wait("INVALID_EVENT_TIMESTAMP");
   if (times.some((v, i) => i > 0 && v <= times[i - 1])) return wait("COURSE_SEQUENCE_OUT_OF_ORDER");
 

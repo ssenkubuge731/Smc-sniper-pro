@@ -33,6 +33,8 @@ test("repository inventory covers all branches, open PRs, recent commits and wor
   assert.match(workflow, /node --check "\$2"/);
   assert.match(workflow, /node "\$2"/);
   assert.match(workflow, /YAML\.parse_file/);
+  assert.match(workflow, /printf '%s' "\$pr_files_json" > "monitor-logs\/pr-files-\$\{pr_number\}\.json"/);
+  assert.match(workflow, /jq -e 'type == "array"'/);
 });
 
 test("latest CRT stop-audit branch is checked and all CRT tests are discovered", () => {

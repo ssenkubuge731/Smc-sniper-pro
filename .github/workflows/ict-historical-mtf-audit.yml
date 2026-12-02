@@ -1,0 +1,27 @@
+name: ICT historical M1 quality, weekend and multi-timeframe coverage (review only)
+on:
+  push:
+    branches: [review/ict-multitimeframe-data-validation-20261202]
+  workflow_dispatch:
+jobs:
+  historical-data-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download 2025 XAUUSD BID M1 history
+        run: |
+          mkdir -p data/historical
+          for month in 2025_01 2025_02 2025_03 2025_04 2025_05 2025_06 2025_07 2025_08 2025_09 2025_10 2025_11 2025_12; do
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/xauusd_bid_m1_${month}.csv"
+            test -s "data/historical/xauusd_bid_m1_${month}.csv"
+          done
+      - name: Audit real M1 data and aggregate complete higher-timeframe bars
+        run: node ict-historical-mtf-audit.js data/historical/*.csv | tee ict-historical-mtf-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-historical-mtf-data-audit-2025
+          path: ict-historical-mtf-audit.json
+          if-no-files-found: error

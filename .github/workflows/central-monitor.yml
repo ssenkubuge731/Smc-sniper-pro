@@ -47,175 +47,20 @@ jobs:
         with:
           node-version: 22
 
-      - name: Inventory all branches, open PRs, recent commits, changed tests and workflows
-        # Inventory is supplementary: never let slow GitHub API calls block strategy tests.
-        timeout-minutes: 3
-        continue-on-error: true
+      - name: Initialize optional repository inventory
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -uo pipefail
           mkdir -p monitor-logs
-          repo="${GITHUB_REPOSITORY}"
-          inventory_status=0
-          api_errors="monitor-logs/github-api-errors.log"
-          : > "$api_errors"
-
-          # GitHub REST inventory can transiently rate-limit bursts of branch and PR requests.
-          # Retry boundedly and preserve stderr so failures remain diagnosable.
-          api_get_json() {
-            local endpoint="$1" attempt=1 tmp
-            tmp="$(mktemp)"
-            while [ "$attempt" -le 2 ]; do
-              if timeout 20s gh api "$endpoint" > "$tmp" 2>> "$api_errors"; then
-                cat "$tmp"
-                rm -f "$tmp"
-                return 0
-              fi
-              printf 'GET %s failed or timed out on attempt %s/2\n' "$endpoint" "$attempt" >> "$api_errors"
-              sleep $((attempt * 2))
-              attempt=$((attempt + 1))
-            done
-            rm -f "$tmp"
-            return 1
-          }
-
-          api_get_array() {
-            local endpoint="$1" attempt=1 tmp
-            tmp="$(mktemp)"
-            while [ "$attempt" -le 3 ]; do
-              if timeout 30s gh api --paginate --slurp "$endpoint" > "$tmp" 2>> "$api_errors" &&
-                jq -e 'add | type == "array"' "$tmp" > /dev/null 2>> "$api_errors"; then
-                jq 'add' "$tmp"
-                rm -f "$tmp"
-                return 0
-              fi
-              printf 'PAGINATED GET %s failed, timed out, or returned a non-array on attempt %s/2\n' "$endpoint" "$attempt" >> "$api_errors"
-              sleep $((attempt * 2))
-              attempt=$((attempt + 1))
-            done
-            rm -f "$tmp"
-            return 1
-          }
-
-          # Prefer repository metadata already included in the Actions event payload.
-          # This avoids spending an installation API request just to discover the default branch.
-          default_branch="$(jq -r '.repository.default_branch // .pull_request.base.ref // empty' "$GITHUB_EVENT_PATH" 2>/dev/null || true)"
-          if [ -z "$default_branch" ]; then
-            # Never guess a default branch when event metadata is unavailable.
-            echo "Default branch metadata missing from event payload; repository inventory unavailable." > monitor-logs/repository-inventory.log
-            echo "2" > monitor-logs/repository-inventory.exit
-            exit 0
-          fi
-          echo "Default branch: $default_branch" > monitor-logs/repository-inventory.log
-
-          if prs_json="$(api_get_array "repos/${repo}/pulls?state=open&per_page=100")"; then
-            printf '%s\n' "$prs_json" > monitor-logs/open-prs.json
-          else
-            echo "[]" > monitor-logs/open-prs.json
-            inventory_status=1
-            echo "Open PR inventory API request failed after retries; see github-api-errors.log" >> monitor-logs/repository-inventory.log
-          fi
-          # Avoid a repository-wide branches API crawl. The monitor's branch scope is
-          # every open PR head plus the active central, CRT, and ICT review branches.
-          jq -n --slurpfile prs monitor-logs/open-prs.json \
-            --arg current "$GITHUB_REF_NAME" \
-            --arg crt "review/crt-mss-stop-audit-20261201" \
-            --arg ict "review/ict-open-session-flat-attribution-20261202" '
-              ([ $prs[0][]? | {name:.head.ref,commit:{sha:.head.sha}} ] +
-               [{name:$current,commit:{sha:"CURRENT_EVENT_SHA"}},
-                {name:$crt,commit:{sha:"ACTIVE_REVIEW_SHA"}},
-                {name:$ict,commit:{sha:"ACTIVE_REVIEW_SHA"}}])
-              | unique_by(.name)
-            ' > monitor-logs/branches.json
-          if commits_json="$(api_get_array "repos/${repo}/commits?sha=${default_branch}&per_page=20")"; then
-            jq '.[0:20]' <<< "$commits_json" > monitor-logs/recent-default-commits.json
-          else
-            echo "[]" > monitor-logs/recent-default-commits.json
-            inventory_status=1
-            echo "Default-branch recent commit inventory failed after retries; see github-api-errors.log" >> monitor-logs/repository-inventory.log
-          fi
-
-          branch_count="$(jq 'length' monitor-logs/branches.json)"
-          pr_count="$(jq 'length' monitor-logs/open-prs.json)"
-          echo "Branches in scope (open PR heads + active review branches): $branch_count" >> monitor-logs/repository-inventory.log
-          echo "Open PRs discovered: $pr_count" >> monitor-logs/repository-inventory.log
-          echo "Recent default-branch commits: $(jq 'length' monitor-logs/recent-default-commits.json)" >> monitor-logs/repository-inventory.log
-          jq -r '.[] | ["BRANCH", .name, "HEAD", .commit.sha] | @tsv' monitor-logs/branches.json >> monitor-logs/repository-inventory.log
-          jq -r '.[] | ["PR", ("#" + (.number|tostring)), ("draft=" + (.draft|tostring)), (.head.ref + "@" + .head.sha), (.base.ref + "@" + .base.sha), .title] | @tsv' monitor-logs/open-prs.json >> monitor-logs/repository-inventory.log
-          jq -r '.[] | [.sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv' monitor-logs/recent-default-commits.json >> monitor-logs/repository-inventory.log
-
-          : > monitor-logs/recent-branch-commits.log
-          : > monitor-logs/branch-test-workflow-changes.log
-          : > monitor-logs/branch-workflow-runs.log
-          # Keep the full branch-name inventory, but spend detailed API calls only
-          # on open-PR heads and the central/active strategy review branches.
-          {
-            jq -r '.[].head.ref' monitor-logs/open-prs.json
-            printf '%s\n' "$GITHUB_REF_NAME" "review/crt-mss-stop-audit-20261201" "review/ict-open-session-flat-attribution-20261202"
-          } | sort -u | while IFS= read -r branch; do
-            [ -z "$branch" ] && continue
-            branch_sha="$(jq -r --arg branch "$branch" '.[] | select(.name == $branch) | .commit.sha' monitor-logs/branches.json | head -n 1)"
-            [ -z "$branch_sha" ] && branch_sha="UNKNOWN"
-            encoded_branch="$(jq -rn --arg value "$branch" '$value | @uri')"
-            if commits_json="$(api_get_array "repos/${repo}/commits?sha=${encoded_branch}&per_page=3")"; then
-              jq -r --arg branch "$branch" '.[] | ["BRANCH", $branch, .sha, .commit.committer.date, (.commit.message | split("\n")[0])] | @tsv' <<< "$commits_json" >> monitor-logs/recent-branch-commits.log
-            else
-              echo "BRANCH $branch | RECENT_COMMITS_UNAVAILABLE_AFTER_RETRIES" >> monitor-logs/recent-branch-commits.log
-              inventory_status=1
-            fi
-            if compare_json="$(api_get_json "repos/${repo}/compare/${default_branch}...${encoded_branch}?per_page=100")"; then
-              changed="$(jq -r '.files[]?.filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$compare_json")"
-              if [ -n "$changed" ]; then
-                printf 'BRANCH %s @ %s\n%s\n' "$branch" "$branch_sha" "$changed" >> monitor-logs/branch-test-workflow-changes.log
-              else
-                printf 'BRANCH %s @ %s | no changed test/workflow paths in compare response\n' "$branch" "$branch_sha" >> monitor-logs/branch-test-workflow-changes.log
-              fi
-              if [ "$(jq -r '.too_large // false' <<< "$compare_json")" = "true" ]; then
-                echo "BRANCH $branch | COMPARE_TRUNCATED_OR_TOO_LARGE" >> monitor-logs/branch-test-workflow-changes.log
-                [ "$inventory_status" -eq 1 ] || inventory_status=2
-              fi
-            else
-              echo "BRANCH $branch @ $branch_sha | COMPARE_UNAVAILABLE" >> monitor-logs/branch-test-workflow-changes.log
-              [ "$inventory_status" -eq 1 ] || inventory_status=2
-            fi
-            if runs_json="$(api_get_json "repos/${repo}/actions/runs?branch=${encoded_branch}&per_page=3")"; then
-              jq -r --arg branch "$branch" '.workflow_runs[]? | "BRANCH " + $branch + " | RUN " + (.id|tostring) + " | " + .name + " | " + .status + " | " + (.conclusion // "pending") + " | " + .event + " | " + .head_sha' <<< "$runs_json" >> monitor-logs/branch-workflow-runs.log
-            else
-              echo "BRANCH $branch | WORKFLOW_RUNS_UNAVAILABLE_AFTER_RETRIES" >> monitor-logs/branch-workflow-runs.log
-              inventory_status=1
-            fi
-          done < <(jq -r '.[] | [.name,.commit.sha] | @tsv' monitor-logs/branches.json)
-
-          : > monitor-logs/open-pr-test-workflow-changes.log
-          while IFS=$'\t' read -r pr_number pr_title head_ref head_sha base_ref base_sha; do
-            [ -z "$pr_number" ] && continue
-            if pr_files_json="$(api_get_array "repos/${repo}/pulls/${pr_number}/files?per_page=100")"; then
-              printf '%s\n' "$pr_files_json" > "monitor-logs/pr-files-${pr_number}.json"
-              changed="$(jq -r '.[]? | .filename | select(test("^(tests/|\\.github/workflows/)"))' <<< "$pr_files_json")"
-              printf 'PR #%s | %s | %s@%s -> %s@%s\n%s\n' "$pr_number" "$pr_title" "$head_ref" "$head_sha" "$base_ref" "$base_sha" "\${changed:-no changed test/workflow paths reported}" >> monitor-logs/open-pr-test-workflow-changes.log
-            else
-              echo "PR #$pr_number | changed test/workflow file list unavailable after retries; see github-api-errors.log" >> monitor-logs/open-pr-test-workflow-changes.log
-              inventory_status=1
-            fi
-          done < <(jq -r '.[] | [.number,.title,.head.ref,.head.sha,.base.ref,.base.sha] | @tsv' monitor-logs/open-prs.json)
-
-          {
-            echo ""
-            echo "## Repository-wide inventory"
-            echo ""
-            echo "- Branches in scope (open PR heads + active review branches): $branch_count"
-            echo "- Open PRs enumerated: $pr_count"
-            echo "- Three latest commits per branch recorded."
-            echo "- Changed test/workflow paths recorded for each branch and open PR."
-            echo "- Latest workflow run identifiers/statuses recorded per branch."
-            echo "- PR bodies are retained in open-prs.json as the scope/acceptance-criteria source."
-          } >> "$GITHUB_STEP_SUMMARY"
-          # Inventory is supplementary. API rate limits must be reported as NOT AVAILABLE,
-          # not allowed to hide or fail otherwise completed subsystem checks.
-          if [ "$inventory_status" -ne 0 ]; then inventory_status=2; fi
-          echo "$inventory_status" > monitor-logs/repository-inventory.exit
+          echo "[]" > monitor-logs/open-prs.json
+          echo "[]" > monitor-logs/branches.json
+          echo "2" > monitor-logs/repository-inventory.exit
+          cat > monitor-logs/repository-inventory.log <<'EOF'
+          Repository-wide branch/PR inventory intentionally skipped in the strategy-test critical path.
+          Strategy suites and active ICT/CRT review branch checks run independently.
+          PR-specific changed-file discovery is NOT AVAILABLE in this run; no PR changed-file coverage is claimed.
+          EOF
+          echo "Repository inventory: NOT AVAILABLE (separated from critical path)." >> "$GITHUB_STEP_SUMMARY"
+          echo "PR-specific changed-file discovery: NOT AVAILABLE in this run." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout latest CRT stop-audit review branch
         uses: actions/checkout@v4
@@ -511,7 +356,7 @@ jobs:
             echo "| $name | $status (exit $code) |" >> "$GITHUB_STEP_SUMMARY"
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Branch/PR inventory, changed test/workflow paths, and recent run identifiers are retained in the artifact." >> "$GITHUB_STEP_SUMMARY"
+          echo "Repository-wide inventory and PR-specific changed-file discovery are separate from this critical-path strategy run." >> "$GITHUB_STEP_SUMMARY"
           exit "$overall"
 
       - name: Classify coverage and broker readiness

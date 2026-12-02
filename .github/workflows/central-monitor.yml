@@ -90,14 +90,13 @@ jobs:
             return 1
           }
 
-          if repo_json="$(api_get_json "repos/${repo}")"; then
-            default_branch="$(jq -r '.default_branch // empty' <<< "$repo_json")"
-          else
-            default_branch=""
-          fi
+          # Prefer repository metadata already included in the Actions event payload.
+          # This avoids spending an installation API request just to discover the default branch.
+          default_branch="$(jq -r '.repository.default_branch // .pull_request.base.ref // empty' "$GITHUB_EVENT_PATH" 2>/dev/null || true)"
           if [ -z "$default_branch" ]; then
-            echo "Unable to resolve repository default branch; see github-api-errors.log" > monitor-logs/repository-inventory.log
-            echo "1" > monitor-logs/repository-inventory.exit
+            # Never guess a default branch when event metadata is unavailable.
+            echo "Default branch metadata missing from event payload; repository inventory unavailable." > monitor-logs/repository-inventory.log
+            echo "2" > monitor-logs/repository-inventory.exit
             exit 0
           fi
           echo "Default branch: $default_branch" > monitor-logs/repository-inventory.log
@@ -192,6 +191,9 @@ jobs:
             echo "- Latest workflow run identifiers/statuses recorded per branch."
             echo "- PR bodies are retained in open-prs.json as the scope/acceptance-criteria source."
           } >> "$GITHUB_STEP_SUMMARY"
+          # Inventory is supplementary. API rate limits must be reported as NOT AVAILABLE,
+          # not allowed to hide or fail otherwise completed subsystem checks.
+          if [ "$inventory_status" -ne 0 ]; then inventory_status=2; fi
           echo "$inventory_status" > monitor-logs/repository-inventory.exit
 
       - name: Checkout latest CRT stop-audit review branch

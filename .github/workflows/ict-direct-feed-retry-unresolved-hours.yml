@@ -30,5 +30,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ict-dukascopy-direct-feed-retry-remaining-hours-2025
-          path: ict-dukascopy-direct-feed-retry-unresolved-hours-2025.json
+          path: ict-dukascopy-direct-feed-retry-remaining-hours-2025.json
           if-no-files-found: warn

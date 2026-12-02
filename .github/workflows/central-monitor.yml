@@ -195,6 +195,7 @@ jobs:
           launch MT5-queue node tests/mt5-command-queue.test.js
           launch MT5-combined node tests/mt5-combined-static.test.js
           # Automatic test discovery: every newly added test file in this checkout is monitored.
+          shopt -s nullglob
           discovered_tests=(tests/*.test.js tests/*.test.mjs tests/*.spec.js tests/*.spec.mjs)
           for testfile in "${discovered_tests[@]}"; do
             case "$testfile" in

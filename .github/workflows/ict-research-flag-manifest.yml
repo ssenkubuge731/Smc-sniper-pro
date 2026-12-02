@@ -1,0 +1,23 @@
+name: ICT research flag manifest validation (review only)
+on:
+  push:
+    branches: [review/ict-three-mismatch-reconciliation-20261202]
+  pull_request:
+    branches: [review/ict-three-mismatch-reconciliation-20261202]
+  workflow_dispatch:
+jobs:
+  validate-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate research-only manifest
+        run: node --test tests/ict-research-flag-manifest.test.js
+      - name: Confirm no strategy or raw data files changed from PR base
+        run: |
+          git fetch --no-tags origin review/ict-zero-tick-context-retry-hours-20261202
+          git diff --exit-code FETCH_HEAD HEAD -- ict-engine.js app.js data/historical

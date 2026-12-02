@@ -39,11 +39,12 @@ function validInput(input) {
     return "INVALID_DETECTOR_CONFIG";
   }
   const ctx = input.context || {};
-  const hasStaticContext = ["D1", "H4"].includes(ctx.sourceTimeframe) &&
+  const allowedContext = { M1: ["M15"], M5: ["H1"], M15: ["H4"], M30: ["H4"], H1: ["H4", "D1"] };
+  const hasStaticContext = (allowedContext[input.timeframe] || []).includes(ctx.sourceTimeframe) &&
     ["BULLISH", "BEARISH"].includes(ctx.bias) && Number.isFinite(ctx.rangeLow) &&
     Number.isFinite(ctx.rangeHigh) && ctx.rangeLow < ctx.rangeHigh && Number.isFinite(ctx.liquidityDraw);
   const htf = input.htfContext || {};
-  const hasDynamicContext = ["D1", "H4"].includes(htf.sourceTimeframe) &&
+  const hasDynamicContext = (allowedContext[input.timeframe] || []).includes(htf.sourceTimeframe) &&
     Array.isArray(htf.candles) && Number.isInteger(htf.pivotLookback) && htf.pivotLookback >= 1;
   if (!hasStaticContext && !hasDynamicContext) return "HTF_CONTEXT_REQUIRED";
   return null;

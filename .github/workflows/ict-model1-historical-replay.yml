@@ -1,0 +1,30 @@
+name: ICT Model 1 historical XAUUSD replay (review only)
+on:
+  push:
+    branches:
+      - review/ict-open-session-flat-attribution-20261202
+  pull_request:
+    branches:
+      - main
+jobs:
+  model1-replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Model 1 replay regression tests
+        run: node --test tests/ict-model1-replay.test.js
+      - name: Download January 2025 XAUUSD BID M1 sample
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Run dedicated ICT Model 1 historical replay
+        run: node ict-model1-historical-replay-runner.js data/raw/xauusd_bid_m1_2025_01.csv 0 | tee ict-model1-historical-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-model1-historical-replay-jan-2025
+          path: ict-model1-historical-replay.json
+          if-no-files-found: error

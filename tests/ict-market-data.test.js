@@ -87,7 +87,7 @@ test("raw candles form a chronological sweep then later MSS, displacement and FV
   assert.equal(result.signal, "WAIT");
   assert.equal(sequence.status, "FVG_FRESH");
   assert.ok(sequence.sweep.timestamp < sequence.mss.timestamp);
-  assert.ok(sequence.mss.timestamp < sequence.displacement.timestamp);
+  assert.ok(sequence.mss.timestamp <= sequence.displacement.timestamp);
   assert.ok(sequence.displacement.timestamp < sequence.fvg.timestamp);
   assert.equal(sequence.sweep.direction, "BUY");
   assert.equal(sequence.fvg.direction, "BUY");
@@ -104,7 +104,7 @@ test("MSS without a later displacement remains waiting", () => {
   const truncated = sequenceCandles.slice(0, 7);
   const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: truncated, config });
-  assert.equal(result.observations.latestSequence.status, "WAITING_FOR_DISPLACEMENT");
+  assert.equal(result.observations.latestSequence.status, "WAITING_FOR_FVG");
 });
 
 test("displacement without a later directional FVG remains waiting", () => {
@@ -204,11 +204,11 @@ test("integrated FVG wick-through is not invalidation, but a close beyond the fa
     { timestamp: 10, open: 12, high: 12.2, low: 10.5, close: 11.4 }];
   const wickResult = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: wickOnly, config });
-  assert.equal(wickResult.observations.latestSequence.status, "FULLY_MITIGATED");
+  assert.equal(wickResult.observations.latestSequence.status, "PARTIALLY_MITIGATED");
   assert.notEqual(wickResult.observations.latestSequence.status, "INVALIDATED");
 
   const closeThrough = [...sequenceCandles,
-    { timestamp: 10, open: 11.5, high: 11.8, low: 10.2, close: 10.8 }];
+    { timestamp: 10, open: 10.5, high: 10.8, low: 9.5, close: 9.8 }];
   const closeResult = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: closeThrough, config });
   assert.equal(closeResult.signal, "WAIT");

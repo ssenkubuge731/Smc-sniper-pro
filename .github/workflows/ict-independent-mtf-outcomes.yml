@@ -1,4 +1,5 @@
 name: ICT independent multi-timeframe outcome replay (research only)
+# Research CI only: checkout the isolated ICT review branch; never deploy or execute orders.
 on:
   push:
     branches: [main, review/ict-independent-mtf-outcomes-20261202]

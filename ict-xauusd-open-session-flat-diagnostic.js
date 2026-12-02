@@ -54,12 +54,12 @@ function analyzeOpenSessionFlatMinutes(bidCandles,askCandles){
   const p=matched[i],date=dateFormatter.format(new Date(p.timestamp)),flat=isFlat(p.bid)&&isFlat(p.ask);
   const contiguous=active&&active.date===date&&p.timestamp-active.last.timestamp===60000;
   if(flat){
-   if(!contiguous){if(active)bothFlatRuns.push(active);active={date,start:p.timestamp,end:p.timestamp,count:0,first:snapshot(p),last:snapshot(p),before:i>0&&matched[i-1].timestamp===p.timestamp-60000?snapshot(matched[i-1]):null,after:null};}
-   active.count++;active.end=p.timestamp;active.last=snapshot(p);
+   if(!contiguous){if(active)bothFlatRuns.push(active);active={date,start:p.timestamp,end:p.timestamp,count:0,first:snapshot(p),last:snapshot(p),before:i>0&&matched[i-1].timestamp===p.timestamp-60000?snapshot(matched[i-1]):null,after:null,flatMinutes:[]};}
+   active.count++;active.end=p.timestamp;active.last=snapshot(p);active.flatMinutes.push({utc:new Date(p.timestamp).toISOString(),bidClose:p.bid.close,askClose:p.ask.close});
   }else if(active){active.after=p.timestamp===active.end+60000?snapshot(p):null;bothFlatRuns.push(active);active=null;}
   if(active&&i===matched.length-1)bothFlatRuns.push(active);
  }
- const enrichedRuns=bothFlatRuns.map(r=>({date:r.date,startUtc:new Date(r.start).toISOString(),endUtc:new Date(r.end).toISOString(),startNewYorkHour:getNewYorkParts(r.start).hour,count:r.count,candidateLabel:HOLIDAY_CANDIDATES_2025[r.date]||HOLIDAY_ADJACENT_CANDIDATES_2025[r.date]||null,candidateType:HOLIDAY_CANDIDATES_2025[r.date]?"holiday":HOLIDAY_ADJACENT_CANDIDATES_2025[r.date]?"adjacent-session":"unlabelled",before:r.before,firstFlat:r.first,lastFlat:r.last,after:r.after}));
+ const enrichedRuns=bothFlatRuns.map(r=>({date:r.date,startUtc:new Date(r.start).toISOString(),endUtc:new Date(r.end).toISOString(),startNewYorkHour:getNewYorkParts(r.start).hour,count:r.count,candidateLabel:HOLIDAY_CANDIDATES_2025[r.date]||HOLIDAY_ADJACENT_CANDIDATES_2025[r.date]||null,candidateType:HOLIDAY_CANDIDATES_2025[r.date]?"holiday":HOLIDAY_ADJACENT_CANDIDATES_2025[r.date]?"adjacent-session":"unlabelled",before:r.before,firstFlat:r.first,lastFlat:r.last,after:r.after,flatMinutes:r.flatMinutes,unchangedQuoteTransitions:r.flatMinutes.slice(1).filter((v,i)=>v.bidClose===r.flatMinutes[i].bidClose&&v.askClose===r.flatMinutes[i].askClose).length,changedQuoteTransitions:r.flatMinutes.slice(1).filter((v,i)=>v.bidClose!==r.flatMinutes[i].bidClose||v.askClose!==r.flatMinutes[i].askClose).length}));
  const unlabelledRuns=enrichedRuns.filter(r=>r.candidateType==="unlabelled");
  const daily=[...days.values()].filter(d=>d.bothFlat||d.bidOnlyFlat||d.askOnlyFlat).sort((a,b)=>a.date.localeCompare(b.date));
  const hourly=[...hours.values()].filter(h=>h.bothFlat||h.bidOnlyFlat||h.askOnlyFlat).sort((a,b)=>a.date.localeCompare(b.date)||a.newYorkHour-b.newYorkHour);

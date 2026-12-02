@@ -106,15 +106,17 @@ test("SMC detection, display and confirmation-count regression suite stays in ce
   assert.match(workflow, /node tests\/daily-health\.test\.js/);
 });
 
-test("PR changed-file discovery recognizes JavaScript and test files", () => {
+test("PR changed-file discovery recognizes JavaScript, Python and test files", () => {
   const start = workflow.indexOf("for changed_path in");
   const end = workflow.indexOf("done", start);
   assert.ok(start >= 0 && end > start, "PR changed-path loop must exist");
   const block = workflow.slice(start, end);
   assert.ok(block.includes("tests/*.test.js|tests/*.test.mjs|tests/*.spec.js|tests/*.spec.mjs"),
-    "changed test files must be matched with shell glob patterns");
-  assert.ok(block.includes("*.js|*.mjs"),
-    "changed JavaScript files must be matched with shell glob patterns");
+    "changed JavaScript tests must be matched with shell glob patterns");
+  assert.ok(block.includes("tests/test_*.py|tests/*_test.py"),
+    "changed Python tests must be matched with shell glob patterns");
+  assert.ok(block.includes("*.js|*.mjs") && block.includes("*.py) pr_py+=("),
+    "changed JavaScript and Python source files must be discovered");
 });
 
 test("Deriv live smoke check requests and waits for active-symbol data", () => {
@@ -135,4 +137,14 @@ test("PR changed-file logs flatten nested paths before launching checks", () => 
   assert.ok(workflow.includes("path_slug=\"$(printf '%s' \"$path\" | tr '/' '-')\""));
   assert.ok(workflow.includes("name=\"PR-${pr_number}-test-${path_slug}\""));
   assert.ok(workflow.includes("name=\"PR-${pr_number}-syntax-${path_slug}\""));
+  assert.ok(workflow.includes("name=\"PR-${pr_number}-python-test-${path_slug}\""));
+  assert.ok(workflow.includes("name=\"PR-${pr_number}-yaml-${path_slug}\""));
+});
+
+
+test("ICT direct-feed Python validation is included in the central monitor", () => {
+  assert.ok(workflow.includes("ICT-direct-feed-python-tests"));
+  assert.ok(workflow.includes("python3 -m py_compile ict_dukascopy_direct_feed_crosscheck.py"));
+  assert.ok(workflow.includes("python3 -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py"));
+  assert.ok(workflow.includes("YAML.parse_file(ARGV[0])"));
 });

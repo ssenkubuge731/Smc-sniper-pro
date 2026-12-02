@@ -8,6 +8,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");
+const { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations, deriveSweepMSSBreakerFVGObservations } = require("../ict-market-data");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -321,6 +322,215 @@ test("BPR fails closed on reversed bounds, wrong polarity, and edge-only contact
     { direction: "BUY", lower: 10, upper: 12 },
     { direction: "SELL", lower: 11, upper: 13 }
   ).midpoint, 11.5);
+});
+
+
+test("raw candle sweep plus BPR detector finds two later overlapping opposite FVGs and stays WAIT", () => {
+  const candles = [
+    { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 10, high: 13, low: 9, close: 11 },
+    { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
+    { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
+    { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },
+    { timestamp: 7000, open: 10, high: 11, low: 9, close: 10 }
+  ];
+  const models = deriveSweepBPRObservations(candles, [
+    { direction: "BUY", level: 9, timestamp: 1000, index: 0 }
+  ]);
+  assert.equal(models.length, 1);
+  assert.equal(models[0].model, "SWEEP_BPR");
+  assert.equal(models[0].signal, "WAIT");
+  assert.equal(models[0].direction, null);
+  assert.equal(models[0].status, "BPR_OBSERVED_RULES_PENDING");
+  assert.deepEqual(models[0].bpr, {
+    lower: 11, upper: 12, midpoint: 11.5, type: "BPR",
+    confirmed: true, timestamp: 7000, formationIndex: 6,
+    lifecycle: "OBSERVED_NO_APPROVED_INVALIDATION_RULE"
+  });
+  assert.deepEqual(models[0].retests, []);
+  assert.equal(models[0].midpointCrossed, false);
+});
+
+test("BPR tracks a later retest and midpoint crossing as context, never as a trade signal", () => {
+  const candles = [
+    { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 10, high: 13, low: 9, close: 11 },
+    { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
+    { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
+    { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },
+    { timestamp: 7000, open: 10, high: 11, low: 9, close: 10 },
+    { timestamp: 8000, open: 10, high: 12, low: 10, close: 11.8 }
+  ];
+  const models = deriveSweepBPRObservations(candles, [
+    { direction: "BUY", level: 9, timestamp: 1000, index: 0 }
+  ]);
+  assert.equal(models.length, 1);
+  assert.equal(models[0].status, "BPR_RETEST_OBSERVED_RULES_PENDING");
+  assert.equal(models[0].direction, null);
+  assert.equal(models[0].signal, "WAIT");
+  assert.equal(models[0].retests.length, 1);
+  assert.equal(models[0].retests[0].timestamp, 8000);
+  assert.equal(models[0].midpointCrossed, true);
+  assert.equal(models[0].midpointCrossings[0].from, "BELOW");
+});
+
+test("raw candle sweep plus BPR detector rejects edge-only overlap and gaps formed before sweep", () => {
+  const candles = [
+    { timestamp: 1000, open: 11, high: 12, low: 8, close: 10 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 10, high: 13, low: 9, close: 11 },
+    { timestamp: 4000, open: 12, high: 14, low: 12, close: 13 },
+    { timestamp: 5000, open: 14, high: 15, low: 13, close: 14 },
+    { timestamp: 6000, open: 13, high: 14, low: 10, close: 11 },
+    { timestamp: 7000, open: 10, high: 12, low: 9, close: 10 }
+  ];
+  assert.equal(deriveSweepBPRObservations(candles, [
+    { direction: "BUY", timestamp: 1000, index: 0 }
+  ]).length, 0);
+  assert.equal(deriveSweepBPRObservations(candles, [
+    { direction: "BUY", timestamp: 6500, index: 5 }
+  ]).length, 0);
+  assert.equal(deriveSweepBPRObservations(candles, [
+    { direction: "BUY", timestamp: 1000, index: 0, ambiguous: true }
+  ]).length, 0);
+});
+
+
+function smtIfvgFixture(finalClose = 9.5, finalLow = 9, finalHigh = 10.5) {
+  const primary = [
+    { timestamp: 1000, open: 9.5, high: 10, low: 9, close: 9.5 },
+    { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
+    { timestamp: 3000, open: 9.2, high: 10, low: 9, close: 9.5 },
+    { timestamp: 4000, open: 10, high: 12, low: 9, close: 11 },
+    { timestamp: 5000, open: 11, high: 11.5, low: 7, close: 7.5 },
+    { timestamp: 6000, open: 8, high: 10, low: 8, close: 9 },
+    { timestamp: 7000, open: 9, high: 12, low: 9, close: 11 },
+    { timestamp: 8000, open: 12, high: 13, low: 11, close: 12 },
+    { timestamp: 9000, open: 10, high: finalHigh, low: finalLow, close: finalClose }
+  ];
+  const comparison = primary.map((c, i) => ({
+    timestamp: c.timestamp, open: 9, high: i === 2 ? 10 : i === 3 ? 9.8 : 10,
+    low: 8, close: 9
+  }));
+  return { primary, comparison };
+}
+
+test("raw paired candles without two confirmed corresponding swings do not invent SMT before MSS and IFVG", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  const results = deriveSMTMSSIFVGObservations(primary, comparison, 1,
+    { primaryInstrument: "ES", comparisonInstrument: "NQ" });
+  assert.ok(Array.isArray(results));
+  assert.equal(results.some((item) => item.status === "IFVG_OBSERVED_RULES_PENDING"), false);
+  assert.equal(results.some((item) => item.smt?.status === "SMT_DIVERGENCE_OBSERVED"), false);
+});
+
+test("SMT plus MSS plus IFVG rejects mismatched paired timestamps and wick-only inversion", () => {
+  const { primary, comparison } = smtIfvgFixture(10.5, 9, 11.5);
+  const mismatch = comparison.map((c, i) => i === 4 ? { ...c, timestamp: 4500 } : c);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, mismatch, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
+  const wickOnly = deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" });
+  assert.ok(wickOnly.every((item) => item.status !== "IFVG_OBSERVED_RULES_PENDING"));
+});
+
+test("SMT model requires two distinct explicitly named instruments", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1), []);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "ES" }), []);
+});
+
+test("SMT plus MSS plus IFVG fails closed for missing comparison instrument and invalid lookback", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison.slice(1), 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
+  assert.deepEqual(deriveSMTMSSIFVGObservations(primary, comparison, 0, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
+});
+
+test("SMT MSS breaker observer requires explicit paired instruments and OB bounds", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  const pair = { primaryInstrument: "ES", comparisonInstrument: "NQ" };
+  assert.deepEqual(deriveSMTMSSBreakerObservations(primary, comparison, 1, pair), []);
+  assert.deepEqual(deriveSMTMSSBreakerObservations(primary, comparison, 1, pair, "UNSPECIFIED"), []);
+  const mismatch = comparison.map((c, i) => i === 2 ? { ...c, timestamp: 2500 } : c);
+  assert.deepEqual(deriveSMTMSSBreakerObservations(primary, mismatch, 1, pair, "BODY"), []);
+});
+
+test("SMT MSS breaker observer reports WAIT when structure has no confirmed follow-through", () => {
+  const { primary, comparison } = smtIfvgFixture();
+  const pair = { primaryInstrument: "ES", comparisonInstrument: "NQ" };
+  const results = deriveSMTMSSBreakerObservations(primary, comparison, 1, pair, "BODY");
+  assert.ok(Array.isArray(results));
+  assert.ok(results.every((item) => item.signal === "WAIT"));
+});
+
+test("sweep MSS breaker FVG model fails closed when owner bounds or displacement thresholds are missing", () => {
+  const { primary } = smtIfvgFixture();
+  assert.deepEqual(deriveSweepMSSBreakerFVGObservations(primary, {}), []);
+  assert.deepEqual(deriveSweepMSSBreakerFVGObservations(primary, {
+    orderBlockBoundsMode: "UNSPECIFIED",
+    displacementBodyRatio: 0.6,
+    minimumDisplacementRange: 0
+  }), []);
+});
+
+test("sweep MSS breaker FVG observations never emit an executable signal", () => {
+  const { primary } = smtIfvgFixture();
+  const results = deriveSweepMSSBreakerFVGObservations(primary, {
+    swingLookback: 1,
+    liquidityTolerance: 0,
+    displacementBodyRatio: 0.6,
+    minimumDisplacementRange: 0,
+    orderBlockBoundsMode: "BODY",
+    fvgInvalidationRule: "CLOSE_BEYOND_FAR_EDGE",
+    maxSetupAgeBars: 100
+  });
+  assert.ok(Array.isArray(results));
+  assert.ok(results.every((item) => item.model === "SWEEP_MSS_BREAKER_FVG" && item.signal === "WAIT"));
+});
+
+test("Model 5 observes a complete bullish sweep-MSS-FVG-breaker sequence in chronological order", () => {
+  const candles = [
+    { timestamp: 1000, open: 10, high: 11, low: 9.5, close: 10.5 },
+    { timestamp: 2000, open: 10, high: 10.5, low: 9, close: 9.5 },
+    { timestamp: 3000, open: 11, high: 12, low: 10, close: 11.5 },
+    { timestamp: 4000, open: 10, high: 11, low: 9.1, close: 9.8 },
+    { timestamp: 5000, open: 10, high: 11, low: 9.5, close: 10.5 },
+    // The final bullish candle before displacement is the opposing bearish
+    // order-block candidate for a later bullish breaker.
+    { timestamp: 6000, open: 10.5, high: 10.8, low: 8.5, close: 9.5 },
+    { timestamp: 7000, open: 11, high: 13.5, low: 10.8, close: 13 },
+    { timestamp: 8000, open: 13, high: 14, low: 12.2, close: 13.5 },
+    // Close above the bearish OB's far edge confirms its failure.
+    { timestamp: 9000, open: 10.9, high: 11.5, low: 10.7, close: 11 },
+    // A later return into the former OB is observed as the breaker retest.
+    { timestamp: 10000, open: 11, high: 11.2, low: 10, close: 10.9 }
+  ];
+  const results = deriveSweepMSSBreakerFVGObservations(candles, {
+    swingLookback: 1,
+    liquidityTolerance: 0.2,
+    displacementBodyRatio: 0.6,
+    minimumDisplacementRange: 0,
+    orderBlockBoundsMode: "BODY",
+    fvgInvalidationRule: "CLOSE_BEYOND_FAR_EDGE",
+    setupInvalidationRule: "CLOSE_BEYOND_SWEEP_EXTREME",
+    maximumSetupAgeBars: 100
+  });
+  const result = results.find((item) => item.model === "SWEEP_MSS_BREAKER_FVG" &&
+    item.status === "BREAKER_RETEST_AND_FVG_OBSERVED_RULES_PENDING");
+  assert.ok(result, JSON.stringify(results));
+  assert.equal(result.direction, "BUY");
+  assert.equal(result.signal, "WAIT");
+  assert.equal(result.sweep.index, 5);
+  assert.equal(result.mss.index, 6);
+  assert.equal(result.displacement.index, 6);
+  assert.equal(result.fvg.index, 7);
+  assert.equal(result.orderBlock.index, 4);
+  assert.equal(result.breaker.breakIndex, 8);
+  assert.equal(result.breaker.retestIndex, 9);
+  assert.ok(result.sweep.index < result.mss.index);
+  assert.ok(result.displacement.index < result.fvg.index);
+  assert.ok(result.fvg.index < result.breaker.breakIndex);
+  assert.ok(result.breaker.breakIndex < result.breaker.retestIndex);
 });
 
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {

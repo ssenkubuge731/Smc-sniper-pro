@@ -1,0 +1,34 @@
+name: ICT retry unresolved Dukascopy hours (review only)
+on:
+  push:
+    branches: [review/ict-open-session-flat-attribution-20261202]
+  workflow_dispatch:
+jobs:
+  retry-unresolved-hours:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test BI5 decoder and minute aggregation
+        run: python -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py
+      - name: Download mirrored BID/ASK M1 comparison months
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for month in 2025_01 2025_03 2025_04 2025_12; do
+            curl --fail --location --retry 3 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            curl --fail --location --retry 3 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/ask/m1/xauusd_ask_m1_${month}.csv" --output "data/historical/ask/xauusd_ask_m1_${month}.csv"
+          done
+      - name: Retry the five remaining unresolved UTC hours from the 26-hour audit
+        run: |
+          python ict_dukascopy_direct_feed_crosscheck.py \
+            --hours "2025-01-09T21:00:00Z,2025-03-05T23:00:00Z,2025-04-02T22:00:00Z,2025-04-16T14:00:00Z,2025-04-24T22:00:00Z" \
+            --output ict-dukascopy-direct-feed-retry-remaining-hours-2025.json
+      - name: Upload retry audit, including partial results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-dukascopy-direct-feed-retry-remaining-hours-2025
+          path: ict-dukascopy-direct-feed-retry-remaining-hours-2025.json
+          if-no-files-found: warn

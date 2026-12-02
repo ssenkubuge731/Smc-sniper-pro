@@ -3,7 +3,7 @@ name: ICT synthetic tests
 on:
   push:
     branches:
-      - review/ict-independent-engine-20261128
+      - review/ict-open-session-flat-attribution-20261202
   pull_request:
     branches:
       - main
@@ -23,3 +23,5 @@ jobs:
       - run: node --test tests/ict-replay.test.js
       - run: node --check ict-csv-loader.js
       - run: node --test tests/ict-csv-loader.test.js
+      - run: node --check ict-model1-replay.js
+      - run: node --test tests/ict-model1-replay.test.js

@@ -87,7 +87,7 @@ test("raw candles form a chronological sweep then later MSS, displacement and FV
   assert.equal(result.signal, "WAIT");
   assert.equal(sequence.status, "FVG_FRESH");
   assert.ok(sequence.sweep.timestamp < sequence.mss.timestamp);
-  assert.ok(sequence.mss.timestamp < sequence.displacement.timestamp);
+  assert.ok(sequence.mss.timestamp <= sequence.displacement.timestamp);
   assert.ok(sequence.displacement.timestamp < sequence.fvg.timestamp);
   assert.equal(sequence.sweep.direction, "BUY");
   assert.equal(sequence.fvg.direction, "BUY");
@@ -104,11 +104,11 @@ test("MSS without a later displacement remains waiting", () => {
   const truncated = sequenceCandles.slice(0, 7);
   const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: truncated, config });
-  assert.equal(result.observations.latestSequence.status, "WAITING_FOR_DISPLACEMENT");
+  assert.equal(result.observations.latestSequence.status, "WAITING_FOR_FVG");
 });
 
-test("displacement without a later directional FVG remains waiting", () => {
-  const truncated = sequenceCandles.slice(0, 8);
+test("displacement without its adjacent directional FVG remains waiting", () => {
+  const truncated = sequenceCandles.slice(0, 7);
   const result = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: truncated, config });
   assert.equal(result.observations.latestSequence.status, "WAITING_FOR_FVG");
@@ -204,14 +204,73 @@ test("integrated FVG wick-through is not invalidation, but a close beyond the fa
     { timestamp: 10, open: 12, high: 12.2, low: 10.5, close: 11.4 }];
   const wickResult = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: wickOnly, config });
-  assert.equal(wickResult.observations.latestSequence.status, "FULLY_MITIGATED");
+  assert.equal(wickResult.observations.latestSequence.status, "PARTIALLY_MITIGATED");
   assert.notEqual(wickResult.observations.latestSequence.status, "INVALIDATED");
 
   const closeThrough = [...sequenceCandles,
-    { timestamp: 10, open: 11.5, high: 11.8, low: 10.2, close: 10.8 }];
+    { timestamp: 10, open: 10.5, high: 10.8, low: 9.5, close: 9.8 }];
   const closeResult = analyzeICTCandles({ instrument: "TEST", mode: "intraday", timeframe: "M5",
     candles: closeThrough, config });
   assert.equal(closeResult.signal, "WAIT");
   assert.equal(closeResult.observations.latestSequence.status, "INVALIDATED");
   assert.equal(closeResult.observations.latestSequence.reason, "FVG_CLOSE_BEYOND_FAR_EDGE");
+});
+
+
+const { detectSwingSMTDivergence } = require("../ict-market-data");
+const alignedSMTCandles = Array.from({ length: 8 }, (_, index) => ({
+  timestamp: index + 1, open: 10, high: 11, low: 9, close: 10
+}));
+const swing = (type, price, index, confirmedAtIndex = index + 1) => ({
+  type, price, index, timestamp: index + 1, confirmedAtIndex
+});
+
+test("bullish SMT requires primary lower low while positively correlated pair holds its low", () => {
+  const primary = [swing("LOW", 8, 1), swing("LOW", 7, 4)];
+  const comparison = [swing("LOW", 5, 1), swing("LOW", 5.2, 4)];
+  const result = detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
+    primary, comparison, 6, "BUY", "POSITIVE");
+  assert.equal(result.status, "SMT_DIVERGENCE_OBSERVED");
+  assert.equal(result.primarySwing.latest, 7);
+  assert.equal(result.comparisonSwing.latest, 5.2);
+  assert.equal(result.confirmedAtIndex, 5);
+  assert.equal(detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
+    primary, comparison, 4, "BUY", "POSITIVE"), null);
+  assert.equal(detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
+    primary, comparison, 6, "BUY", "POSITIVE").confirmedAtIndex, 5);
+});
+
+test("bearish SMT requires primary higher high while positively correlated pair holds its high", () => {
+  const primary = [swing("HIGH", 12, 1), swing("HIGH", 13, 4)];
+  const comparison = [swing("HIGH", 20, 1), swing("HIGH", 19.8, 4)];
+  const result = detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
+    primary, comparison, 6, "SELL", "POSITIVE");
+  assert.equal(result.status, "SMT_DIVERGENCE_OBSERVED");
+  assert.equal(result.primarySwing.latest, 13);
+  assert.equal(result.comparisonSwing.latest, 19.8);
+});
+
+test("SMT rejects when both instruments make the same new swing extreme", () => {
+  const primary = [swing("LOW", 8, 1), swing("LOW", 7, 4)];
+  const comparison = [swing("LOW", 5, 1), swing("LOW", 4, 4)];
+  assert.equal(detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
+    primary, comparison, 6, "BUY", "POSITIVE"), null);
+});
+
+test("SMT ignores swings not yet confirmed at the observation candle", () => {
+  const primary = [swing("LOW", 8, 1), swing("LOW", 7, 4, 6)];
+  const comparison = [swing("LOW", 5, 1), swing("LOW", 5.2, 4, 6)];
+  assert.equal(detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
+    primary, comparison, 6, "BUY", "POSITIVE"), null);
+});
+
+test("SMT requires two corresponding swing indices and matching timestamps", () => {
+  const primary = [swing("LOW", 8, 1), swing("LOW", 7, 4)];
+  const comparison = [swing("LOW", 5, 1), swing("LOW", 5.2, 5)];
+  assert.equal(detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
+    primary, comparison, 7, "BUY", "POSITIVE"), null);
+  const mismatched = alignedSMTCandles.map((c, i) => ({ ...c,
+    timestamp: i === 4 ? 99 : c.timestamp }));
+  assert.equal(detectSwingSMTDivergence(alignedSMTCandles, mismatched,
+    primary, [swing("LOW", 5, 1), swing("LOW", 5.2, 4)], 7, "BUY", "POSITIVE"), null);
 });

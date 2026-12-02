@@ -1,0 +1,31 @@
+name: ICT OHLC mismatch tick forensics (review only)
+on:
+  push:
+    branches: [review/ict-open-session-flat-attribution-20261202]
+  workflow_dispatch:
+jobs:
+  mismatch-forensics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate forensic script syntax
+        run: python -m py_compile ict_ohlc_mismatch_forensics.py
+      - name: Download mirrored March and April BID/ASK M1 data
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for month in 2025_03 2025_04; do
+            curl --fail --location --retry 3 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/bid/xauusd_bid_m1_${month}.csv"
+            curl --fail --location --retry 3 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/ask/m1/xauusd_ask_m1_${month}.csv" --output "data/historical/ask/xauusd_ask_m1_${month}.csv"
+          done
+      - name: Rebuild disputed minutes from direct ticks
+        run: python ict_ohlc_mismatch_forensics.py --output ict-ohlc-mismatch-forensics.json
+      - name: Upload tick-level forensic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-ohlc-mismatch-forensics
+          path: ict-ohlc-mismatch-forensics.json
+          if-no-files-found: warn

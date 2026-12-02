@@ -1,7 +1,7 @@
 name: ICT sequence outcome replay (review only)
 on:
   push:
-    branches: [review/ict-sequence-outcome-replay-20261202]
+    branches: [review/ict-open-session-flat-attribution-20261202]
   workflow_dispatch:
 jobs:
   replay:
@@ -20,7 +20,9 @@ jobs:
           test -s data/raw/xauusd_bid_m1_2025_01.csv
       - name: Audit raw historical data
         run: node ict-historical-data-audit-replay.js data/raw/xauusd_bid_m1_2025_01.csv | tee ict-data-quality.json
-      - name: Run sequence diagnostics and conservative outcome replay
+      - name: Run dedicated ICT Model 1 historical replay
+        run: node ict-model1-historical-replay-runner.js data/raw/xauusd_bid_m1_2025_01.csv 0 | tee ict-model1-historical-replay.json
+      - name: Run generic sequence diagnostic proxy (comparison only)
         run: node ict-sequence-outcome-replay-runner.js data/raw/xauusd_bid_m1_2025_01.csv 0 | tee ict-outcome-replay.json
       - uses: actions/upload-artifact@v4
         with:
@@ -28,4 +30,5 @@ jobs:
           path: |
             ict-data-quality.json
             ict-outcome-replay.json
+            ict-model1-historical-replay.json
           if-no-files-found: error

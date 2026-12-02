@@ -13,7 +13,10 @@ on:
       - 'ict-sequence-outcome-replay.js'
       - 'ict-xauusd-session-calendar.js'
       - 'ict-xauusd-session-filter.js'
-      - 'ict-course-candle-detector.js'\n      - 'tests/ict-*.test.js'
+      - 'ict-course-candle-detector.js'
+      - 'ict-course-model.js'
+      - 'ict-engine.js'
+      - 'tests/ict-*.test.js'
       - '.github/workflows/ict-independent-mtf-outcomes.yml'
   workflow_dispatch:
 concurrency:
@@ -28,7 +31,7 @@ jobs:
         with:
           node-version: 22
       - name: Run ICT replay and aggregation regression tests
-        run: node --test tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js
+        run: node --test tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js
       - name: Download and replay each 2025 month independently
         run: |
           mkdir -p data/raw reports

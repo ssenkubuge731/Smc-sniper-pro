@@ -1,0 +1,32 @@
+name: ICT retry remaining direct-feed 503 hour (review only)
+on:
+  push:
+    branches: [review/ict-retry-aug21-direct-hour-20261202]
+  workflow_dispatch:
+jobs:
+  retry-hour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test BI5 decoder and minute aggregation
+        run: python -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py
+      - name: Download mirrored August BID/ASK files
+        run: |
+          mkdir -p data/historical/bid data/historical/ask
+          for side in bid ask; do
+            curl --fail --location --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/$side/m1/xauusd_${side}_m1_2025_08.csv" --output "data/historical/$side/xauusd_${side}_m1_2025_08.csv"
+            test -s "data/historical/$side/xauusd_${side}_m1_2025_08.csv"
+          done
+      - name: Retry only the previously unavailable UTC hour
+        run: python ict_dukascopy_direct_feed_crosscheck.py --hours "2025-08-21T22:00:00Z" --output ict-dukascopy-retry-2025-08-21T22.json
+      - name: Upload complete or partial retry report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-dukascopy-retry-2025-08-21T22
+          path: ict-dukascopy-retry-2025-08-21T22.json
+          if-no-files-found: warn

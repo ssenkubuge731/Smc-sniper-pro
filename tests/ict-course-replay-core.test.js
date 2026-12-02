@@ -13,7 +13,7 @@ const bars = [
 
 test("BUY target and SELL target are scored after the entry candle", () => {
   assert.equal(scoreCandidate(bars, candidate("BUY",0,90,120),5).result, "WIN");
-  assert.equal(scoreCandidate(bars, candidate("SELL",0,110,80),5).result, "TIMEOUT");
+  assert.equal(scoreCandidate([{low:99,high:101},{low:79,high:100}], candidate("SELL",0,110,80),5).result, "WIN");
 });
 
 test("same-bar stop and target is ambiguous, not a win or loss", () => {

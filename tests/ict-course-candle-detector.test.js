@@ -9,7 +9,7 @@ const baseConfig = {
   sessionTimezone: "UTC", killZoneWindows: [{start:"00:00",end:"23:59"}],
   sessionLabel: "TEST_WINDOW", targetTolerancePrice: 0.001
 };
-const baseContext = {sourceTimeframe:"H4",bias:"BULLISH",rangeLow:90,rangeHigh:110,liquidityDraw:120};
+const baseContext = {sourceTimeframe:"H1",bias:"BULLISH",rangeLow:90,rangeHigh:110,liquidityDraw:120};
 
 test("confirmed pivots only become available after their right-side bars", () => {
   const c = [

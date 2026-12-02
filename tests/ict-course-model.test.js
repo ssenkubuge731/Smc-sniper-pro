@@ -68,3 +68,10 @@ test("overlap returns only a real shared interval",()=>{
 });
 
 test("requires the order-block origin to be the opposing candle before displacement",()=>{const x=valid();x.orderBlock.originDirection="BUY";assert.equal(validateICTCourseSetup(x,{mode:"intraday"}).reason,"ORDER_BLOCK_INVALID_OR_NOT_PRE_DISPLACEMENT");});
+
+test("order block is confirmed by displacement, not by a fabricated post-FVG event",()=>{
+ const x=valid();x.orderBlock.confirmedAt=x.displacement.timestamp;
+ assert.equal(validateICTCourseSetup(x,{mode:"intraday"}).qualified,true);
+ const y=valid();y.orderBlock.confirmedAt=new Date(Date.parse(y.displacement.timestamp)-60000).toISOString();
+ assert.equal(validateICTCourseSetup(y,{mode:"intraday"}).reason,"COURSE_SEQUENCE_OUT_OF_ORDER");
+});

@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {summarizeTrades}=require("../ict-model1-robustness");
+const {summarizeTrades,filterSinglePosition,aggregateMonthly}=require("../ict-model1-robustness");
 const sample=[
  {netR:2,outcome:"TARGET",direction:"BUY",entryIndex:10,barsHeld:3},
  {netR:-1,outcome:"STOP",direction:"SELL",entryIndex:12,barsHeld:2},
@@ -30,7 +30,6 @@ test("empty samples return null rate and expectancy without crashing",()=>{
  assert.equal(r.expectancyNetR,null);assert.equal(r.totalNetR,0);
 });
 
-const {aggregateMonthly}=require("../ict-model1-robustness");
 test("aggregate monthly results use trade-weighted totals, not averaged percentages",()=>{
  const months=[
   {scenarios:{"0":{tradeCount:2,wins:1,losses:1,breakeven:0,totalNetR:1,rejectedCount:3,
@@ -47,4 +46,10 @@ test("aggregate monthly results use trade-weighted totals, not averaged percenta
  assert.equal(r.totalNetR,3);assert.equal(r.expectancyNetR,0.3);
  assert.equal(r.rejectedCount,8);assert.equal(r.maxConcurrentTrades,3);
  assert.equal(r.tradesInAnyOverlap,3);
+});
+
+test("single-position filter skips entries while an earlier trade remains open",()=>{
+ const r=filterSinglePosition(sample);
+ assert.equal(r.accepted.length,3);assert.equal(r.skipped,1);
+ assert.deepEqual(r.accepted.map(t=>t.entryIndex),[10,20,30]);
 });

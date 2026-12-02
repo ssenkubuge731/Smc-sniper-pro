@@ -28,7 +28,7 @@ test("entry candle is not used to score its own stop or target", () => {
 
 test("SELL stop and BUY stop are losses", () => {
   assert.equal(scoreCandidate([{low:99,high:101},{low:89,high:101}],candidate("BUY",0,90,120),2).result,"LOSS");
-  assert.equal(scoreCandidate([{low:99,high:101},{low:109,high:111}],candidate("SELL",0,80,120),2).result,"LOSS");
+  assert.equal(scoreCandidate([{low:99,high:101},{low:109,high:111}],candidate("SELL",0,110,80),2).result,"LOSS");
 });
 
 test("overlapping candidate is skipped until previous trade exits", () => {

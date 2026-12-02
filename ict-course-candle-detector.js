@@ -95,6 +95,20 @@ function zoneOverlap(a, b) {
   return low < high ? { low, high } : null;
 }
 
+// A confirmed retest must close inside the shared OB/FVG array, not merely
+// touch it and close beyond the zone. This keeps detector and validator aligned.
+function isConfirmedArrayRetest(candle, overlap, direction) {
+  if (!candle || !overlap || !Number.isFinite(candle.close) ||
+      !Number.isFinite(overlap.low) || !Number.isFinite(overlap.high) ||
+      overlap.low >= overlap.high) return false;
+  const touches = candle.low <= overlap.high && candle.high >= overlap.low;
+  const closeInside = candle.close >= overlap.low && candle.close <= overlap.high;
+  const midpoint = (overlap.low + overlap.high) / 2;
+  const directionalRejection = direction === "BUY" ? candle.close > midpoint :
+    direction === "SELL" ? candle.close < midpoint : false;
+  return touches && closeInside && directionalRejection;
+}
+
 /**
  * The function replays candles chronologically. An entry is only reported
  * after a later candle revisits the shared FVG/OB interval and closes back
@@ -198,10 +212,7 @@ function detectICTCourseCandles(input = {}) {
     for (let e = fvg.index + 1; e < candles.length; e++) {
       if (e - i > config.maximumSetupAgeBars) break;
       const c = candles[e];
-      const touches = c.low <= overlap.high && c.high >= overlap.low;
-      const midpoint = (overlap.low + overlap.high) / 2;
-      const confirms = sweep.direction === "BUY" ? c.close > midpoint : c.close < midpoint;
-      if (!touches || !confirms) continue;
+      if (!isConfirmedArrayRetest(c, overlap, sweep.direction)) continue;
       if (!isWithinSession(c.timestamp, config.sessionTimezone, config.killZoneWindows)) continue;
       entry = { confirmed: true, retestConfirmed: true, price: c.close, timestamp: c.timestamp, index: e };
       break;
@@ -231,4 +242,4 @@ function detectICTCourseCandles(input = {}) {
     instrument, mode, timeframe, observations: { candidates, latest } };
 }
 
-module.exports = { detectICTCourseCandles, validInput, pivotsConfirmedBefore, liquidityPools, findOrderBlock, zoneOverlap };
+module.exports = { detectICTCourseCandles, validInput, pivotsConfirmedBefore, liquidityPools, findOrderBlock, zoneOverlap, isConfirmedArrayRetest };

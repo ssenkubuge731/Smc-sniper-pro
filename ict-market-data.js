@@ -610,7 +610,7 @@ function deriveSweepMSSBreakerFVGObservations(candles, config) {
         direction === "BUY" ? "SELL" : "BUY", config.orderBlockBoundsMode);
       if (!obCandidate) continue;
       const orderBlock = { ...obCandidate, timestamp: candles[obCandidate.index].timestamp };
-      for (let b = d + 1; b < candles.length - 1 && !model; b += 1) {
+      for (let b = Math.max(d + 1, sequence.fvg.index + 1); b < candles.length - 1 && !model; b += 1) {
         const broke = orderBlock.direction === "BUY"
           ? candles[b].close < orderBlock.lower
           : candles[b].close > orderBlock.upper;

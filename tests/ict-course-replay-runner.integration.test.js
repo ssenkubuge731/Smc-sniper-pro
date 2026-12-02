@@ -63,9 +63,6 @@ test("course replay CLI processes a valid CSV and emits all five independent tim
   for (const tf of ["M1", "M5", "M15", "M30"]) {
     assert.notEqual(report.timeframes[tf].contextTimeframe, "D1");
   }
-  /*
-  }
-  */
   assert.match(report.limitations.join(" "), /deterministic proxy/);
 });
 

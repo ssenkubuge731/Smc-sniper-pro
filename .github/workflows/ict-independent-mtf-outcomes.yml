@@ -8,6 +8,7 @@ on:
       - 'ict-course-replay-runner.js'
       - 'ict-course-replay-core.js'
       - 'tests/ict-course-replay-core.test.js'
+      - 'tests/ict-course-replay-runner.integration.test.js'
       - 'ict-mtf-outcome-year-aggregate.js'
       - 'ict-timeframe-aggregation.js'
       - 'ict-csv-loader.js'
@@ -36,7 +37,7 @@ jobs:
       - name: Check course-based replay runner syntax
         run: node --check ict-course-replay-runner.js
       - name: Run ICT replay and aggregation regression tests
-        run: node --test tests/ict-course-replay-core.test.js tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js tests/ict-htf-context.test.js
+        run: node --test tests/ict-course-replay-core.test.js tests/ict-course-replay-runner.integration.test.js tests/ict-independent-mtf-outcomes.test.js tests/ict-timeframe-aggregation.test.js tests/ict-sequence-outcome-replay.test.js tests/ict-sequence-audit.test.js tests/ict-mss-diagnostic.test.js tests/ict-market-data.test.js tests/ict-xauusd-session-calendar.test.js tests/ict-xauusd-session-filter.test.js tests/ict-course-model.test.js tests/ict-course-candle-detector.test.js tests/ict-htf-context.test.js
       - name: Download and replay legacy proxy each 2025 month independently (not course-based ICT)
         run: |
           mkdir -p data/raw reports

@@ -148,3 +148,21 @@ test("ICT direct-feed Python validation is included in the central monitor", () 
   assert.ok(workflow.includes("python3 -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py"));
   assert.ok(workflow.includes("YAML.parse_file(ARGV[0])"));
 });
+
+
+test("GitHub API inventory retries transient failures and preserves diagnostics", () => {
+  assert.ok(workflow.includes("api_get_json()"));
+  assert.ok(workflow.includes("api_get_array()"));
+  assert.ok(workflow.includes('while [ "$attempt" -le 3 ]'));
+  assert.ok(workflow.includes("sleep $((attempt * 2))"));
+  assert.ok(workflow.includes("github-api-errors.log"));
+  assert.ok(workflow.includes('api_get_array "repos/\${repo}/pulls/\${pr_number}/files?per_page=100"'));
+  assert.ok(!workflow.includes('gh api --paginate --slurp "repos/\${repo}/pulls/\${pr_number}/files?per_page=100" 2>/dev/null'));
+});
+
+test("Inventory failures remain explicit after bounded API retries", () => {
+  assert.match(workflow, /RECENT_COMMITS_UNAVAILABLE_AFTER_RETRIES/);
+  assert.match(workflow, /WORKFLOW_RUNS_UNAVAILABLE_AFTER_RETRIES/);
+  assert.match(workflow, /changed test\\/workflow file list unavailable after retries/);
+  assert.match(workflow, /inventory_status=1/);
+});

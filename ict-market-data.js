@@ -7,7 +7,7 @@
  */
 "use strict";
 
-const { validCandle, normalizeTimestamp, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG, detectOrderBlock, detectBreakerBlock, detectSMTDivergence } = require("./ict-engine");
+const { validCandle, normalizeTimestamp, detectFVG, detectBPR, detectLiquiditySweep, detectMSS, detectDisplacement, classifyFVGInteraction, detectIFVG, detectOrderBlock, detectBreakerBlock } = require("./ict-engine");
 
 const MODE_TIMEFRAMES = Object.freeze({
   scalping: ["M1", "M5"],
@@ -112,13 +112,12 @@ function deriveSMTMSSIFVGObservations(primaryCandles, comparisonCandles, swingLo
   }
 
   const pivots = findPivots(primaryCandles, swingLookback);
+  const comparisonPivots = findPivots(comparisonCandles, swingLookback);
   const observations = [];
   for (let i = 1; i < primaryCandles.length - 1; i += 1) {
     for (const direction of ["BUY", "SELL"]) {
-      const smt = detectSMTDivergence(
-        primaryCandles[i - 1], primaryCandles[i],
-        comparisonCandles[i - 1], comparisonCandles[i], direction
-      );
+      const smt = detectSwingSMTDivergence(primaryCandles, comparisonCandles,
+        pivots, comparisonPivots, i, direction, pair.relationship || "POSITIVE");
       if (!smt) continue;
       const pivotType = direction === "BUY" ? "HIGH" : "LOW";
       const structure = pivots
@@ -204,11 +203,12 @@ function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swin
   }
 
   const pivots = findPivots(primaryCandles, swingLookback);
+  const comparisonPivots = findPivots(comparisonCandles, swingLookback);
   const observations = [];
   for (let i = 1; i < primaryCandles.length - 1; i += 1) {
     for (const direction of ["BUY", "SELL"]) {
-      const smt = detectSMTDivergence(primaryCandles[i - 1], primaryCandles[i],
-        comparisonCandles[i - 1], comparisonCandles[i], direction);
+      const smt = detectSwingSMTDivergence(primaryCandles, comparisonCandles,
+        pivots, comparisonPivots, i, direction, pair.relationship || "POSITIVE");
       if (!smt) continue;
       const pivotType = direction === "BUY" ? "HIGH" : "LOW";
       const structure = pivots.filter((p) => p.type === pivotType && p.confirmedAtIndex < i)
@@ -277,6 +277,70 @@ function deriveSMTMSSBreakerObservations(primaryCandles, comparisonCandles, swin
 
 function normalizePairTimestamp(value) {
   return normalizeTimestamp(value);
+}
+
+/**
+ * SMT must compare two confirmed, corresponding swing points—not adjacent
+ * candles. Correspondence is established by the same pivot candle index in
+ * two timestamp-aligned instrument streams. Only pivots confirmed before the
+ * observation index are eligible, preventing right-side lookahead.
+ */
+function detectSwingSMTDivergence(primaryCandles, comparisonCandles,
+  primaryPivots, comparisonPivots, observationIndex, direction,
+  relationship = "POSITIVE") {
+  if (!Array.isArray(primaryCandles) || !Array.isArray(comparisonCandles) ||
+      !Array.isArray(primaryPivots) || !Array.isArray(comparisonPivots) ||
+      primaryCandles.length !== comparisonCandles.length ||
+      !Number.isInteger(observationIndex) || observationIndex < 1 ||
+      observationIndex >= primaryCandles.length ||
+      !["BUY", "SELL"].includes(direction) ||
+      !["POSITIVE", "INVERSE"].includes(relationship)) return null;
+
+  const primaryType = direction === "SELL" ? "HIGH" : "LOW";
+  const comparisonType = relationship === "POSITIVE"
+    ? primaryType : (primaryType === "HIGH" ? "LOW" : "HIGH");
+  const eligible = (pivots, type) => pivots.filter((pivot) =>
+    pivot.type === type && Number.isInteger(pivot.index) &&
+    Number.isInteger(pivot.confirmedAtIndex) &&
+    pivot.confirmedAtIndex < observationIndex
+  );
+  const primary = eligible(primaryPivots, primaryType);
+  const comparison = eligible(comparisonPivots, comparisonType);
+  const comparisonByIndex = new Map(comparison.map((pivot) => [pivot.index, pivot]));
+  const matched = primary.filter((pivot) => comparisonByIndex.has(pivot.index))
+    .sort((a, b) => a.index - b.index);
+  if (matched.length < 2) return null;
+
+  const latest = matched[matched.length - 1];
+  const previous = matched[matched.length - 2];
+  const latestComparison = comparisonByIndex.get(latest.index);
+  const previousComparison = comparisonByIndex.get(previous.index);
+  const pivotTimes = [previous.index, latest.index].map((index) =>
+    [normalizeTimestamp(primaryCandles[index]?.timestamp),
+      normalizeTimestamp(comparisonCandles[index]?.timestamp)]
+  );
+  if (pivotTimes.some((pair) => pair.some((time) => time === null) || pair[0] !== pair[1])) return null;
+
+  const primaryMakesExtreme = direction === "SELL"
+    ? latest.price > previous.price : latest.price < previous.price;
+  const comparisonMakesExtreme = relationship === "POSITIVE"
+    ? (direction === "SELL"
+      ? latestComparison.price > previousComparison.price
+      : latestComparison.price < previousComparison.price)
+    : (direction === "SELL"
+      ? latestComparison.price < previousComparison.price
+      : latestComparison.price > previousComparison.price);
+  if (!primaryMakesExtreme || comparisonMakesExtreme) return null;
+
+  return {
+    direction, relationship, status: "SMT_DIVERGENCE_OBSERVED",
+    primarySwing: { previous: previous.price, latest: latest.price,
+      previousIndex: previous.index, latestIndex: latest.index },
+    comparisonSwing: { previous: previousComparison.price, latest: latestComparison.price,
+      previousIndex: previousComparison.index, latestIndex: latest.index },
+    latestSwingTimestamp: primaryCandles[latest.index].timestamp,
+    confirmedAtIndex: Math.max(latest.confirmedAtIndex, latestComparison.confirmedAtIndex)
+  };
 }
 
 /**
@@ -604,5 +668,5 @@ function analyzeICTCandles(input = {}) {
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations, deriveSweepMSSBreakerFVGObservations, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, detectSwingSMTDivergence, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations, deriveSweepMSSBreakerFVGObservations, deriveICTSequence, analyzeICTCandles
 };

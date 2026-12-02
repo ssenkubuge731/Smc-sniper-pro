@@ -22,14 +22,14 @@ function validBar(c) {
     c.high >= Math.max(c.open,c.close) && c.low <= Math.min(c.open,c.close) && c.high > c.low &&
     toMs(c.timestamp) !== null;
 }
-function confirmedPivots(bars, lookback) {
+function confirmedPivots(bars, lookback, duration) {
   const out=[];
   for(let i=lookback;i+lookback<bars.length;i++){
     const c=bars[i], left=bars.slice(i-lookback,i), right=bars.slice(i+1,i+lookback+1);
     if(left.every(x=>c.high>x.high)&&right.every(x=>c.high>x.high))
-      out.push({type:"HIGH",price:c.high,index:i,confirmedIndex:i+lookback,confirmedAt:toMs(bars[i+lookback].timestamp)+DURATIONS.__unused});
+      out.push({type:"HIGH",price:c.high,index:i,confirmedIndex:i+lookback,confirmedAt:toMs(bars[i+lookback].timestamp)+duration});
     if(left.every(x=>c.low<x.low)&&right.every(x=>c.low<x.low))
-      out.push({type:"LOW",price:c.low,index:i,confirmedIndex:i+lookback,confirmedAt:toMs(bars[i+lookback].timestamp)});
+      out.push({type:"LOW",price:c.low,index:i,confirmedIndex:i+lookback,confirmedAt:toMs(bars[i+lookback].timestamp)+duration});
   }
   return out;
 }
@@ -43,7 +43,7 @@ function deriveICTContextAt(input={}) {
   const bars=input.candles.filter(validBar).filter(c=>toMs(c.timestamp)+duration<=eventTime)
     .sort((a,b)=>toMs(a.timestamp)-toMs(b.timestamp));
   if(bars.length<lookback*2+3) return {status:"WAIT",reason:"INSUFFICIENT_COMPLETED_HTF_BARS",completedBars:bars.length};
-  const pivots=confirmedPivots(bars,lookback);
+  const pivots=confirmedPivots(bars,lookback,duration);
   const highs=pivots.filter(p=>p.type==="HIGH").sort((a,b)=>a.confirmedIndex-b.confirmedIndex);
   const lows=pivots.filter(p=>p.type==="LOW").sort((a,b)=>a.confirmedIndex-b.confirmedIndex);
   if(highs.length<2||lows.length<2) return {status:"WAIT",reason:"INSUFFICIENT_CONFIRMED_HTF_SWINGS",completedBars:bars.length};

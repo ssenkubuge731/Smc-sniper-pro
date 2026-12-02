@@ -8,7 +8,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { evaluateICT, normalizeTimestamp, detectFVG, detectLiquiditySweep, detectMSS, detectDisplacement, detectIFVG, classifyFVGInteraction, classifyPremiumDiscount, calculateOTE, isWithinSession, calculateStructuralStop, selectLiquidityTarget, detectBPR, detectOrderBlock, detectBreakerBlock, detectSMTDivergence, detectICTEntryModels } = require("../ict-engine");
-const { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations } = require("../ict-market-data");
+const { deriveSweepBPRObservations, deriveSMTMSSIFVGObservations, deriveSMTMSSBreakerObservations, deriveSweepMSSBreakerFVGObservations } = require("../ict-market-data");
 
 const approvedConfig = {
   swingPointRule: "fixture-rule",
@@ -438,6 +438,31 @@ test("SMT MSS breaker observer reports WAIT when structure has no confirmed foll
   const results = deriveSMTMSSBreakerObservations(primary, comparison, 1, pair, "BODY");
   assert.ok(Array.isArray(results));
   assert.ok(results.every((item) => item.signal === "WAIT"));
+});
+
+test("sweep MSS breaker FVG model fails closed when owner bounds or displacement thresholds are missing", () => {
+  const { primary } = smtIfvgFixture();
+  assert.deepEqual(deriveSweepMSSBreakerFVGObservations(primary, {}), []);
+  assert.deepEqual(deriveSweepMSSBreakerFVGObservations(primary, {
+    orderBlockBoundsMode: "UNSPECIFIED",
+    displacementBodyRatio: 0.6,
+    minimumDisplacementRange: 0
+  }), []);
+});
+
+test("sweep MSS breaker FVG observations never emit an executable signal", () => {
+  const { primary } = smtIfvgFixture();
+  const results = deriveSweepMSSBreakerFVGObservations(primary, {
+    swingLookback: 1,
+    liquidityTolerance: 0,
+    displacementBodyRatio: 0.6,
+    minimumDisplacementRange: 0,
+    orderBlockBoundsMode: "BODY",
+    fvgInvalidationRule: "CLOSE_BEYOND_FAR_EDGE",
+    maxSetupAgeBars: 100
+  });
+  assert.ok(Array.isArray(results));
+  assert.ok(results.every((item) => item.model === "SWEEP_MSS_BREAKER_FVG" && item.signal === "WAIT"));
 });
 
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {

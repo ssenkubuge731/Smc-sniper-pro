@@ -488,6 +488,51 @@ test("sweep MSS breaker FVG observations never emit an executable signal", () =>
   assert.ok(results.every((item) => item.model === "SWEEP_MSS_BREAKER_FVG" && item.signal === "WAIT"));
 });
 
+test("Model 5 observes a complete bullish sweep-MSS-FVG-breaker sequence in chronological order", () => {
+  const candles = [
+    { timestamp: 1000, open: 10, high: 11, low: 9.5, close: 10.5 },
+    { timestamp: 2000, open: 10, high: 10.5, low: 9, close: 9.5 },
+    { timestamp: 3000, open: 11, high: 12, low: 10, close: 11.5 },
+    { timestamp: 4000, open: 10, high: 11, low: 9.1, close: 9.8 },
+    { timestamp: 5000, open: 10, high: 11, low: 9.5, close: 10.5 },
+    // Sweep candle is also the bearish order-block candidate immediately
+    // before the bullish MSS/displacement candle.
+    { timestamp: 6000, open: 10.5, high: 10.8, low: 8.5, close: 9.5 },
+    { timestamp: 7000, open: 11, high: 13.5, low: 10.8, close: 13 },
+    { timestamp: 8000, open: 13, high: 14, low: 12.2, close: 13.5 },
+    // Close above the bearish OB's far edge confirms its failure.
+    { timestamp: 9000, open: 10.9, high: 11.5, low: 10.7, close: 11 },
+    // A later return into the former OB is observed as the breaker retest.
+    { timestamp: 10000, open: 11, high: 11.2, low: 10, close: 10.9 }
+  ];
+  const results = deriveSweepMSSBreakerFVGObservations(candles, {
+    swingLookback: 1,
+    liquidityTolerance: 0.2,
+    displacementBodyRatio: 0.6,
+    minimumDisplacementRange: 0,
+    orderBlockBoundsMode: "BODY",
+    fvgInvalidationRule: "CLOSE_BEYOND_FAR_EDGE",
+    setupInvalidationRule: "CLOSE_BEYOND_SWEEP_EXTREME",
+    maximumSetupAgeBars: 100
+  });
+  const result = results.find((item) => item.model === "SWEEP_MSS_BREAKER_FVG" &&
+    item.status === "BREAKER_RETEST_AND_FVG_OBSERVED_RULES_PENDING");
+  assert.ok(result, JSON.stringify(results));
+  assert.equal(result.direction, "BUY");
+  assert.equal(result.signal, "WAIT");
+  assert.equal(result.sweep.index, 5);
+  assert.equal(result.mss.index, 6);
+  assert.equal(result.displacement.index, 6);
+  assert.equal(result.fvg.index, 7);
+  assert.equal(result.orderBlock.index, 5);
+  assert.equal(result.breaker.breakIndex, 8);
+  assert.equal(result.breaker.retestIndex, 9);
+  assert.ok(result.sweep.index < result.mss.index);
+  assert.ok(result.displacement.index < result.fvg.index);
+  assert.ok(result.fvg.index < result.breaker.breakIndex);
+  assert.ok(result.breaker.breakIndex < result.breaker.retestIndex);
+});
+
 test("order block candidate uses explicitly selected body or full-candle bounds", () => {
   const data = [
     { timestamp: 1, open: 12, high: 13, low: 9, close: 10 },

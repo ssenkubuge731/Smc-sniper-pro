@@ -10,7 +10,7 @@ test("does not expose an HTF candle before its close",()=>{
 });
 test("aligns LTF candle close to the latest fully closed HTF candle",()=>{
  const h=[c(ts("2025-01-06T10:00:00Z"),1),c(ts("2025-01-06T10:15:00Z"),2)];
- const l=[c(ts("2025-01-06T10:05:00Z"),10),c(ts("2025-01-06T10:10:00Z"),11),c(ts("2025-01-06T10:15:00Z"),12)];
+ const l=[c(ts("2025-01-06T10:05:00Z"),10),c(ts("2025-01-06T10:10:00Z"),11),c(ts("2025-01-06T10:25:00Z"),12)];
  const r=alignHTFContextToLTF(h,l,"M15","M5");
  assert.equal(r.ok,true);assert.deepEqual(r.records.map(x=>x.status),["WAIT","READY","READY"]);
  assert.equal(r.records[1].htfTimestamp,ts("2025-01-06T10:00:00Z"));

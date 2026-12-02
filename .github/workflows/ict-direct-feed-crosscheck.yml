@@ -22,7 +22,7 @@ jobs:
           done
       - name: Cross-check seven suspicious hours against direct Dukascopy tick feed
         run: python ict_dukascopy_direct_feed_crosscheck.py --output ict-dukascopy-direct-feed-crosscheck-2025.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4\n        if: always()
         with:
           name: ict-dukascopy-direct-feed-crosscheck-2025
           path: ict-dukascopy-direct-feed-crosscheck-2025.json

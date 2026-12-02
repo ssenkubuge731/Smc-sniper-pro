@@ -32,3 +32,5 @@ jobs:
           name: ict-model1-robustness-2025
           path: ict-model1-robustness-2025.json
           if-no-files-found: error
+
+# Aggregation regression coverage is included in tests/ict-model1-robustness.test.js

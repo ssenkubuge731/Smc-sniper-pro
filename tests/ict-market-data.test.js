@@ -237,7 +237,7 @@ test("bullish SMT requires primary lower low while positively correlated pair ho
   assert.equal(detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
     primary, comparison, 4, "BUY", "POSITIVE"), null);
   assert.equal(detectSwingSMTDivergence(alignedSMTCandles, alignedSMTCandles,
-    primary, comparison, 5, "BUY", "POSITIVE").confirmedAtIndex, 5);
+    primary, comparison, 6, "BUY", "POSITIVE").confirmedAtIndex, 5);
 });
 
 test("bearish SMT requires primary higher high while positively correlated pair holds its high", () => {

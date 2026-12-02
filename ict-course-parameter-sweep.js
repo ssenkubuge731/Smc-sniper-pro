@@ -75,6 +75,7 @@ for (const item of cases) {
     timeframes: Object.fromEntries(Object.entries(report.timeframes).map(([tf, r]) => [tf, {
       entryCandles: r.entryCandles, contextTimeframe: r.contextTimeframe,
       candidates: r.candidates, qualified: r.qualified, scored: r.scored,
+      stageDiagnostics: r.stageDiagnostics || null,
       wins: r.wins, losses: r.losses, ambiguous: r.ambiguous, timeouts: r.timeouts,
       winRatePct: r.winRatePct
     }]))

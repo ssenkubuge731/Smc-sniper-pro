@@ -62,3 +62,25 @@ const aggregate={};
 for(const cost of costs){
  aggregate[String(cost)]=aggregateMonthly(months,cost);
 }
+
+const output={
+ ok:true,model:"ICT_MODEL_1_SWEEP_MSS_FVG",period:"2025-01 through 2025-12",
+ instrument:"XAUUSD",timeframe:"M1",fixedRules:true,
+ detectorSettings:{swingLookback:3,liquidityTolerance:0.5,
+  windows:{mss:15,displacement:5,fvg:5,entry:20},displacementBodyAtrMin:0.8,closeNearExtremePct:0.25},
+ replaySettings:{targetR:2,maxHoldBars:120,confirmationWindowBars:5,stopBufferPrice:0,
+  confirmation:"BUY bullish close above prior candle high; SELL bearish close below prior candle low",
+  entry:"next candle open after confirmation close",sameBarAmbiguity:"STOP"},
+ costScenariosPriceUnits:costs,
+ aggregate:aggregate,
+ months,
+ limitations:[
+  "Mirrored BID-only CSV source; provenance and feed equivalence are not authenticated.",
+  "Cost scenarios are illustrative fixed XAUUSD price-unit deductions, not measured broker spread or slippage.",
+  "No ask-side execution, variable spread, slippage, commission, financing, session or news filters.",
+  "Exploratory sequence detector thresholds remain unvalidated against a fully operationalized ICT rulebook.",
+  "Trade overlap is reported; this replay does not impose a portfolio concurrency or risk cap.",
+  "Historical simulation is not proof of future profitability and does not authorize live trading."
+ ]
+};
+console.log(JSON.stringify(output,null,2));

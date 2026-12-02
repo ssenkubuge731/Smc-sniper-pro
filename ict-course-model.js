@@ -64,8 +64,11 @@ function validateICTCourseSetup(input = {}, config = {}) {
   const times = stages.map(k => time(input[k].timestamp));
   const obConfirmedAt = time(input.orderBlock.confirmedAt ?? input.orderBlock.timestamp);
   if (times.some(v => v === null) || obConfirmedAt === null) return wait("INVALID_EVENT_TIMESTAMP");
-  if (times.some((v, i) => i > 0 && v <= times[i - 1]) ||
-      obConfirmedAt < times[2] || obConfirmedAt > times[4]) return wait("COURSE_SEQUENCE_OUT_OF_ORDER");
+  // MSS and displacement are the same confirmed candle in this course model.
+  // Sweep precedes that candle; FVG confirmation and retest entry follow it.
+  if (!(times[0] < times[1] && times[1] === times[2] &&
+      times[2] < times[3] && times[3] < times[4]) ||
+      obConfirmedAt !== times[2]) return wait("COURSE_SEQUENCE_OUT_OF_ORDER");
 
   if (input.sweep.direction !== d || input.sweep.reclaimed !== true || !finite(input.sweep.extreme))
     return wait("LIQUIDITY_SWEEP_NOT_CONFIRMED");

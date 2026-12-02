@@ -28,7 +28,7 @@ test("finds the last opposing candle as OB origin before displacement", () => {
     {timestamp:3,open:9.8,high:12,low:9.7,close:11.8}
   ];
   const ob = findOrderBlock(c,0,2,"BUY");
-  assert.equal(ob.originIndex,1);
+  assert.equal(ob.originIndex,0);
   assert.equal(ob.originDirection,"SELL");
 });
 

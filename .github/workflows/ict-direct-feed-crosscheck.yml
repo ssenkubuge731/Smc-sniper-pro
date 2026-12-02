@@ -16,14 +16,14 @@ jobs:
       - name: Download mirrored BID/ASK M1 comparison months
         run: |
           mkdir -p data/historical/bid data/historical/ask
-          for month in 2025_01 2025_02 2025_03 2025_04 2025_08 2025_12; do
+          for month in 2025_01 2025_02 2025_03 2025_04 2025_05 2025_06 2025_08 2025_12; do
             curl --fail --location --retry 3 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_${month}.csv" --output "data/historical/bid/xauusd_bid_m1_${month}.csv"
             curl --fail --location --retry 3 "https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/ask/m1/xauusd_ask_m1_${month}.csv" --output "data/historical/ask/xauusd_ask_m1_${month}.csv"
           done
-      - name: Cross-check seven suspicious hours against direct Dukascopy tick feed
-        run: python ict_dukascopy_direct_feed_crosscheck.py --output ict-dukascopy-direct-feed-crosscheck-2025.json
+      - name: Cross-check all affected UTC hours against direct Dukascopy tick feed
+        run: python ict_dukascopy_direct_feed_crosscheck.py --output ict-dukascopy-direct-feed-crosscheck-all-flat-hours-2025.json
       - uses: actions/upload-artifact@v4\n        if: always()
         with:
-          name: ict-dukascopy-direct-feed-crosscheck-2025
+          name: ict-dukascopy-direct-feed-crosscheck-all-flat-hours-2025
           path: ict-dukascopy-direct-feed-crosscheck-2025.json
           if-no-files-found: error

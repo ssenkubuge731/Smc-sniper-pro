@@ -370,7 +370,7 @@ test("raw candle sweep plus BPR detector rejects edge-only overlap and gaps form
 });
 
 
-function smtIfvgFixture(finalClose = 9.5, finalLow = 9) {
+function smtIfvgFixture(finalClose = 9.5, finalLow = 9, finalHigh = 10.5) {
   const primary = [
     { timestamp: 1000, open: 9.5, high: 10, low: 9, close: 9.5 },
     { timestamp: 2000, open: 9, high: 10, low: 8, close: 9 },
@@ -380,7 +380,7 @@ function smtIfvgFixture(finalClose = 9.5, finalLow = 9) {
     { timestamp: 6000, open: 8, high: 10, low: 8, close: 9 },
     { timestamp: 7000, open: 9, high: 12, low: 9, close: 11 },
     { timestamp: 8000, open: 12, high: 13, low: 11, close: 12 },
-    { timestamp: 9000, open: 10, high: 10.5, low: finalLow, close: finalClose }
+    { timestamp: 9000, open: 10, high: finalHigh, low: finalLow, close: finalClose }
   ];
   const comparison = primary.map((c, i) => ({
     timestamp: c.timestamp, open: 9, high: i === 2 ? 10 : i === 3 ? 9.8 : 10,
@@ -404,7 +404,7 @@ test("raw paired candles detect chronological SMT then MSS then decisive IFVG", 
 });
 
 test("SMT plus MSS plus IFVG rejects mismatched paired timestamps and wick-only inversion", () => {
-  const { primary, comparison } = smtIfvgFixture(10.2, 9);
+  const { primary, comparison } = smtIfvgFixture(10.5, 9, 11.5);
   const mismatch = comparison.map((c, i) => i === 4 ? { ...c, timestamp: 4500 } : c);
   assert.deepEqual(deriveSMTMSSIFVGObservations(primary, mismatch, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" }), []);
   const wickOnly = deriveSMTMSSIFVGObservations(primary, comparison, 1, { primaryInstrument: "ES", comparisonInstrument: "NQ" });

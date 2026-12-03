@@ -1,0 +1,38 @@
+name: ICT XAUUSD independent-source cross-validation
+# Research only on ICT review branch. No deployment or order execution.
+on:
+  push:
+    branches:
+      - review/ict-independent-engine-20261128
+  workflow_dispatch:
+jobs:
+  cross-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download comparison archive daily CSVs for Jan 2025
+        run: |
+          mkdir -p data/compare
+          for day in $(seq -w 1 31); do
+            url="https://raw.githubusercontent.com/parshant65-lang/Gold-XAUUSD-1m-2020-2025-Historical-Data/main/XAUUSD/1m/2025/01/XAUUSD_1m_2025-01-${day}.csv"
+            curl -fsSL "$url" -o "data/compare/2025-01-${day}.csv" || rm -f "data/compare/2025-01-${day}.csv"
+          done
+          test "$(find data/compare -type f -name '*.csv' | wc -l)" -gt 0
+      - name: Acquire primary dataset
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv \
+            --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Compare timestamps and OHLC
+        run: node ict-xauusd-cross-validate.js data/raw/xauusd_bid_m1_2025_01.csv data/compare > ict-xauusd-cross-validation.json
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ict-xauusd-january-2025-cross-validation
+          path: ict-xauusd-cross-validation.json
+          if-no-files-found: error

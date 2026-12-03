@@ -219,6 +219,19 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     }
     const sweepStop = side === "BUY" ? sequence.input.sweep.low : sequence.input.sweep.high;
     const mssStop = side === "BUY" ? evidence.ltf.mssSwingLow : evidence.ltf.mssSwingHigh;
+    const referenceCandle = sequence.input.reference;
+    const sweepCandle = sequence.input.sweep;
+    const distributionCandles = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION"
+      ? [sequence.input.distributionCandle]
+      : model === "MULTIPLE_CANDLE" ? sequence.input.distributionCandles : [];
+    const candleSnapshot = candle => candle ? {
+      timestamp: candle.timestamp,
+      open: candle.open, high: candle.high, low: candle.low, close: candle.close,
+      range: Number((candle.high - candle.low).toFixed(6)),
+      body: Number(Math.abs(candle.close - candle.open).toFixed(6)),
+      bodyToRange: candle.high > candle.low
+        ? Number((Math.abs(candle.close - candle.open) / (candle.high - candle.low)).toFixed(4)) : null
+    } : null;
     const zone = evidence.ltf.entryZone;
     // Match engine geometry: MSS extreme must sit beyond the full entry zone.
     const validMssStop = Number.isFinite(mssStop) && zone &&
@@ -239,9 +252,27 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       ? Math.abs(signal.targets.tp2 - signal.entry) / mssRiskDistance : null;
     trades.push({
       model, mode, htf: htfName, ltf: ltfName, side: signal.signal,
-      referenceTimestamp: sequence.input.reference.timestamp,
-      sweepTimestamp: sequence.input.sweep.timestamp,
+      referenceTimestamp: referenceCandle.timestamp,
+      sweepTimestamp: sweepCandle.timestamp,
       retestTimestamp: evidence.ltf.retestTimestamp,
+      candleGeometry: {
+        reference: candleSnapshot(referenceCandle),
+        sweep: candleSnapshot(sweepCandle),
+        distribution: distributionCandles.map(candleSnapshot),
+        sweepBeyondReference: side === "BUY"
+          ? Number((referenceCandle.low - sweepCandle.low).toFixed(6))
+          : Number((sweepCandle.high - referenceCandle.high).toFixed(6)),
+        sweepCloseReclaimDepth: side === "BUY"
+          ? Number((sweepCandle.close - referenceCandle.low).toFixed(6))
+          : Number((referenceCandle.high - sweepCandle.close).toFixed(6)),
+        referenceRange: Number((referenceCandle.high - referenceCandle.low).toFixed(6)),
+        sweepRangeToReferenceRange: referenceCandle.high > referenceCandle.low
+          ? Number(((sweepCandle.high - sweepCandle.low) /
+            (referenceCandle.high - referenceCandle.low)).toFixed(4)) : null,
+        entryToReferenceRangePct: referenceCandle.high > referenceCandle.low
+          ? Number(((signal.entry - referenceCandle.low) /
+            (referenceCandle.high - referenceCandle.low) * 100).toFixed(2)) : null
+      },
       ltfSweepConfirmationTimestamp: killZoneTimestamp,
       entry: signal.entry, stopLoss: signal.stopLoss, targets: signal.targets,
       stopSource: signal.stopLoss === sweepStop ? "SWEEP_EXTREME" : "MSS_STRUCTURE",
@@ -353,6 +384,13 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     entryClassification,
     riskAudit, targetOutcomes: targetSummary, waitReasons: reasons,
     sampleTrades: trades.slice(0, 5),
+    largestRiskTrades: [...trades].sort((a, b) => b.riskDistance - a.riskDistance)
+      .slice(0, 10).map(t => ({
+        model: t.model, mode: t.mode, htf: t.htf, ltf: t.ltf, side: t.side,
+        referenceTimestamp: t.referenceTimestamp, sweepTimestamp: t.sweepTimestamp,
+        entry: t.entry, stopLoss: t.stopLoss, riskDistance: t.riskDistance,
+        rrToTp2: t.rrToTp2, candleGeometry: t.candleGeometry
+      })),
     tradeKeys: trades.map(t => t.sweepTimestamp)
   };
 }
@@ -439,7 +477,11 @@ try {
   ]));
   const modelOverlapAudit = {
     note: "Model counts are overlapping candidates, not independent trades. This coverage audit does not choose a winning model or remove signals from model-specific outcome results.",
-    pairCoverage: overlapAdjustedCoverage
+    pairCoverage: overlapAdjustedCoverage,
+    sharedSweepExamples: [...overlapGroups.entries()]
+      .filter(([, set]) => set.size > 1)
+      .slice(0, 100)
+      .map(([key, set]) => ({ key, models: [...set].sort() }))
   };
   console.log("CRT_MODEL_OVERLAP_ADJUSTED_COVERAGE " + JSON.stringify(modelOverlapAudit));
   console.log("CRT_MODEL_OVERLAP_REPORT " + JSON.stringify(overlapStats));
@@ -470,6 +512,8 @@ try {
       "Each target scenario models 50% realized at +1R then the remaining half to its selected target; targets below +1R close the full position before the partial milestone.",
       "TP3 is not available unless external liquidity is explicitly provided; this dataset run does not infer it.",
       "No minimum stop-distance/tick-size filter is applied because the source-to-broker point-size and contract specifications are unknown; unusually large R multiples require separate broker tick-size and execution review.",
+      "Each counted trade now carries the exact reference, sweep, and distribution candle OHLC geometry plus sweep depth, reclaim depth, and entry location within the reference range. Largest-risk examples are emitted per model/timeframe pair for manual structural review.",
+      "Shared sweep examples list the exact model overlaps for the same mode/timeframe pair. They remain separate model outcomes and must not be summed as independent opportunities.",
       "Optional daily bias, weekly context, key-level confluence, range-quality, and historical news filters are not enabled."
     ],
     totals: results.reduce((acc, r) => {

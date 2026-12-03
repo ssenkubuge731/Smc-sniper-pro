@@ -10,7 +10,7 @@ on:
       - '.github/workflows/smc-historical-replay.yml'
   workflow_dispatch:
 concurrency:
-  group: smc-historical-replay-\${{ github.ref }}
+  group: smc-historical-replay-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   replay:
@@ -26,10 +26,10 @@ jobs:
         run: |
           mkdir -p data/raw reports
           for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
-            file="xauusd_bid_m1_2025_\${month}.csv"
-            url="https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/\${file}"
-            curl --fail --location --retry 3 --retry-delay 2 "$url" --output "data/raw/\${file}"
-            test -s "data/raw/\${file}"
+            file="xauusd_bid_m1_2025_${month}.csv"
+            url="https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/${file}"
+            curl --fail --location --retry 3 --retry-delay 2 "$url" --output "data/raw/${file}"
+            test -s "data/raw/${file}"
           done
           head -n 1 data/raw/xauusd_bid_m1_2025_01.csv > data/raw/xauusd_m1_2025.csv
           for file in data/raw/xauusd_bid_m1_2025_*.csv; do

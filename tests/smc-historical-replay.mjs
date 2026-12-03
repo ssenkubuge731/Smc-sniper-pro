@@ -46,12 +46,22 @@ function higherTimeframeBias(h1,signalCloseTime){
 // Build the completed-candle signal stream once; all basket experiments reuse it.
 function buildScalpSignalCache(m1,m5){
   engine.state.lastPublished.clear();
-  const events=new Map(),m5IndexByTime=new Map(m5.map((bar,index)=>[bar.time,index]));
+  const events=new Map(),invalidations=new Map(),lastConfirmedSide=new Map(),m5IndexByTime=new Map(m5.map((bar,index)=>[bar.time,index]));
   const add=(i,timeframe,label,history,bar)=>{
     if(history.length<80)return;
     const key="XAUUSD|"+timeframe,before=engine.state.lastPublished.get(key);
     const record=engine.evaluate("XAUUSD",timeframe,history,"scalping");
     const after=engine.state.lastPublished.get(key);
+    // Opposite confirmed direction on the same entry timeframe invalidates
+    // existing positions from that timeframe. This is an exceptional exit.
+    if(record?.confirmed&&["BUY","SELL"].includes(record.side)){
+      const priorSide=lastConfirmedSide.get(timeframe);
+      if(priorSide&&priorSide!==record.side){
+        if(!invalidations.has(i))invalidations.set(i,[]);
+        invalidations.get(i).push({timeframe:label,side:record.side});
+      }
+      lastConfirmedSide.set(timeframe,record.side);
+    }
     if(!record||!record.tradeReady||before===after||!["BUY","SELL"].includes(record.side))return;
     if(!events.has(i))events.set(i,[]);
     events.get(i).push({timeframe,label,record,bar});
@@ -66,15 +76,32 @@ function buildScalpSignalCache(m1,m5){
     if(i>79&&i%50000===0)console.error("Scalp signal cache:",i,"/",m1.length);
   }
   console.error("Scalp signal cache complete:",events.size,"M1 close timestamps with qualified events");
+  events.invalidations=invalidations;
   return events;
 }
 
 function scalpBasketReplay(m1,h1,signalCache,useDirectionFilter=false,options={}){
   const maxEntries=2,open=[],closed=[],seen=new Set();
   let blockedOpposing=0,blockedCapacity=0,blockedByH1Trend=0,blockedBySweep=0,blockedAddOnConfirmation=0,signals={m1:0,m5:0};
+  let structurallyInvalidatedPositions=0,structuralExitGross=0;
+  const structuralExits=[];
   let maxOpen=0;
   for(let i=79;i<m1.length;i++){
     const quote=m1[i].close,bar=m1[i];
+    // Only the position's originating timeframe can invalidate it.
+    for(const reversal of signalCache.invalidations?.get(i)||[]){
+      const keep=[];
+      for(const position of open){
+        if(position.tf===reversal.timeframe&&position.side!==reversal.side){
+          const pnl=position.side==="BUY"?quote-position.entry:position.entry-quote;
+          structuralExits.push({opened:position.time,closed:bar.time,side:position.side,timeframe:position.tf,
+            grossPriceUnits:Number(pnl.toFixed(5)),reason:"Opposite confirmed SMC direction on originating timeframe"});
+          structurallyInvalidatedPositions++;
+          structuralExitGross+=pnl;
+        }else keep.push(position);
+      }
+      open.splice(0,open.length,...keep);
+    }
     if(open.length&&open.every(p=>p.side==="BUY"?quote>p.entry:quote<p.entry)){
       const positions=open.splice(0);
       const gross=positions.reduce((sum,p)=>sum+(p.side==="BUY"?quote-p.entry:p.entry-quote),0);
@@ -108,12 +135,14 @@ function scalpBasketReplay(m1,h1,signalCache,useDirectionFilter=false,options={}
     lastQuote:Number(lastQuote.toFixed(5)),grossUnrealized:Number((p.side==="BUY"?lastQuote-p.entry:p.entry-lastQuote).toFixed(5)),
     ageMinutes:Number(((m1.at(-1).time-p.time)/60).toFixed(1))}));
   const grossTotal=closed.reduce((sum,b)=>sum+b.grossPriceUnits,0);
-  return {rule:"Close the entire selected-symbol SMC basket only when every open position is individually profitable at the same M1 close quote.",
+  return {rule:"Normal close: close the entire selected-symbol SMC basket only when every open position is individually profitable at the same M1 close quote. Exception: a confirmed opposite direction on the originating timeframe closes that position.",
     assumptions:{entry:"confirmed M1/M5 signal candle close",quote:"completed M1 close only",multipleEntries:true,maxSimultaneousEntries:maxEntries,
       opposingSignals:"blocked while a basket is open",
       higherTimeframeDirectionFilter:useDirectionFilter?"completed H1 rolling six-vs-six average highs and lows; neutral H1 allows both directions":"disabled baseline",
-      fixedSLTP:false,feesIncluded:false,spreadIncluded:false,slippageIncluded:false},
-    signals,closedBaskets:closed.length,closedPositions:closed.reduce((n,b)=>n+b.positions,0),
+      fixedSLTP:false,structuralInvalidationExit:"confirmed opposite SMC direction on originating timeframe",feesIncluded:false,spreadIncluded:false,slippageIncluded:false},
+    signals,closedBaskets:closed.length,closedPositions:closed.reduce((n,b)=>n+b.positions,0)+structurallyInvalidatedPositions,
+    structurallyInvalidatedPositions,structuralExitGrossPriceUnits:Number(structuralExitGross.toFixed(5)),structuralExits,
+    grossRealizedAllExitsPriceUnits:Number((grossTotal+structuralExitGross).toFixed(5)),
     unresolvedPositions,unresolvedMarkToMarketPriceUnits:Number(unresolvedMarkToMarket.toFixed(5)),unresolvedDetails,
     blockedOpposingSignals:blockedOpposing,blockedByCapacity:blockedCapacity,blockedByH1Trend,blockedBySweep,blockedAddOnConfirmation,maxOpenPositions:maxOpen,
     grossBasketPriceUnits:Number(grossTotal.toFixed(5)),
@@ -121,7 +150,7 @@ function scalpBasketReplay(m1,h1,signalCache,useDirectionFilter=false,options={}
     averageHoldMinutes:closed.length?Number((closed.reduce((n,b)=>n+b.holdMinutes,0)/closed.length).toFixed(2)):null,
     minimumBreakEvenAdverseCostPerPosition:closed.length?Number(Math.min(...closed.map(b=>b.breakEvenAdverseCostPerPosition)).toFixed(5)):null,
     sampleClosedBaskets:closed.slice(0,10),
-    caveat:"Research approximation, not a tick-accurate broker replay. BID-only data cannot establish ASK-side spread, commissions or slippage. Gross price-unit totals are not account-currency profit or a verified win rate."};
+    caveat:"Research approximation, not a tick-accurate broker replay. Structural exits require an opposite confirmed signal on the originating timeframe. BID-only data cannot establish ASK-side spread, commissions or slippage. Gross price-unit totals are not account-currency profit or a verified win rate."};
 }
 
 const scalpSignalCache=buildScalpSignalCache(series["1m"],series["5m"]);

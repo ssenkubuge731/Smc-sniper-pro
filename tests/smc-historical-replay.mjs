@@ -20,17 +20,36 @@ function scalp(candles,tf){const hs=[5,10,20],out={};for(const n of hs)out[n]={o
 
 report.modes.scalping={frames:{"1m":scalp(series["1m"],"1m"),"5m":scalp(series["5m"],"5m")}};
 
+// Research-only direction filter. Uses only completed H1 candles available
+// at the signal close; it does not alter the production SMC engine.
+function higherTimeframeBias(h1,signalCloseTime){
+  let left=0,right=h1.length-1,index=-1;
+  while(left<=right){
+    const mid=(left+right)>>1;
+    if(h1[mid].time+3600<=signalCloseTime){index=mid;left=mid+1;}
+    else right=mid-1;
+  }
+  if(index<11)return "NEUTRAL";
+  const prior=h1.slice(index-11,index-5),recent=h1.slice(index-5,index+1);
+  const avg=(bars,key)=>bars.reduce((sum,b)=>sum+Number(b[key]),0)/bars.length;
+  const priorHigh=avg(prior,"high"),recentHigh=avg(recent,"high");
+  const priorLow=avg(prior,"low"),recentLow=avg(recent,"low");
+  if(recentHigh>priorHigh&&recentLow>priorLow)return "BULLISH";
+  if(recentHigh<priorHigh&&recentLow<priorLow)return "BEARISH";
+  return "NEUTRAL";
+}
+
 // Exact SMC scalp basket rule, replayed on completed M1 close quotes.
 // Defaults mirror index.html: multipleEntries checked and maxTrades=2.
 // Entry price is the confirmed timeframe candle close, as recordCandidateSignal stores.
 // Basket exits are evaluated once per completed M1 close (MT5-style approximation).
-function scalpBasketReplay(m1,m5){
+function scalpBasketReplay(m1,m5,h1,useDirectionFilter=false){
   engine.state.lastPublished.clear();
   const maxEntries=2,open=[],closed=[],seen=new Set();
   // Map completed M5 candle open-times to their actual array indices.
   // Epoch/300 is a timestamp bucket, NOT an array index.
   const m5IndexByTime=new Map(m5.map((bar,index)=>[bar.time,index]));
-  let blockedOpposing=0,blockedCapacity=0,signals={m1:0,m5:0};
+  let blockedOpposing=0,blockedCapacity=0,blockedByH1Trend=0,signals={m1:0,m5:0};
   let maxOpen=0;
   const addSignal=(timeframe,signalLabel,history,bar)=>{
     if(history.length<80)return;
@@ -42,9 +61,12 @@ function scalpBasketReplay(m1,m5){
     const key=timeframe+"|"+String(bar.time);
     if(seen.has(key))return;
     seen.add(key);signals[signalLabel]++;
+    const signalCloseTime=Number(bar.time)+(timeframe==="1m"?60:300);
+    const h1Bias=higherTimeframeBias(h1,signalCloseTime);
+    if(useDirectionFilter&&((h1Bias==="BULLISH"&&record.side==="SELL")||(h1Bias==="BEARISH"&&record.side==="BUY"))){blockedByH1Trend++;return;}
     if(open.length&&open[0].side!==record.side){blockedOpposing++;return;}
     if(open.length>=maxEntries){blockedCapacity++;return;}
-    open.push({time:bar.time,side:record.side,entry:record.tradePlan.entry,tf:timeframe});
+    open.push({time:bar.time,side:record.side,entry:record.tradePlan.entry,tf:timeframe,h1Bias});
     maxOpen=Math.max(maxOpen,open.length);
   };
   for(let i=79;i<m1.length;i++){
@@ -78,10 +100,10 @@ function scalpBasketReplay(m1,m5){
   const grossTotal=closed.reduce((sum,b)=>sum+b.grossPriceUnits,0);
   return {rule:"Close the entire selected-symbol SMC basket only when every open position is individually profitable at the same M1 close quote.",
     assumptions:{entry:"confirmed M1/M5 signal candle close",quote:"completed M1 close only",multipleEntries:true,maxSimultaneousEntries:maxEntries,
-      opposingSignals:"blocked while a basket is open",fixedSLTP:false,feesIncluded:false,spreadIncluded:false,slippageIncluded:false},
+      opposingSignals:"blocked while a basket is open",higherTimeframeDirectionFilter:useDirectionFilter?"completed H1 rolling six-vs-six average highs and lows; neutral H1 allows both directions":"disabled baseline",fixedSLTP:false,feesIncluded:false,spreadIncluded:false,slippageIncluded:false},
     signals,closedBaskets:closed.length,closedPositions:closed.reduce((n,b)=>n+b.positions,0),
     unresolvedPositions,unresolvedMarkToMarketPriceUnits:Number(unresolvedMarkToMarket.toFixed(5)),unresolvedDetails,
-    blockedOpposingSignals:blockedOpposing,blockedByCapacity:blockedCapacity,maxOpenPositions:maxOpen,
+    blockedOpposingSignals:blockedOpposing,blockedByCapacity:blockedCapacity,blockedByH1Trend, maxOpenPositions:maxOpen,
     grossBasketPriceUnits:Number(grossTotal.toFixed(5)),
     averagePositionsPerClosedBasket:closed.length?Number((closed.reduce((n,b)=>n+b.positions,0)/closed.length).toFixed(2)):0,
     averageHoldMinutes:closed.length?Number((closed.reduce((n,b)=>n+b.holdMinutes,0)/closed.length).toFixed(2)):null,
@@ -90,6 +112,7 @@ function scalpBasketReplay(m1,m5){
     caveat:"Research approximation, not a tick-accurate broker replay. BID-only data cannot establish ASK-side spread, commissions or slippage. Gross price-unit totals are not account-currency profit or a verified win rate."};
 }
 report.modes.scalping.basketReplay=scalpBasketReplay(series["1m"],series["5m"]);
+report.modes.scalping.directionFilterExperiment={definition:"Block SELL only when completed H1 structure proxy is bullish; block BUY only when completed H1 structure proxy is bearish; neutral H1 allows both. H1 bias compares mean highs and mean lows of the latest six completed candles against the preceding six completed candles.",basketReplay:scalpBasketReplay(series["1m"],series["5m"],series["1h"],true)};
 function intradayReplay(candles){
   const warmup=80,horizon=30,trades=[];let wins=0,losses=0,ambiguous=0;
   for(let i=warmup;i<candles.length-horizon;i++){

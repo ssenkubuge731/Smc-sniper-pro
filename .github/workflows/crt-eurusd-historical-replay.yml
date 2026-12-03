@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - review/crt-entry-models-optional-zones-20261203
+      - review/crt-live-forward-monitor-20261204
   pull_request:
     branches:
       - main
+      - review/crt-entry-models-optional-zones-20261203
   workflow_dispatch:
 
 permissions:

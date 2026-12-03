@@ -325,6 +325,66 @@ function evaluateCRTForSymbol(symbol) {
     ltfOptions:{pivotLeft,pivotRight,minimumDisplacementBodyRatio:ratio}
   });
   renderCrtResult(result,symbol);
+  recordCrtForwardSignal(result,{symbol,model:valueOf("crtModel"),mode:valueOf("crtMode"),
+    htf:valueOf("crtHTF"),ltf:valueOf("crtLTF"),session:valueOf("crtSession"),
+    pivotLeft,pivotRight,displacementRatio:ratio});
+}
+const CRT_FORWARD_KEY="smcSniperProCrtForwardLedgerV1";
+const CRT_FORWARD_LIMIT=500;
+function readCrtForwardLedger(){
+  try{const rows=JSON.parse(localStorage.getItem(CRT_FORWARD_KEY)||"[]");return Array.isArray(rows)?rows:[];}
+  catch{return [];}
+}
+function saveCrtForwardLedger(rows){
+  try{localStorage.setItem(CRT_FORWARD_KEY,JSON.stringify(rows.slice(0,CRT_FORWARD_LIMIT)));}
+  catch{setText("crtForwardStatus","Browser storage is full; forward records could not be saved.");}
+}
+function renderCrtForwardLedger(){
+  const rows=readCrtForwardLedger(),box=$("crtForwardLedger");if(!box)return;
+  box.replaceChildren();
+  if(!rows.length)box.textContent="No confirmed CRT signals recorded yet.";
+  rows.slice(0,30).forEach(row=>{
+    const item=document.createElement("div");item.className="result-item";
+    item.textContent=new Date(row.createdAt).toLocaleString()+" • "+row.symbol+" • "+row.model+" • "+row.side+
+      " • Entry "+formatPrice(row.entry)+" • SL "+formatPrice(row.stop)+" • TP2 "+formatPrice(row.target)+
+      " • "+row.outcome+" • MFE "+row.mfeR.toFixed(2)+"R / MAE "+row.maeR.toFixed(2)+"R";
+    box.appendChild(item);
+  });
+  const wins=rows.filter(x=>x.outcome==="TP2").length,losses=rows.filter(x=>x.outcome==="STOP").length;
+  const open=rows.filter(x=>x.outcome==="OPEN").length;
+  setText("crtForwardStatus","Records "+rows.length+" • TP2 "+wins+" • SL "+losses+" • Open "+open+
+    ". Tick-feed observations only; no broker orders. Not a profitability claim.");
+}
+function recordCrtForwardSignal(result,ctx){
+  if(!result||!["BUY","SELL"].includes(String(result.signal||"").toUpperCase()))return;
+  const side=String(result.signal).toUpperCase(),entry=Number(result.entry),stop=Number(result.stopLoss);
+  const target=Number(result.targets?.tp2);
+  if(!Number.isFinite(entry)||!Number.isFinite(stop)||!Number.isFinite(target)||
+    (side==="BUY"&&(stop>=entry||target<=entry))||(side==="SELL"&&(stop<=entry||target>=entry)))return;
+  const rows=readCrtForwardLedger(),key=[ctx.symbol,ctx.model,side,entry,stop,target].join("|");
+  if(rows.some(row=>row.key===key&&Date.now()-row.createdAt<6*60*60*1000))return;
+  rows.unshift({key,createdAt:Date.now(),symbol:ctx.symbol,model:ctx.model,mode:ctx.mode,htf:ctx.htf,ltf:ctx.ltf,
+    session:ctx.session,side,entry,stop,target,risk:Math.abs(entry-stop),pivotLeft:ctx.pivotLeft,
+    pivotRight:ctx.pivotRight,displacementRatio:ctx.displacementRatio,outcome:"OPEN",
+    resolvedAt:null,exitPrice:null,mfeR:0,maeR:0});
+  saveCrtForwardLedger(rows);renderCrtForwardLedger();
+  setText("crtForwardStatus","Confirmed CRT signal logged. Tracking ticks only; no order sent.");
+}
+function updateCrtForwardOutcomes(symbol,quote,epoch){
+  if(!Number.isFinite(quote))return;
+  const rows=readCrtForwardLedger();let changed=false,tracked=false;
+  rows.forEach(row=>{
+    if(row.symbol!==symbol||row.outcome!=="OPEN")return;
+    tracked=true;
+    const fav=row.side==="BUY"?(quote-row.entry)/row.risk:(row.entry-quote)/row.risk;
+    const adv=row.side==="BUY"?(row.entry-quote)/row.risk:(quote-row.entry)/row.risk;
+    row.mfeR=Math.max(row.mfeR,fav);row.maeR=Math.max(row.maeR,adv);
+    const stopHit=row.side==="BUY"?quote<=row.stop:quote>=row.stop;
+    const targetHit=row.side==="BUY"?quote>=row.target:quote<=row.target;
+    if(stopHit||targetHit){row.outcome=stopHit?"STOP":"TP2";row.resolvedAt=epoch;row.exitPrice=quote;changed=true;}
+  });
+  if(tracked)saveCrtForwardLedger(rows);
+  if(changed)renderCrtForwardLedger();
 }
 function requestCrtFeedsForSelectedMarkets() {
   if(!tradingState.running||!checked("crtEnabled"))return;
@@ -942,6 +1002,7 @@ function handleDerivMessage(data) {
 
     if (symbol && Number.isFinite(quote)) {
       tradingState.lastPrices[symbol] = quote;
+      updateCrtForwardOutcomes(symbol,quote,Number(data.tick.epoch)||Math.floor(Date.now()/1000));
       updateMarketPrice(symbol, quote);
     }
   }
@@ -3896,6 +3957,7 @@ function initApp() {
 
   // CRT has its own independent mode, model and timeframe pair.
   refreshCrtTimeframes();
+  renderCrtForwardLedger();
   $("crtMode")?.addEventListener("change",refreshCrtTimeframes);
   $("crtHTF")?.addEventListener("change",refreshCrtTimeframes);
   $("crtEnabled")?.addEventListener("change",()=>{

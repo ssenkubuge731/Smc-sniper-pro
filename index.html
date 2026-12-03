@@ -188,13 +188,17 @@
       <option value="LONDON_CLOSE">London Close (10:00–12:00 NY)</option>
     </select>
     <label for="crtPivotLeft">Swing pivot candles to the left (required)</label>
-    <input id="crtPivotLeft" type="number" min="1" max="10" step="1" placeholder="Enter approved value">
+    <input id="crtPivotLeft" type="number" min="1" max="10" step="1" value="2">
     <label for="crtPivotRight">Swing pivot candles to the right (required)</label>
-    <input id="crtPivotRight" type="number" min="1" max="10" step="1" placeholder="Enter approved value">
+    <input id="crtPivotRight" type="number" min="1" max="10" step="1" value="2">
     <label for="crtDisplacementRatio">Minimum displacement body / candle range (0–1, required)</label>
-    <input id="crtDisplacementRatio" type="number" min="0.01" max="1" step="0.01" placeholder="Enter approved value">
+    <input id="crtDisplacementRatio" type="number" min="0.01" max="1" step="0.01" value="0.60">
     <button id="crtAnalyseNow" class="primary" type="button">Analyse CRT selected market</button>
+    <p class="muted">Forward-monitor thresholds are provisional observation settings only: 2 left pivots, 2 right pivots, 0.60 displacement. They are not approved permanent CRT rules.</p>
     <div id="crtSignalResult" class="result-item">CRT is disabled. Enable it to request its own market data and analyse.</div>
+    <h4>CRT live forward-test ledger</h4>
+    <p id="crtForwardStatus" class="muted">Not connected. Records are stored locally in this browser; keep the page open during monitoring.</p>
+    <div id="crtForwardLedger">No confirmed CRT signals recorded yet.</div>
   </div>
 
   <div class="panel" id="newsTradingPanel">

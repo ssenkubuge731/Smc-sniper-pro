@@ -22,7 +22,7 @@ const HTF_WINDOW = 16;
 const LTF_CONFIRMATION_HORIZON_MS = { SCALPING: 2 * 3600000, INTRADAY: 6 * 3600000 };
 function confirmationHorizonMs(mode, htfName, ltfName) {
   if (htfName === "D1" && ltfName === "H1") return 48 * 3600000;
-  if (htfName === "D1" && ltfName === "M15") return 24 * 3600000;
+  if (htfName === "D1" && ltfName === "H4") return 24 * 3600000;
   if (htfName === "H4" && ltfName === "M15") return 12 * 3600000;
   return LTF_CONFIRMATION_HORIZON_MS[mode];
 }
@@ -453,9 +453,9 @@ try {
     { mode: "SCALPING", htfName: "M15", ltfName: "M1", htfBars: m15, ltfBars: m1 },
     { mode: "SCALPING", htfName: "H1", ltfName: "M5", htfBars: h1, ltfBars: m5 },
     { mode: "INTRADAY", htfName: "H4", ltfName: "M15", htfBars: h4, ltfBars: m15 },
-    { mode: "INTRADAY", htfName: "H4", ltfName: "M5", htfBars: h4, ltfBars: m5 },
+    { mode: "INTRADAY", htfName: "H4", ltfName: "H1", htfBars: h4, ltfBars: h1 },
     { mode: "INTRADAY", htfName: "D1", ltfName: "H1", htfBars: d1, ltfBars: h1 },
-    { mode: "INTRADAY", htfName: "D1", ltfName: "M15", htfBars: d1, ltfBars: m15 }
+    { mode: "INTRADAY", htfName: "D1", ltfName: "H4", htfBars: d1, ltfBars: h4 }
   ];
   const results = [];
   for (const pair of pairs) {
@@ -526,7 +526,7 @@ try {
       targets: "TP1 equilibrium, TP2 opposite reference range extreme, TP3 external liquidity only when present in input (not supplied by this dataset scan). Research outcome accounting realizes 50% at +1R then follows the selected target with the runner; a target below +1R closes the full position first.",
       minimumRR: "Engine default minimum 2R to TP2.",
       sessions: "New York London Open 02:00-05:00 and NY AM 07:00-10:00 only; IANA America/New_York handles DST.",
-      ltfConfirmation: "Exploratory pivotLeft=2, pivotRight=2, displacement body/range=0.60; confirmation windows: default 2h Scalping/6h Intraday, H4->M15 12h, D1->M15 24h, D1->H1 48h. These are research assumptions, not user-approved permanent strategy thresholds.",
+      ltfConfirmation: "Exploratory pivotLeft=2, pivotRight=2, displacement body/range=0.60; confirmation windows: default 2h Scalping/6h Intraday, H4->M15 12h, D1->H4 24h, D1->H1 48h. These are research assumptions, not user-approved permanent strategy thresholds.",
       maxHolding: "Scalping 24 hours; Intraday 5 calendar days. Research horizons only, not CRT strategy rules.",
       duplicateControl: "At most one counted trade per model/timeframe pair/sweep timestamp; repeated rolling-window detections of the same sweep are deduplicated.",
       news: "Historical high-impact news data not available; news filter is not simulated.",

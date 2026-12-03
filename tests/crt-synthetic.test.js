@@ -263,15 +263,16 @@ assert.equal(rawEvaluateCRT({
 // Approved CRT timeframe pairings are explicit and mode-specific.
 for (const [mode, htf, ltf] of [
   ["SCALPING", "M15", "M1"], ["SCALPING", "H1", "M5"],
-  ["INTRADAY", "H4", "M15"], ["INTRADAY", "H4", "M5"],
-  ["INTRADAY", "D1", "H1"], ["INTRADAY", "D1", "M15"]
+  ["INTRADAY", "H4", "M15"], ["INTRADAY", "H4", "H1"],
+  ["INTRADAY", "D1", "H1"], ["INTRADAY", "D1", "H4"]
 ]) {
   assert.equal(validateCRTTimeframePair(mode, htf, ltf).valid, true,
     `approved pairing ${mode} ${htf}->${ltf}`);
 }
 for (const [mode, htf, ltf] of [
   ["SCALPING", "M15", "M5"], ["SCALPING", "H4", "M1"],
-  ["INTRADAY", "D1", "M5"], ["INTRADAY", "H1", "M5"],
+  ["INTRADAY", "D1", "M5"], ["INTRADAY", "H4", "M5"],
+  ["INTRADAY", "D1", "M15"], ["INTRADAY", "H1", "M5"],
   ["SWING", "D1", null], ["SWING", "W1", null], ["SWING", "W1", "H4"], ["UNKNOWN", "H4", "M5"]
 ]) {
   assert.equal(validateCRTTimeframePair(mode, htf, ltf).valid, false,

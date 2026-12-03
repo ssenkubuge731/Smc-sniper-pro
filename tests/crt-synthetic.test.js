@@ -324,6 +324,33 @@ assert.equal(buy.targets.tp2, 110);
 assert.equal(buy.targets.tp3, 118);
 assert.equal(buy.execution, "SIGNAL_ONLY_DEMO");
 
+// FVG/OB is optional when a selected entry method supplies an explicit price.
+// This case deliberately has no entryZone and no retest timestamp.
+const zoneFreeLtfBuy = {
+  mss: "BULLISH", brokenSwingHigh: 102, close: 103, displacement: true,
+  mssTimestamp: 4, displacementTimestamp: 5, entryPrice: 102
+};
+const zoneFreeBuy = evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: zoneFreeLtfBuy, options: { requireEntryZone: false }
+});
+assert.equal(zoneFreeBuy.signal, "BUY");
+assert.equal(zoneFreeBuy.entry, 102);
+assert.equal(zoneFreeBuy.entryZone, null);
+assert.equal(zoneFreeBuy.entryConfirmation, "EXPLICIT_ENTRY_PRICE_NO_ZONE");
+assert.equal(zoneFreeBuy.reason, "CRT_SWEEP_MSS_DISPLACEMENT_ENTRY_CONFIRMED");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: { ...zoneFreeLtfBuy, entryPrice: undefined },
+  options: { requireEntryZone: false }
+}).reason, "INVALID_ENTRY_OR_STOP_GEOMETRY",
+  "zone-free entries must still provide an explicit entry price");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, killZoneValid: true,
+  ltf: zoneFreeLtfBuy
+}).reason, "ENTRY_ZONE_RETEST_NOT_CONFIRMED",
+  "legacy/default engine behavior continues to require a zone unless explicitly disabled");
+
 const sell = evaluateCRT({
   reference: ref, sweep: sellSweep, killZoneValid: true, ltf: goodLtfSell,
   nextSellSideLiquidity: 92, options: { minimumRR: 2 }
@@ -348,7 +375,7 @@ assert.equal(evaluateCRT({
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true,
   ltf: { ...goodLtfBuy, entryZone: { ...goodLtfBuy.entryZone, retested: false } }
-}).reason, "FVG_OR_OB_RETEST_NOT_CONFIRMED");
+}).reason, "ENTRY_ZONE_RETEST_NOT_CONFIRMED");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, killZoneValid: true, ltf: goodLtfBuy,
   options: { requireDailyBias: true }, dailyBias: "SELL"

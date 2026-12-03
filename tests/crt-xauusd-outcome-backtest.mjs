@@ -251,7 +251,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     if (validMssStop) for (const key of ["tp1", "tp2", "tp3"]) {
       const price = signal.targets?.[key];
       if (!Number.isFinite(price)) continue;
-      mssStopTargets[key] = resolveTargetOutcome({
+      mssStopTargets[key] = resolveHalfAtOneROutcome({
         candles: afterRetest, side: signal.signal, entry: signal.entry,
         stopLoss: mssStop, target: price, entryCandle,
         maxHoldingMs: HOLDING_HORIZON_MS[mode], startTimestamp: retestMs

@@ -22,7 +22,12 @@ assert.match(app,/function completedCrtCandles/);
 assert.match(app,/c\.epoch\+seconds<=now/,"only market-time completed candles reach CRT");
 assert.match(app,/selected\.length!==1/,"CRT result requires one explicit selected symbol");
 assert.match(app,/minimumDisplacementBodyRatio:ratio/);
+assert.match(app,/recordCrtForwardSignal/);
+assert.match(app,/updateCrtForwardOutcomes/);
 assert.match(app,/DEMO ANALYSIS ONLY • NO ORDER EXECUTION/);
+assert.match(html,/value="0.60"/);
+assert.match(html,/crtForwardLedger/);
+assert.match(html,/provisional observation settings only/);
 assert.match(html,/DEMO MODE/);
 assert.match(app,/LIVE TRADING LOCKED/);
 // Execute the three production scripts in a browser-like context with no CommonJS module.

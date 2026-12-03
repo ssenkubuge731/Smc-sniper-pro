@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 concurrency:
   # Push and pull_request events for the same source branch share one run group.
-  group: smc-historical-replay-${{ github.event.pull_request.head.ref || github.ref }}
+  group: smc-historical-replay-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
   replay:

@@ -58,8 +58,8 @@ const ambiguousEntry = resolveTargetOutcome({
   entry: 100, stopLoss: 95, target: 110, startTimestamp: 1,
   entryCandle: bar(2, 100, 111, 94, 105)
 });
-assert.equal(ambiguousEntry.outcome, "AMBIGUOUS_ENTRY_BAR_STOP_FIRST");
-assert.equal(ambiguousEntry.resultR, -1);
+assert.equal(ambiguousEntry.outcome, "AMBIGUOUS_ENTRY_BAR");
+assert.equal(ambiguousEntry.resultR, undefined);
 
 const beyondHorizon = resolveTargetOutcome({
   candles: [bar(20, 100, 111, 99, 110)], side: "BUY",
@@ -74,9 +74,10 @@ assert.equal(summary.losses, 1);
 assert.equal(summary.ambiguousStopFirst, 1);
 assert.equal(summary.ambiguousEntryBar, 1);
 assert.equal(summary.openAtHorizon, 1);
-assert.equal(summary.resolved, 4);
-assert.equal(summary.winRatePct, 25);
-assert.equal(summary.expectancyR, -0.55);
+assert.equal(summary.resolved, 3);
+assert.equal(summary.ambiguousEntryBar, 1);
+assert.equal(summary.winRatePct, 33.33);
+assert.equal(summary.expectancyR, -0.6667);
 assert.equal(summary.invalid, 0);
 console.log("CRT backtest outcome accounting tests passed");
 
@@ -130,8 +131,8 @@ const ambiguousPartialBar = resolveHalfAtOneROutcome({
   candles: [bar(2, 100, 106, 94, 101)], side: "BUY", entry: 100,
   stopLoss: 95, target: 110, startTimestamp: 1
 });
-assert.equal(ambiguousPartialBar.outcome, "LOSS");
-assert.equal(ambiguousPartialBar.resultR, -1); // stop-first, partial not credited
+assert.equal(ambiguousPartialBar.outcome, "AMBIGUOUS_ENTRY_BAR");
+assert.equal(ambiguousPartialBar.resultR, undefined); // fill/stop order unresolved
 console.log("CRT partial-at-1R outcome tests passed");
 
 const sameBarMilestoneAndTarget = resolveHalfAtOneROutcome({

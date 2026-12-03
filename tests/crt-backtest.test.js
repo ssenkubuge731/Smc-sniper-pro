@@ -141,3 +141,17 @@ const sameBarMilestoneAndTarget = resolveHalfAtOneROutcome({
 assert.equal(sameBarMilestoneAndTarget.resultR, 1.5);
 assert.equal(sameBarMilestoneAndTarget.partialAtOneR, true);
 assert.equal(sameBarMilestoneAndTarget.ambiguous, true);
+
+
+// Regression: a +1R partial followed by the original stop is a resolved
+// break-even outcome, not an invalid trade.
+const partialStopSummary = summarizeOutcomes([partialThenStop, partialThenTarget]);
+assert.equal(partialStopSummary.trades, 2);
+assert.equal(partialStopSummary.partialStops, 1);
+assert.equal(partialStopSummary.wins, 1);
+assert.equal(partialStopSummary.resolved, 2);
+assert.equal(partialStopSummary.winRatePct, 50);
+assert.equal(partialStopSummary.expectancyR, 0.75);
+assert.equal(partialStopSummary.grossR, 1.5);
+assert.equal(partialStopSummary.invalid, 0);
+console.log("CRT partial-stop summary regression passed");

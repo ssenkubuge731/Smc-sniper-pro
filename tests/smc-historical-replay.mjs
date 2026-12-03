@@ -12,7 +12,7 @@ function epoch(v){const n=Number(v);if(Number.isFinite(n)&&n>0)return n>1e12?Mat
 const m1=[];for(let i=1;i<raw.length;i++){const a=split(raw[i]),time=epoch(a[ti]),b={time,open:Number(a[oi]),high:Number(a[hi]),low:Number(a[li]),close:Number(a[ci])};if(Number.isFinite(time)&&[b.open,b.high,b.low,b.close].every(Number.isFinite)&&b.high>=b.low)m1.push(b);}
 m1.sort((a,b)=>a.time-b.time);if(m1.length<1000)throw new Error("Too few valid OHLC rows: "+m1.length);
 function aggregate(bars,secs){const out=[];let cur=null,key=null;for(const b of bars){const k=Math.floor(b.time/secs)*secs;if(k!==key){if(cur)out.push(cur);key=k;cur={time:k,open:b.open,high:b.high,low:b.low,close:b.close};}else{cur.high=Math.max(cur.high,b.high);cur.low=Math.min(cur.low,b.low);cur.close=b.close;}}if(cur)out.push(cur);return out;}
-const window={dispatchEvent(){}};vm.runInNewContext(fs.readFileSync("smc-intraday.js","utf8"),{window,console,Date,Map,Set,Math,Number,Array,Object,String,JSON});
+const window={dispatchEvent(){}};class CustomEvent{constructor(type,options={}){this.type=type;this.detail=options.detail;}}vm.runInNewContext(fs.readFileSync("smc-intraday.js","utf8"),{window,CustomEvent,console,Date,Map,Set,Math,Number,Array,Object,String,JSON});
 const engine=window.SMCIntradayEngine;if(!engine)throw new Error("SMC engine did not initialize.");
 const seconds={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600},series={"1m":m1};for(const [tf,s] of Object.entries(seconds))if(tf!=="1m")series[tf]=aggregate(m1,s);
 const report={dataset:"XAUUSD BID M1 historical data",rows:m1.length,from:new Date(m1[0].time*1000).toISOString(),to:new Date(m1.at(-1).time*1000).toISOString(),modes:{}};

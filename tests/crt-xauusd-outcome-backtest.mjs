@@ -193,7 +193,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       mode, htfTimeframe: htfName, ltfTimeframe: ltfName,
       killZoneTimestamp: killZoneTimestamp,
       sessionModel: model === "TIME_BASED_SESSION" ? "SESSION_SWEEP" : undefined,
-      options: { sessions: SESSIONS },
+      options: { sessions: SESSIONS, requireKillZone: true },
       ltf: evidence.ltf
     });
     if (!["BUY", "SELL"].includes(signal.signal)) {

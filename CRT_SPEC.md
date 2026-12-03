@@ -80,7 +80,7 @@ All six variants have implementation paths in this review engine: Classic three-
 ## Modes and timeframe pairings
 - Only Scalping and Intraday are supported. Swing trading is not part of CRT; any SWING mode or swing timeframe selection must return WAIT.
 - Scalping: M15→M1; H1→M5.
-- Intraday: H4→M15/M5; D1→H1/M15.
+- Intraday: H4→M15/H1; D1→H1/H4.
 - The engine exports `validateCRTTimeframePair(mode, htfTimeframe, ltfTimeframe)` and rejects unsupported mode/timeframe combinations. When a mode or timeframe is supplied to `evaluateCRT`, the complete selection must pass this validator; invalid selections return WAIT with `CRT_TIMEFRAME_PAIR_NOT_APPROVED`.
 - Pairing validation does not auto-select timeframes or fetch market data. The website/EA integration must select an approved pair and verify symbol data availability separately.
 

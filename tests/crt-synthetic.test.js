@@ -363,8 +363,13 @@ assert.equal(sell.targets.tp3, 92);
 
 assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, killZoneValid: true, ltf: {} }).reason,
   "LTF_MSS_NOT_CONFIRMED");
-assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, ltf: goodLtfBuy }).reason,
-  "KILL_ZONE_NOT_CONFIRMED", "kill-zone filter is mandatory by default");
+assert.equal(evaluateCRT({ reference: ref, sweep: buySweep, ltf: goodLtfBuy }).signal,
+  "BUY", "general CRT does not require a kill-zone unless the filter is selected");
+assert.equal(evaluateCRT({
+  reference: ref, sweep: buySweep, ltf: goodLtfBuy,
+  options: { requireKillZone: true }
+}).reason, "KILL_ZONE_NOT_CONFIRMED",
+  "explicitly enabled kill-zone filter requires confirmed session timing");
 assert.equal(evaluateCRT({
   reference: ref, sweep: buySweep, ltf: goodLtfBuy,
   options: { requireKillZone: false }

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 concurrency:
   # This branch is tested on push; never cancel an active full-year replay.
-  group: smc-historical-replay-${{ github.ref_name }}
+  group: smc-historical-replay-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   replay:

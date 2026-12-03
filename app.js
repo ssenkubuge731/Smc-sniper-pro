@@ -372,9 +372,10 @@ function recordCrtForwardSignal(result,ctx){
 }
 function updateCrtForwardOutcomes(symbol,quote,epoch){
   if(!Number.isFinite(quote))return;
-  const rows=readCrtForwardLedger();let changed=false;
+  const rows=readCrtForwardLedger();let changed=false,tracked=false;
   rows.forEach(row=>{
     if(row.symbol!==symbol||row.outcome!=="OPEN")return;
+    tracked=true;
     const fav=row.side==="BUY"?(quote-row.entry)/row.risk:(row.entry-quote)/row.risk;
     const adv=row.side==="BUY"?(row.entry-quote)/row.risk:(quote-row.entry)/row.risk;
     row.mfeR=Math.max(row.mfeR,fav);row.maeR=Math.max(row.maeR,adv);
@@ -382,7 +383,8 @@ function updateCrtForwardOutcomes(symbol,quote,epoch){
     const targetHit=row.side==="BUY"?quote>=row.target:quote<=row.target;
     if(stopHit||targetHit){row.outcome=stopHit?"STOP":"TP2";row.resolvedAt=epoch;row.exitPrice=quote;changed=true;}
   });
-  if(changed){saveCrtForwardLedger(rows);renderCrtForwardLedger();}
+  if(tracked)saveCrtForwardLedger(rows);
+  if(changed)renderCrtForwardLedger();
 }
 function requestCrtFeedsForSelectedMarkets() {
   if(!tradingState.running||!checked("crtEnabled"))return;

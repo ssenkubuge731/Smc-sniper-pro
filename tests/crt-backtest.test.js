@@ -157,3 +157,20 @@ assert.equal(partialStopSummary.expectancyR, 0.75);
 assert.equal(partialStopSummary.grossR, 1.5);
 assert.equal(partialStopSummary.invalid, 0);
 console.log("CRT partial-stop summary regression passed");
+
+
+// EURUSD report regression: actual outcome label is AMBIGUOUS_ENTRY_BAR.
+const { isAmbiguousEntryOutcome, classifyEntryOutcomes, roundCostPriceUnits } = require("../crt-backtest");
+assert.equal(isAmbiguousEntryOutcome("AMBIGUOUS_ENTRY_BAR"), true);
+assert.equal(isAmbiguousEntryOutcome("AMBIGUOUS_ENTRY_BAR_STOP_FIRST"), true);
+assert.equal(isAmbiguousEntryOutcome("AMBIGUOUS_STOP_FIRST"), false);
+assert.deepEqual(classifyEntryOutcomes([
+  "WIN", "LOSS", "OPEN_AT_HORIZON", "AMBIGUOUS_ENTRY_BAR",
+  "AMBIGUOUS_ENTRY_BAR_STOP_FIRST", "INVALID", undefined
+]), {
+  eligibleSignals: 7, cleanEntryBars: 3, ambiguousEntryBars: 2,
+  invalidOrMissingEntryBars: 2
+});
+assert.equal(roundCostPriceUnits(0.0000123456), 0.00001235);
+assert.equal(roundCostPriceUnits(0.000000004), 0);
+console.log("CRT EURUSD report classification and cost precision regressions passed");

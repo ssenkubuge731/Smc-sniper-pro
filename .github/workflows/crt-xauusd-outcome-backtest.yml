@@ -20,7 +20,7 @@ on:
       from:
         description: "Replay start (UTC ISO timestamp)"
         required: true
-        default: "2025-12-24T00:00:00Z"
+        default: "2025-01-01T00:00:00Z"
       to:
         description: "Replay end, exclusive (UTC ISO timestamp)"
         required: true
@@ -28,7 +28,7 @@ on:
 jobs:
   outcome-backtest:
     env:
-      CRT_BACKTEST_FROM: ${{ github.event.inputs.from || '2025-12-24T00:00:00Z' }}
+      CRT_BACKTEST_FROM: ${{ github.event.inputs.from || '2025-01-01T00:00:00Z' }}
       CRT_BACKTEST_TO: ${{ github.event.inputs.to || '2026-01-01T00:00:00Z' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

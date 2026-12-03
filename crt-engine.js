@@ -2,8 +2,9 @@
  * CRT (Candle Range Theory) independent signal engine.
  * DEMO / SIGNAL-ONLY: no broker APIs, orders, position management, or execution.
  * A reference candle defines CRH/CRL. A completed sweep candle must wick
- * outside and close strictly back inside. LTF MSS + displacement + FVG/OB
- * retest are required before a signal can be emitted.
+ * outside and close strictly back inside. LTF MSS + displacement are required;
+ * FVG/OB retest is optional when the selected entry method supplies an explicit
+ * entry price. Session, daily-bias and other context filters are configurable.
  */
 "use strict";
 

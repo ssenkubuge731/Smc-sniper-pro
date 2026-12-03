@@ -1946,14 +1946,13 @@ test("Shared candle validation rejects missing timestamps and malformed OHLC env
  const end=source.indexOf("\nfunction requestCandles(",start);
  assert.ok(start>=0&&end>start,"shared candle helpers must exist");
  const sandbox={Number,Map,Array,Math};
- vm.runInNewContext(source.slice(start,end)+";({normalizeCandle,isValidCandle,normalizeCandleSeries,upsertCandleSeries})",sandbox);
- const helpers=sandbox.normalizeCandleSeries? sandbox: null;
+ const helpers=vm.runInNewContext(source.slice(start,end)+";({normalizeCandle,isValidCandle,normalizeCandleSeries,upsertCandleSeries})",sandbox);
  const valid={epoch:100,open:10,high:12,low:9,close:11};
- assert.equal(sandbox.isValidCandle(sandbox.normalizeCandle({...valid,epoch:undefined,time:undefined,open_time:undefined})),false,"timestamp is mandatory");
- assert.equal(sandbox.isValidCandle(sandbox.normalizeCandle({...valid,high:10.5})),false,"high must contain open and close");
- assert.equal(sandbox.isValidCandle(sandbox.normalizeCandle({...valid,low:10.5})),false,"low must contain open and close");
- assert.equal(sandbox.isValidCandle(sandbox.normalizeCandle({...valid,high:8,low:9})),false,"high cannot be below low");
- assert.ok(helpers,"candle normalization helpers should load in isolation");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,epoch:undefined,time:undefined,open_time:undefined})),false,"timestamp is mandatory");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,high:10.5})),false,"high must contain open and close");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,low:10.5})),false,"low must contain open and close");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,high:8,low:9})),false,"high cannot be below low");
+ assert.equal(typeof helpers.normalizeCandleSeries,"function","candle normalization helpers should load in isolation");
 });
 
 test("Shared candle series sorts chronologically, deduplicates epochs and keeps the latest duplicate",()=>{
@@ -1961,8 +1960,8 @@ test("Shared candle series sorts chronologically, deduplicates epochs and keeps 
  const start=source.indexOf("function normalizeCandle(item)");
  const end=source.indexOf("\nfunction requestCandles(",start);
  const sandbox={Number,Map,Array,Math};
- vm.runInNewContext(source.slice(start,end)+";({normalizeCandleSeries,upsertCandleSeries})",sandbox);
- const series=sandbox.normalizeCandleSeries([
+ const helpers=vm.runInNewContext(source.slice(start,end)+";({normalizeCandleSeries,upsertCandleSeries})",sandbox);
+ const series=helpers.normalizeCandleSeries([
   {epoch:300,open:3,high:4,low:2,close:3},
   {epoch:100,open:1,high:2,low:0.5,close:1.5},
   {epoch:200,open:2,high:3,low:1,close:2.5},
@@ -1977,13 +1976,13 @@ test("Streaming candle upsert replaces duplicates and inserts out-of-order epoch
  const start=source.indexOf("function normalizeCandle(item)");
  const end=source.indexOf("\nfunction requestCandles(",start);
  const sandbox={Number,Map,Array,Math};
- vm.runInNewContext(source.slice(start,end)+";({normalizeCandleSeries,upsertCandleSeries})",sandbox);
- let series=sandbox.normalizeCandleSeries([
+ const helpers=vm.runInNewContext(source.slice(start,end)+";({normalizeCandleSeries,upsertCandleSeries})",sandbox);
+ let series=helpers.normalizeCandleSeries([
   {epoch:100,open:1,high:2,low:0.5,close:1.5},
   {epoch:300,open:3,high:4,low:2,close:3}
  ]);
- series=sandbox.upsertCandleSeries(series,{epoch:300,open:3.1,high:4.1,low:3,close:4});
- series=sandbox.upsertCandleSeries(series,{epoch:200,open:2,high:3,low:1,close:2.5});
+ series=helpers.upsertCandleSeries(series,{epoch:300,open:3.1,high:4.1,low:3,close:4});
+ series=helpers.upsertCandleSeries(series,{epoch:200,open:2,high:3,low:1,close:2.5});
  assert.deepEqual(Array.from(series,x=>x.epoch),[100,200,300]);
  assert.equal(series[2].open,3.1,"same-epoch update replaces the prior candle");
 });
@@ -1993,9 +1992,9 @@ test("Shared candle series retains only the newest 150 chronologically ordered c
  const start=source.indexOf("function normalizeCandle(item)");
  const end=source.indexOf("\nfunction requestCandles(",start);
  const sandbox={Number,Map,Array,Math};
- vm.runInNewContext(source.slice(start,end)+";normalizeCandleSeries",sandbox);
+ const normalizeCandleSeries=vm.runInNewContext(source.slice(start,end)+";normalizeCandleSeries",sandbox);
  const rows=Array.from({length:170},(_,i)=>({epoch:170-i,open:10,high:12,low:9,close:11}));
- const series=sandbox.normalizeCandleSeries(rows,150);
+ const series=normalizeCandleSeries(rows,150);
  assert.equal(series.length,150);
  assert.equal(series[0].epoch,21);
  assert.equal(series.at(-1).epoch,170);

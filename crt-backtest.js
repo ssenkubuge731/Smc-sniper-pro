@@ -211,4 +211,31 @@ function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entr
     partialAtOneR: partialTaken, realizedR, lastTimestamp: last.candle.timestamp, maxFavorableR, maxAdverseR };
 }
 
-module.exports = { resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes };
+function isAmbiguousEntryOutcome(outcome) {
+  return outcome === "AMBIGUOUS_ENTRY_BAR" ||
+    outcome === "AMBIGUOUS_ENTRY_BAR_STOP_FIRST";
+}
+
+function classifyEntryOutcomes(outcomes) {
+  const result = {
+    eligibleSignals: outcomes.length,
+    cleanEntryBars: 0,
+    ambiguousEntryBars: 0,
+    invalidOrMissingEntryBars: 0
+  };
+  for (const outcome of outcomes) {
+    if (isAmbiguousEntryOutcome(outcome)) result.ambiguousEntryBars++;
+    else if (!outcome || outcome === "INVALID") result.invalidOrMissingEntryBars++;
+    else result.cleanEntryBars++;
+  }
+  return result;
+}
+
+function roundCostPriceUnits(value) {
+  return Number.isFinite(value) ? Number(value.toFixed(8)) : null;
+}
+
+module.exports = {
+  resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes,
+  isAmbiguousEntryOutcome, classifyEntryOutcomes, roundCostPriceUnits
+};

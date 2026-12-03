@@ -137,7 +137,7 @@ function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entr
   const oneR = side === "BUY" ? entry + risk : entry - risk;
   const targetR = Math.abs(target - entry) / risk;
   const partialEnabled = targetR > 1;
-  let partialTaken = false, realizedR = 0, maxFavorableR = 0, maxAdverseR = 0, last = null;
+  let partialTaken = false, realizedR = 0, maxFavorableR = 0, maxAdverseR = 0, last = null, horizonReached = false;
   const startTime = typeof startTimestamp === "number"
     ? (Math.abs(startTimestamp) < 1e12 ? startTimestamp * 1000 : startTimestamp)
     : Date.parse(startTimestamp);
@@ -163,7 +163,10 @@ function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entr
       ? (Math.abs(candle.timestamp) < 1e12 ? candle.timestamp * 1000 : candle.timestamp)
       : Date.parse(candle.timestamp);
     if (!Number.isFinite(time)) continue;
-    if (Number.isFinite(maxHoldingMs) && Number.isFinite(startTime) && time - startTime > maxHoldingMs) break;
+    if (Number.isFinite(maxHoldingMs) && Number.isFinite(startTime) && time - startTime > maxHoldingMs) {
+      horizonReached = true;
+      break;
+    }
     if (last && time <= last.time) continue;
     last = { candle, time };
     const favourable = side === "BUY" ? candle.high - entry : entry - candle.low;
@@ -194,7 +197,7 @@ function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entr
   if (!last) return { outcome: "NO_FUTURE_BARS", targetR, maxFavorableR, maxAdverseR, partialAtOneR: false };
   const closeR = side === "BUY" ? (last.candle.close - entry) / risk : (entry - last.candle.close) / risk;
   const markR = partialTaken ? realizedR + 0.5 * closeR : closeR;
-  return { outcome: "OPEN_AT_DATA_END", targetR, markToMarketR: markR,
+  return { outcome: horizonReached ? "OPEN_AT_HORIZON" : "OPEN_AT_DATA_END", targetR, markToMarketR: markR,
     partialAtOneR: partialTaken, realizedR, lastTimestamp: last.candle.timestamp, maxFavorableR, maxAdverseR };
 }
 

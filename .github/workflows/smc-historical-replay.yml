@@ -2,17 +2,11 @@ name: SMC historical replay (research only)
 on:
   push:
     branches: [review/smc-historical-replay-20261203]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'smc-intraday.js'
-      - 'tests/smc-historical-replay.mjs'
-      - '.github/workflows/smc-historical-replay.yml'
   workflow_dispatch:
 concurrency:
-  # Push and pull_request events for the same source branch share one run group.
-  group: smc-historical-replay-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  # This branch is tested on push; never cancel an active full-year replay.
+  group: smc-historical-replay-${{ github.ref_name }}
+  cancel-in-progress: false
 jobs:
   replay:
     runs-on: ubuntu-latest

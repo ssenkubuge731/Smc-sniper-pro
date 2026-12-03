@@ -16,6 +16,15 @@ on:
       - "CRT_RULE_FIDELITY_AUDIT.md"
       - ".github/workflows/crt-xauusd-outcome-backtest.yml"
   workflow_dispatch:
+    inputs:
+      from:
+        description: "Replay start (UTC ISO timestamp)"
+        required: true
+        default: "2025-12-01T00:00:00Z"
+      to:
+        description: "Replay end, exclusive (UTC ISO timestamp)"
+        required: true
+        default: "2026-01-01T00:00:00Z"
 jobs:
   outcome-backtest:
     runs-on: ubuntu-latest

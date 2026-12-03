@@ -80,7 +80,10 @@ function detectCRTLtfEvidence({ candles, side, anchorTimestamp, options={} }={})
     // retest candle to cross the midpoint before marking the retest executable.
     const retest=bars.find((b,i)=>i>zone.index&&b.low<=entryPrice&&b.high>=entryPrice);
     if(!retest) continue;
-    const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&p.index<=mssIndex).at(-1);
+    // A structural stop swing must already be confirmed when the MSS candle closes.
+    // Do not use a pivot whose right-side confirmation candles occur later.
+    const sideSwing=pivots.filter(p=>p.type===(side==="BUY"?"LOW":"HIGH")&&
+      p.index+pivotRight<=mssIndex).at(-1);
     const ltf={mss:side==="BUY"?"BULLISH":"BEARISH",
       ...(side==="BUY"?{brokenSwingHigh:broken,mssSwingLow:sideSwing?.price}:{brokenSwingLow:broken,mssSwingHigh:sideSwing?.price}),
       close:mssBar.close,displacement:true,mssTimestamp:mssBar.timestamp,

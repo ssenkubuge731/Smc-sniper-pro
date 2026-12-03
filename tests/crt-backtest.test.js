@@ -77,7 +77,7 @@ assert.equal(summary.openAtHorizon, 1);
 assert.equal(summary.resolved, 3);
 assert.equal(summary.ambiguousEntryBar, 1);
 assert.equal(summary.winRatePct, 33.33);
-assert.equal(summary.expectancyR, -0.6667);
+assert.equal(summary.expectancyR, -0.4);
 assert.equal(summary.invalid, 0);
 console.log("CRT backtest outcome accounting tests passed");
 

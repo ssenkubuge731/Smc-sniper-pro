@@ -15,8 +15,8 @@ Status: review-only interface specification. This document does not connect CRT 
 |---|---|---|
 | Scalping | M15 | M1 |
 | Scalping | H1 | M5 |
-| Intraday | H4 | M15 or M5 |
-| Intraday | D1 | H1 or M15 |
+| Intraday | H4 | M15 or H1 |
+| Intraday | D1 | H1 or H4 |
 
 The selected pair must be passed to `evaluateCRT` as `mode`, `htfTimeframe`, and `ltfTimeframe`. Any other pair is rejected by `validateCRTTimeframePair`.
 

@@ -545,7 +545,7 @@ assert.equal(rawEvaluateCRT({
   reference: { ...ref, timestamp: backtestSessionSweepOpen - 3600000 },
   sweep: { ...buySweep, timestamp: backtestSessionSweepOpen },
   killZoneTimestamp: backtestSessionSweepOpen,
-  options: { sessions: ["NEW_YORK_AM"] },
+  options: { sessions: ["NEW_YORK_AM"], requireKillZone: true },
   ltf: { ...goodLtfBuy, mssTimestamp: backtestLtfSweepClose + 60000,
     displacementTimestamp: backtestLtfSweepClose + 120000,
     retestTimestamp: backtestLtfSweepClose + 180000 }

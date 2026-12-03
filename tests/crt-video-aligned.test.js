@@ -10,8 +10,8 @@ const ltf = {
   mssTimestamp: Date.parse("2026-11-28T08:10:00Z"),
   displacementTimestamp: Date.parse("2026-11-28T08:15:00Z"),
   retestTimestamp: Date.parse("2026-11-28T08:20:00Z"),
-  entryZone: { type: "FVG", low: 100, high: 102, retested: true },
-  currentPrice: 101, entryPrice: 101
+  entryZone: { type: "FVG", low: 94, high: 96, retested: true },
+  currentPrice: 95, entryPrice: 95
 };
 const base = {
   reference, sweep, distributionCandle, ltf,

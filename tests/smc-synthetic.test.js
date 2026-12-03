@@ -1036,8 +1036,10 @@ test("live candle scanner requests subscribed OHLC streams, retains contexts and
  const handler=app.slice(app.indexOf("function handleDerivMessage("),app.indexOf("function renderSMCFormationMonitor("));
  assert.match(handler,/data\.subscription\?\.id\s*\?\s*tradingState\.candleSubscriptions\.get/,"subscription response maps back to symbol/timeframe");
  assert.match(handler,/candleSubscriptions\.set\(data\.subscription\.id, context\)/,"retains context for stream updates");
- assert.match(handler,/const existing = list\.findIndex\(item => item\.epoch === candle\.epoch\)/,"updates same epoch candle rather than appending duplicates");
- assert.match(handler,/if \(existing >= 0\) list\[existing\] = candle;\s*else list\.push\(candle\)/,"upsert candle update");
+ assert.match(handler,/tradingState\.candles\[key\] = upsertCandleSeries\(list, candle, 150\)/,"stream updates use validated chronological candle upsert");
+ assert.doesNotMatch(handler,/const existing = list\.findIndex\(item => item\.epoch === candle\.epoch\)/,"legacy unsorted append path is removed");
+ const initial=app.slice(app.indexOf("function handleDerivMessage("),app.indexOf("function renderSMCFormationMonitor("));
+ assert.match(initial,/normalizeCandleSeries\(data\.candles, 150\)/,"initial candle history is validated, sorted and deduplicated");
  const stop=app.slice(app.indexOf("function stopScanner("),app.indexOf("function collectSettings("));
  assert.match(stop,/sendRequest\(\{ forget: subscriptionId \}\)/,"scanner stop forgets candle subscriptions");
  assert.match(stop,/candleSubscriptions\.clear\(\)/,"scanner stop clears stream context map");

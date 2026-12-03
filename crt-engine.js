@@ -32,7 +32,7 @@ function validateCRTModel(model = "CLASSIC_3_CANDLE") {
 
 const CRT_TIMEFRAME_PAIRS = Object.freeze({
   SCALPING: Object.freeze({ M15: Object.freeze(["M1"]), H1: Object.freeze(["M5"]) }),
-  INTRADAY: Object.freeze({ H4: Object.freeze(["M15", "M5"]), D1: Object.freeze(["H1", "M15"]) })
+  INTRADAY: Object.freeze({ H4: Object.freeze(["M15", "H1"]), D1: Object.freeze(["H1", "H4"]) })
 });
 
 function validateCRTTimeframePair(mode, htfTimeframe, ltfTimeframe = null) {

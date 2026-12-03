@@ -111,7 +111,7 @@ function scalpBasketReplay(m1,m5,h1,useDirectionFilter=false){
     sampleClosedBaskets:closed.slice(0,10),
     caveat:"Research approximation, not a tick-accurate broker replay. BID-only data cannot establish ASK-side spread, commissions or slippage. Gross price-unit totals are not account-currency profit or a verified win rate."};
 }
-report.modes.scalping.basketReplay=scalpBasketReplay(series["1m"],series["5m"]);
+report.modes.scalping.basketReplay=scalpBasketReplay(series["1m"],series["5m"],series["1h"]);
 report.modes.scalping.directionFilterExperiment={definition:"Block SELL only when completed H1 structure proxy is bullish; block BUY only when completed H1 structure proxy is bearish; neutral H1 allows both. H1 bias compares mean highs and mean lows of the latest six completed candles against the preceding six completed candles.",basketReplay:scalpBasketReplay(series["1m"],series["5m"],series["1h"],true)};
 function intradayReplay(candles){
   const warmup=80,horizon=30,trades=[];let wins=0,losses=0,ambiguous=0;

@@ -26,6 +26,9 @@ report.modes.scalping={frames:{"1m":scalp(series["1m"],"1m"),"5m":scalp(series["
 // Basket exits are evaluated once per completed M1 close (MT5-style approximation).
 function scalpBasketReplay(m1,m5){
   const maxEntries=2,open=[],closed=[],seen=new Set();
+  // Map completed M5 candle open-times to their actual array indices.
+  // Epoch/300 is a timestamp bucket, NOT an array index.
+  const m5IndexByTime=new Map(m5.map((bar,index)=>[bar.time,index]));
   let blockedOpposing=0,blockedCapacity=0,signals={m1:0,m5:0};
   let maxOpen=0;
   const addSignal=(tf,history,bar)=>{
@@ -54,21 +57,26 @@ function scalpBasketReplay(m1,m5){
     addSignal("m1",history1,bar);
     // A five-minute candle becomes available only at its completed close.
     if((bar.time+60)%300===0){
-      const m5Index=Math.floor(bar.time/300);
-      if(m5Index>=0&&m5Index<m5.length){
+      const m5OpenTime=Math.floor(bar.time/300)*300;
+      const m5Index=m5IndexByTime.get(m5OpenTime);
+      if(m5Index!==undefined){
         const history5=m5.slice(Math.max(0,m5Index-119),m5Index+1);
         addSignal("m5",history5,m5[m5Index]);
       }
     }
   }
   const unresolvedPositions=open.length;
-  const unresolvedGrossAtLastQuote=open.reduce((sum,p)=>sum+(p.side==="BUY"?m1.at(-1).close-p.entry:p.entry-m1.at(-1).close),0);
+  const lastQuote=m1.at(-1).close;
+  const unresolvedMarkToMarket=open.reduce((sum,p)=>sum+(p.side==="BUY"?lastQuote-p.entry:p.entry-lastQuote),0);
+  const unresolvedDetails=open.map(p=>({opened:p.time,side:p.side,timeframe:p.tf,entry:Number(p.entry.toFixed(5)),
+    lastQuote:Number(lastQuote.toFixed(5)),grossUnrealized:Number((p.side==="BUY"?lastQuote-p.entry:p.entry-lastQuote).toFixed(5)),
+    ageMinutes:Number(((m1.at(-1).time-p.time)/60).toFixed(1))}));
   const grossTotal=closed.reduce((sum,b)=>sum+b.grossPriceUnits,0);
   return {rule:"Close the entire selected-symbol SMC basket only when every open position is individually profitable at the same M1 close quote.",
     assumptions:{entry:"confirmed M1/M5 signal candle close",quote:"completed M1 close only",multipleEntries:true,maxSimultaneousEntries:maxEntries,
       opposingSignals:"blocked while a basket is open",fixedSLTP:false,feesIncluded:false,spreadIncluded:false,slippageIncluded:false},
     signals,closedBaskets:closed.length,closedPositions:closed.reduce((n,b)=>n+b.positions,0),
-    unresolvedPositions,unresolvedGrossPriceUnits:Number(unresolvedGrossAtLastQuote.toFixed(5)),
+    unresolvedPositions,unresolvedMarkToMarketPriceUnits:Number(unresolvedMarkToMarket.toFixed(5)),unresolvedDetails,
     blockedOpposingSignals:blockedOpposing,blockedByCapacity:blockedCapacity,maxOpenPositions:maxOpen,
     grossBasketPriceUnits:Number(grossTotal.toFixed(5)),
     averagePositionsPerClosedBasket:closed.length?Number((closed.reduce((n,b)=>n+b.positions,0)/closed.length).toFixed(2)):0,

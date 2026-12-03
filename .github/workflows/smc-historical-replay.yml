@@ -1,0 +1,44 @@
+name: SMC historical replay (research only)
+on:
+  push:
+    branches: [review/smc-historical-replay-20261203]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'smc-intraday.js'
+      - 'tests/smc-historical-replay.mjs'
+      - '.github/workflows/smc-historical-replay.yml'
+  workflow_dispatch:
+concurrency:
+  group: smc-historical-replay-\${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: review/smc-historical-replay-20261203
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download 2025 XAUUSD M1 historical BID data
+        run: |
+          mkdir -p data/raw reports
+          for month in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            file="xauusd_bid_m1_2025_\${month}.csv"
+            url="https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/\${file}"
+            curl --fail --location --retry 3 --retry-delay 2 "$url" --output "data/raw/\${file}"
+            test -s "data/raw/\${file}"
+          done
+          head -n 1 data/raw/xauusd_bid_m1_2025_01.csv > data/raw/xauusd_m1_2025.csv
+          for file in data/raw/xauusd_bid_m1_2025_*.csv; do
+            tail -n +2 "$file" >> data/raw/xauusd_m1_2025.csv
+          done
+      - name: Run isolated SMC scalping and intraday replay
+        run: node tests/smc-historical-replay.mjs data/raw/xauusd_m1_2025.csv | tee reports/smc-historical-replay-2025.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smc-historical-replay-2025
+          path: reports/smc-historical-replay-2025.json
+          if-no-files-found: error

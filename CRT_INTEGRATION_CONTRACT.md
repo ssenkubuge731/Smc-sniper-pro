@@ -70,10 +70,13 @@ The LTF detector provides the following evidence fields to the engine:
 - `close`: completed LTF close beyond the broken swing
 - `displacement`: boolean confirmation
 - `mssTimestamp`, `displacementTimestamp`, `retestTimestamp`: market timestamps in chronological order after the model's HTF confirmation anchor
-- `entryZone`: `{ type: "FVG" | "OB", low, high, retested: true }`
-- Optional `entryPrice`, `currentPrice`, `mssSwingLow`, and `mssSwingHigh`
+- Optional `entryZone`: `{ type: "FVG" | "OB", low, high, retested: true }`. FVG and OB are optional confluence, not universal CRT requirements.
+- `entryPrice` is required when no valid FVG/OB retest zone is supplied. Without a zone, the caller must provide an independently confirmed entry price from the selected entry method.
+- Optional `currentPrice`, `mssSwingLow`, and `mssSwingHigh`
 
-The engine validates the direction, chronology, entry-zone geometry, structural stop option, targets, and minimum RR. A missing confirmation remains WAIT.
+The engine always validates direction, MSS/displacement chronology, entry/stop geometry, targets, and minimum RR. If a valid FVG/OB zone is supplied, its retest and price location are checked. If no zone is supplied, an explicit entry price is mandatory and the zone-retest timestamp is not required. Missing entry confirmation remains WAIT.
+
+**Important:** This change does not invent MPS or Model #1 triggers. The video-aligned adapter keeps both methods independent and returns WAIT until their exact source-specific entry rules are documented and implemented. The current candle-based LTF detector still derives FVG/OB retest evidence only; a method-specific detector must supply the explicit entry price when a setup uses neither zone.
 
 ## Optional context and risk settings
 

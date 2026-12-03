@@ -267,6 +267,8 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
       referenceTimestamp: referenceCandle.timestamp,
       sweepTimestamp: sweepCandle.timestamp,
       retestTimestamp: evidence.ltf.retestTimestamp,
+      entryTimestamp: entryCandle.timestamp,
+      entryCandle: candleSnapshot(entryCandle),
       candleGeometry: {
         reference: candleSnapshot(referenceCandle),
         sweep: candleSnapshot(sweepCandle),
@@ -405,6 +407,38 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     entryClassification,
     riskAudit, targetOutcomes: targetSummary, invalidOutcomeAudit, waitReasons: reasons,
     sampleTrades: trades.slice(0, 5),
+    // Complete per-trade ledger: no sampling or truncation. MFE/MAE are in R
+    // and come from the outcome resolver's completed post-entry OHLC scan.
+    tradeLedgerCount: trades.length,
+    tradeLedger: trades.map(trade => {
+      const costAdjustedOutcomes = {};
+      for (const [targetKey, outcome] of Object.entries(trade.outcomes || {})) {
+        const risk = trade.riskDistance;
+        const resolved = Number.isFinite(outcome.resultR) && Number.isFinite(risk) && risk > 0;
+        costAdjustedOutcomes[targetKey] = {
+          outcome: outcome.outcome,
+          exitTimestamp: outcome.exitTimestamp ?? outcome.lastTimestamp ?? null,
+          exitPrice: outcome.exitPrice ?? null,
+          grossResultR: resolved ? outcome.resultR : null,
+          markToMarketR: Number.isFinite(outcome.markToMarketR) ? outcome.markToMarketR : null,
+          partialAtOneR: outcome.partialAtOneR ?? false,
+          maxFavorableR: Number.isFinite(outcome.maxFavorableR) ? outcome.maxFavorableR : null,
+          maxAdverseR: Number.isFinite(outcome.maxAdverseR) ? outcome.maxAdverseR : null,
+          // Illustrative 1/2/3-pip round-trip costs, not broker-verified costs.
+          netResultRByRoundTripCostPips: [0, 1, 2, 3].map(pips => ({
+            roundTripCostPips: pips,
+            netResultR: resolved
+              ? roundCostPriceUnits(outcome.resultR - (pips * 0.0001) / risk)
+              : null
+          }))
+        };
+      }
+      return {
+        ...trade,
+        entryClassification: classifyEntryOutcomes([trade.outcomes.tp2?.outcome]),
+        costAdjustedOutcomes
+      };
+    }),
     largestRiskTrades: [...trades].sort((a, b) => b.riskDistance - a.riskDistance)
       .slice(0, 10).map(t => ({
         model: t.model, mode: t.mode, htf: t.htf, ltf: t.ltf, side: t.side,

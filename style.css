@@ -382,3 +382,7 @@ footer p {
   white-space: pre-line;
   line-height: 1.55;
 }
+
+
+/* CRT signal panel: preserve readable line-by-line reasoning. */
+#crtSignalResult { white-space: pre-line; line-height: 1.55; }

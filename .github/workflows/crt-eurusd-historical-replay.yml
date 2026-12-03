@@ -1,0 +1,42 @@
+name: CRT EURUSD historical replay
+
+on:
+  push:
+    branches:
+      - review/crt-entry-models-optional-zones-20261203
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crt-eurusd-replay-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out review branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run full-year EURUSD CRT replay
+        env:
+          CRT_BACKTEST_FROM: "2025-01-01T00:00:00Z"
+          CRT_BACKTEST_TO: "2026-01-01T00:00:00Z"
+        run: node tests/crt-eurusd-outcome-backtest.mjs > crt-eurusd-replay.log 2>&1
+      - name: Upload replay report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crt-eurusd-2025-replay
+          path: crt-eurusd-replay.log
+          if-no-files-found: warn
+          retention-days: 30

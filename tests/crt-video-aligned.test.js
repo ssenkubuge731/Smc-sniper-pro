@@ -32,7 +32,16 @@ assert.equal(evaluateVideoAlignedCRT({ ...base, pullbackConfirmed: false }).reas
 assert.equal(evaluateVideoAlignedCRT({ ...base, pointOfInterestConfirmed: false }).reason,
   "POINT_OF_INTEREST_NOT_CONFIRMED");
 assert.equal(evaluateVideoAlignedCRT({ ...base, killZoneTimestamp: undefined }).reason,
-  "SWEEP_TIME_NOT_PROVIDED");
+  "VIDEO_ENTRY_MODEL_NOT_SELECTED",
+  "kill-zone timing is optional unless explicitly enabled");
+assert.equal(evaluateVideoAlignedCRT({
+  ...base, killZoneTimestamp: undefined, options: { ...base.options, requireKillZone: true }
+}).reason, "SWEEP_TIME_NOT_PROVIDED",
+  "an explicitly enabled kill-zone filter requires a real sweep timestamp");
+assert.equal(evaluateVideoAlignedCRT({
+  ...base, options: { ...base.options, requireDailyBias: true }, dailyBias: "SELL"
+}).reason, "DAILY_BIAS_MISMATCH",
+  "daily bias remains an opt-in filter");
 
 const corePassed = evaluateVideoAlignedCRT(base);
 assert.equal(corePassed.stage, "CORE_SETUP_CONFIRMED");

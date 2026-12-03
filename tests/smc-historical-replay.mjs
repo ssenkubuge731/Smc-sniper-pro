@@ -18,7 +18,28 @@ const seconds={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600},series={"1m":m1}
 const report={dataset:"XAUUSD BID M1 historical data",rows:m1.length,from:new Date(m1[0].time*1000).toISOString(),to:new Date(m1.at(-1).time*1000).toISOString(),modes:{}};
 function scalp(candles,tf){const hs=[5,10,20],out={};for(const n of hs)out[n]={observations:0,positive:0,negative:0,flat:0,sum:0};const step=tf==="1m"?3:1;for(let i=80;i<candles.length-20;i+=step){const r=engine.detect(candles.slice(0,i+1));if(!r.ready||!r.confirmed||!["BUY","SELL"].includes(r.side))continue;const entry=candles[i].close;for(const n of hs){const f=candles[i+n];if(!f)continue;const move=(f.close-entry)*(r.side==="BUY"?1:-1),o=out[n];o.observations++;if(move>0)o.positive++;else if(move<0)o.negative++;else o.flat++;o.sum+=move;}}for(const n of hs){const o=out[n];o.meanPriceMove=o.observations?Number((o.sum/o.observations).toFixed(5)):null;delete o.sum;}return {timeframe:tf,horizons:out,note:"Directional follow-through diagnostic only, not trade win rate: scalping has no fixed SL/TP and the basket-close rule requires simultaneous open-position quotes."};}
 report.modes.scalping={frames:{"1m":scalp(series["1m"],"1m"),"5m":scalp(series["5m"],"5m")}};
+function intradayReplay(candles){
+  const warmup=80,horizon=30,trades=[];let wins=0,losses=0,ambiguous=0;
+  for(let i=warmup;i<candles.length-horizon;i++){
+    const history=candles.slice(Math.max(0,i-119),i+1),record=engine.detect(history);
+    if(!record.ready||!record.confirmed)continue;
+    const plan=engine.makeEntryPlan(record,history,2);if(!plan||plan.blocked)continue;
+    const entry=Number(plan.entry),sl=Number(plan.sl),tp=Number(plan.tp);let outcome="OPEN",exitPrice=null,bars=0;
+    for(let j=i+1;j<=Math.min(candles.length-1,i+horizon);j++){
+      const b=candles[j],hitSL=record.side==="BUY"?Number(b.low)<=sl:Number(b.high)>=sl,hitTP=record.side==="BUY"?Number(b.high)>=tp:Number(b.low)<=tp;bars++;
+      if(hitSL&&hitTP){outcome="AMBIGUOUS_SL_FIRST";exitPrice=sl;ambiguous++;break;}
+      if(hitSL){outcome="SL";exitPrice=sl;break;}
+      if(hitTP){outcome="TP";exitPrice=tp;break;}
+    }
+    const r=exitPrice===null?null:(record.side==="BUY"?(exitPrice-entry)/Math.abs(entry-sl):(entry-exitPrice)/Math.abs(entry-sl));
+    if(outcome==="TP")wins++;else if(outcome==="SL"||outcome==="AMBIGUOUS_SL_FIRST")losses++;
+    trades.push({index:i,side:record.side,outcome,r});
+    i+=Math.max(0,bars-1);
+  }
+  const resolved=wins+losses,rs=trades.filter(t=>t.r!==null).map(t=>t.r);
+  return {total:trades.length,wins,losses,ambiguous,open:trades.filter(t=>t.outcome==="OPEN").length,winRateResolvedPct:resolved?Number((100*wins/resolved).toFixed(2)):0,avgR:rs.length?Number((rs.reduce((a,b)=>a+b,0)/rs.length).toFixed(4)):0,note:"Rolling 120-bar detector history; 30-bar outcome horizon; minimum 2R structural target; same-bar SL/TP counted stop-first. No spread/slippage/commission."};
+}
 report.modes.intraday={frames:{}};
-for(const tf of ["1m","5m","15m","30m","1h"]){const r=engine.backtest(series[tf],{warmup:80,horizon:30,rr:2});report.modes.intraday.frames[tf]={timeframe:tf,total:r.total??0,wins:r.wins??0,losses:r.losses??0,ambiguous:r.ambiguous??0,open:r.open??0,winRateResolvedPct:Number((r.winRate??0).toFixed(2)),avgR:Number((r.avgR??0).toFixed(4)),note:r.note||r.error||""};}
+for(const tf of ["1m","5m","15m","30m","1h"]){report.modes.intraday.frames[tf]={timeframe:tf,...intradayReplay(series[tf])};}
 report.caveats=["Third-party BID feed, not the user's broker feed.","No spread, commission or slippage included.","Intraday replay uses the engine's candle approximation and treats same-bar SL/TP as stop-first ambiguity.","Scalping output is follow-through, not win rate or a full basket-exit simulation.","Only completed candles are passed to the detector; no orders are executed."];
 console.log(JSON.stringify(report,null,2));

@@ -44,7 +44,7 @@ function scalpBasketReplay(m1,m5){
     seen.add(key);signals[signalLabel]++;
     if(open.length&&open[0].side!==record.side){blockedOpposing++;return;}
     if(open.length>=maxEntries){blockedCapacity++;return;}
-    open.push({time:bar.time,side:record.side,entry:record.tradePlan.entry,tf});
+    open.push({time:bar.time,side:record.side,entry:record.tradePlan.entry,tf:timeframe});
     maxOpen=Math.max(maxOpen,open.length);
   };
   for(let i=79;i<m1.length;i++){

@@ -36,11 +36,13 @@ function parseCsv(text) {
   const lines = text.trim().split(/\r?\n/);
   const header = lines.shift().split(",").map(x => x.trim().toLowerCase());
   const ix = Object.fromEntries(header.map((x, i) => [x, i]));
-  for (const key of ["time", "open", "high", "low", "close"])
+  const timeIndex = ix.time ?? ix.timestamp;
+  assert.ok(timeIndex !== undefined, "CSV missing time/timestamp");
+  for (const key of ["open", "high", "low", "close"])
     assert.ok(ix[key] !== undefined, "CSV missing " + key);
   const candles = lines.map((line, i) => {
     const cells = line.split(",");
-    const rawTime = cells[ix.time].trim();
+    const rawTime = cells[timeIndex].trim();
     const timestamp = /^\d+$/.test(rawTime) ? Number(rawTime) : Date.parse(rawTime.includes("T") ? rawTime : rawTime.replace(" ", "T") + "Z");
     const open = Number(cells[ix.open]), high = Number(cells[ix.high]);
     const low = Number(cells[ix.low]), close = Number(cells[ix.close]);

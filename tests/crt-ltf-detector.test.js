@@ -33,9 +33,9 @@ const lateStopPivotBars=[
 {epoch:4,open:10,high:11,low:8.5,close:9.5,completed:true},
 {epoch:5,open:9.5,high:10,low:6,close:7,completed:true},
 {epoch:6,open:7,high:13,low:7,close:12.5,completed:true},
-{epoch:7,open:12.5,high:11,low:7.5,close:10,completed:true},
-{epoch:8,open:10,high:14,low:9,close:13.8,completed:true},
-{epoch:9,open:13.8,high:15,low:13,close:14.8,completed:true},
+{epoch:7,open:12.5,high:13,low:7.5,close:10.5,completed:true},
+{epoch:8,open:10.5,high:14,low:9,close:13.8,completed:true},
+{epoch:9,open:13.8,high:15,low:13.5,close:14.8,completed:true},
 {epoch:10,open:14,high:14.5,low:11.5,close:12,completed:true}
 ];
 const latePivot=detectCRTLtfEvidence({

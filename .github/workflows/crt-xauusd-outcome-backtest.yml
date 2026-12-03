@@ -1,0 +1,47 @@
+name: CRT XAUUSD historical trade outcome backtest
+on:
+  push:
+    branches:
+      - review/crt-independent-engine-20261128
+    paths:
+      - "crt-engine.js"
+      - "crt-market-adapter.js"
+      - "crt-ltf-detector.js"
+      - "crt-backtest.js"
+      - "tests/crt-backtest.test.js"
+      - "tests/crt-market-adapter.test.js"
+      - "tests/crt-synthetic.test.js"
+      - "tests/crt-xauusd-outcome-backtest.mjs"
+      - "CRT_SPEC.md"
+      - "CRT_RULE_FIDELITY_AUDIT.md"
+      - ".github/workflows/crt-xauusd-outcome-backtest.yml"
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Replay start (UTC ISO timestamp)"
+        required: true
+        default: "2025-01-01T00:00:00Z"
+      to:
+        description: "Replay end, exclusive (UTC ISO timestamp)"
+        required: true
+        default: "2026-01-01T00:00:00Z"
+jobs:
+  outcome-backtest:
+    env:
+      CRT_BACKTEST_FROM: ${{ github.event.inputs.from || '2025-01-01T00:00:00Z' }}
+      CRT_BACKTEST_TO: ${{ github.event.inputs.to || '2026-01-01T00:00:00Z' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check backtest code
+        run: |
+          node --check crt-backtest.js
+          node --check tests/crt-xauusd-outcome-backtest.mjs
+      - name: Test outcome accounting
+        run: node tests/crt-backtest.test.js
+      - name: Run XAUUSD historical backtest
+        run: node tests/crt-xauusd-outcome-backtest.mjs

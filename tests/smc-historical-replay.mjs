@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import vm from "node:vm";
-// Research replay v2: trigger a fresh workflow after correcting shell interpolation.
+// Research replay v3: bounded detector windows and de-duplicated workflow execution.
 const input=process.argv[2]; if(!input) throw new Error("Usage: node tests/smc-historical-replay.mjs <csv>");
 const raw=fs.readFileSync(input,"utf8").trim().split(/\r?\n/); if(raw.length<1000) throw new Error("CSV too small");
 function split(line){const a=[];let v="",q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){v+='"';i++;}else if(c==='"')q=!q;else if(c===","&&!q){a.push(v);v="";}else v+=c;}a.push(v);return a;}
@@ -16,7 +16,7 @@ const window={dispatchEvent(){}};vm.runInNewContext(fs.readFileSync("smc-intrada
 const engine=window.SMCIntradayEngine;if(!engine)throw new Error("SMC engine did not initialize.");
 const seconds={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600},series={"1m":m1};for(const [tf,s] of Object.entries(seconds))if(tf!=="1m")series[tf]=aggregate(m1,s);
 const report={dataset:"XAUUSD BID M1 historical data",rows:m1.length,from:new Date(m1[0].time*1000).toISOString(),to:new Date(m1.at(-1).time*1000).toISOString(),modes:{}};
-function scalp(candles,tf){const hs=[5,10,20],out={};for(const n of hs)out[n]={observations:0,positive:0,negative:0,flat:0,sum:0};const step=tf==="1m"?3:1;for(let i=80;i<candles.length-20;i+=step){const r=engine.detect(candles.slice(0,i+1));if(!r.ready||!r.confirmed||!["BUY","SELL"].includes(r.side))continue;const entry=candles[i].close;for(const n of hs){const f=candles[i+n];if(!f)continue;const move=(f.close-entry)*(r.side==="BUY"?1:-1),o=out[n];o.observations++;if(move>0)o.positive++;else if(move<0)o.negative++;else o.flat++;o.sum+=move;}}for(const n of hs){const o=out[n];o.meanPriceMove=o.observations?Number((o.sum/o.observations).toFixed(5)):null;delete o.sum;}return {timeframe:tf,horizons:out,note:"Directional follow-through diagnostic only, not trade win rate: scalping has no fixed SL/TP and the basket-close rule requires simultaneous open-position quotes."};}
+function scalp(candles,tf){const hs=[5,10,20],out={};for(const n of hs)out[n]={observations:0,positive:0,negative:0,flat:0,sum:0};const step=tf==="1m"?3:1;for(let i=80;i<candles.length-20;i+=step){const history=candles.slice(Math.max(0,i-119),i+1);const r=engine.detect(history);if(!r.ready||!r.confirmed||!["BUY","SELL"].includes(r.side))continue;const entry=candles[i].close;for(const n of hs){const f=candles[i+n];if(!f)continue;const move=(f.close-entry)*(r.side==="BUY"?1:-1),o=out[n];o.observations++;if(move>0)o.positive++;else if(move<0)o.negative++;else o.flat++;o.sum+=move;}}for(const n of hs){const o=out[n];o.meanPriceMove=o.observations?Number((o.sum/o.observations).toFixed(5)):null;delete o.sum;}return {timeframe:tf,horizons:out,note:"Directional follow-through diagnostic only, not trade win rate: scalping has no fixed SL/TP and the basket-close rule requires simultaneous open-position quotes."};}
 report.modes.scalping={frames:{"1m":scalp(series["1m"],"1m"),"5m":scalp(series["5m"],"5m")}};
 function intradayReplay(candles){
   const warmup=80,horizon=30,trades=[];let wins=0,losses=0,ambiguous=0;

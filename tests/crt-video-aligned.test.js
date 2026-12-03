@@ -46,7 +46,7 @@ assert.equal(evaluateVideoAlignedCRT({ ...base, entryModel: "MODEL_1" }).reason,
 
 // A breakout close must never pass the core sweep gate.
 assert.equal(evaluateVideoAlignedCRT({
-  ...base, sweep: { ...sweep, high: 112, close: 111 }
+  ...base, sweep: { ...sweep, low: 91, high: 112, close: 111 }
 }).reason, "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION");
 
 console.log("CRT video-aligned gate tests passed");

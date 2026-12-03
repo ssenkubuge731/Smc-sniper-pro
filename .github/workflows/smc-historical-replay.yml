@@ -32,7 +32,9 @@ jobs:
             tail -n +2 "$file" >> data/raw/xauusd_m1_2025.csv
           done
       - name: Run isolated SMC scalping and intraday replay
-        run: node tests/smc-historical-replay.mjs data/raw/xauusd_m1_2025.csv | tee reports/smc-historical-replay-2025.json
+        run: |
+          set -o pipefail
+          node tests/smc-historical-replay.mjs data/raw/xauusd_m1_2025.csv | tee reports/smc-historical-replay-2025.json
       - uses: actions/upload-artifact@v4
         with:
           name: smc-historical-replay-2025

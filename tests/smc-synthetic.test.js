@@ -550,6 +550,21 @@ test("evaluate attaches per-frame plans and only marks valid plans trade-ready",
  assert.ok(chosen===null||chosen.tradeReady,"best() must only return trade-ready records");
 });
 
+test("SMC Scalping suppresses repeated candles from one continuously confirmed setup",()=>{
+ const sym="SCALP-DEDUP-"+Date.now();emittedEvents.length=0;
+ const first=engine.evaluate(sym,"1m",bullPattern(),"scalping");
+ assert.equal(first.tradeReady,true);assert.equal(emittedEvents.length,1);
+ const continued=bullPattern();continued[29]={...continued[29],time:30,close:104.6};
+ const second=engine.evaluate(sym,"1m",continued,"scalping");
+ assert.equal(second.tradeReady,true,"the continuation remains a valid detector setup");
+ assert.equal(emittedEvents.length,1,"a changed close/time must not republish the same underlying setup");
+ assert.equal(first.setupSignature,second.setupSignature,"setup fingerprint remains stable while the setup continues");
+ const neutral=engine.evaluate(sym,"1m",bars(100),"scalping");
+ assert.equal(neutral.tradeReady,false);
+ const requalified=engine.evaluate(sym,"1m",bullPattern(),"scalping");
+ assert.equal(requalified.tradeReady,true);
+ assert.equal(emittedEvents.length,2,"a genuinely new qualification after WAIT may publish again");
+});
 test("SMC Scalping publishes confirmed M1/M5 entries without waiting for SL/TP or RR",()=>{
   const sym="FAST-SCALP-"+Date.now();emittedEvents.length=0;
   const record=engine.evaluate(sym,"1m",bullPattern(),"scalping");
@@ -1021,8 +1036,10 @@ test("live candle scanner requests subscribed OHLC streams, retains contexts and
  const handler=app.slice(app.indexOf("function handleDerivMessage("),app.indexOf("function renderSMCFormationMonitor("));
  assert.match(handler,/data\.subscription\?\.id\s*\?\s*tradingState\.candleSubscriptions\.get/,"subscription response maps back to symbol/timeframe");
  assert.match(handler,/candleSubscriptions\.set\(data\.subscription\.id, context\)/,"retains context for stream updates");
- assert.match(handler,/const existing = list\.findIndex\(item => item\.epoch === candle\.epoch\)/,"updates same epoch candle rather than appending duplicates");
- assert.match(handler,/if \(existing >= 0\) list\[existing\] = candle;\s*else list\.push\(candle\)/,"upsert candle update");
+ assert.match(handler,/tradingState\.candles\[key\] = upsertCandleSeries\(list, candle, 150\)/,"stream updates use validated chronological candle upsert");
+ assert.doesNotMatch(handler,/const existing = list\.findIndex\(item => item\.epoch === candle\.epoch\)/,"legacy unsorted append path is removed");
+ const initial=app.slice(app.indexOf("function handleDerivMessage("),app.indexOf("function renderSMCFormationMonitor("));
+ assert.match(initial,/normalizeCandleSeries\(data\.candles, 150\)/,"initial candle history is validated, sorted and deduplicated");
  const stop=app.slice(app.indexOf("function stopScanner("),app.indexOf("function collectSettings("));
  assert.match(stop,/sendRequest\(\{ forget: subscriptionId \}\)/,"scanner stop forgets candle subscriptions");
  assert.match(stop,/candleSubscriptions\.clear\(\)/,"scanner stop clears stream context map");
@@ -1920,6 +1937,71 @@ test("An order block without a later close through its distal boundary is not a 
  const r=engine.detect(c);
  assert.ok(r.zones.some(z=>z.type==="Order Block"),"ordinary OB remains catalogued");
  assert.equal(r.zones.some(z=>z.type==="Breaker Block"),false,"without a confirmed break, no breaker zone is created");
+});
+
+
+
+
+test("Shared candle validation rejects missing timestamps and malformed OHLC envelopes",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=source.indexOf("function normalizeCandle(item)");
+ const end=source.indexOf("\nfunction requestCandles(",start);
+ assert.ok(start>=0&&end>start,"shared candle helpers must exist");
+ const sandbox={Number,Map,Array,Math};
+ const helpers=vm.runInNewContext(source.slice(start,end)+";({normalizeCandle,isValidCandle,normalizeCandleSeries,upsertCandleSeries})",sandbox);
+ const valid={epoch:100,open:10,high:12,low:9,close:11};
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,epoch:undefined,time:undefined,open_time:undefined})),false,"timestamp is mandatory");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,epoch:0})),false,"zero timestamp is invalid");
+ assert.equal(helpers.normalizeCandle({...valid,epoch:undefined,time:101}).epoch,101,"alternate provider timestamp field is supported");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,high:10.5})),false,"high must contain open and close");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,low:10.5})),false,"low must contain open and close");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,high:8,low:9})),false,"high cannot be below low");
+ assert.equal(typeof helpers.normalizeCandleSeries,"function","candle normalization helpers should load in isolation");
+});
+
+test("Shared candle series sorts chronologically, deduplicates epochs and keeps the latest duplicate",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=source.indexOf("function normalizeCandle(item)");
+ const end=source.indexOf("\nfunction requestCandles(",start);
+ const sandbox={Number,Map,Array,Math};
+ const helpers=vm.runInNewContext(source.slice(start,end)+";({normalizeCandleSeries,upsertCandleSeries})",sandbox);
+ const series=helpers.normalizeCandleSeries([
+  {epoch:300,open:3,high:4,low:2,close:3},
+  {epoch:100,open:1,high:2,low:0.5,close:1.5},
+  {epoch:200,open:2,high:3,low:1,close:2.5},
+  {epoch:200,open:2.2,high:3.2,low:2,close:3}
+ ]);
+ assert.deepEqual(Array.from(series,x=>x.epoch),[100,200,300]);
+ assert.equal(series[1].open,2.2,"last occurrence for a repeated epoch wins");
+});
+
+test("Streaming candle upsert replaces duplicates and inserts out-of-order epochs in order",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=source.indexOf("function normalizeCandle(item)");
+ const end=source.indexOf("\nfunction requestCandles(",start);
+ const sandbox={Number,Map,Array,Math};
+ const helpers=vm.runInNewContext(source.slice(start,end)+";({normalizeCandleSeries,upsertCandleSeries})",sandbox);
+ let series=helpers.normalizeCandleSeries([
+  {epoch:100,open:1,high:2,low:0.5,close:1.5},
+  {epoch:300,open:3,high:4,low:2,close:3}
+ ]);
+ series=helpers.upsertCandleSeries(series,{epoch:300,open:3.1,high:4.1,low:3,close:4});
+ series=helpers.upsertCandleSeries(series,{epoch:200,open:2,high:3,low:1,close:2.5});
+ assert.deepEqual(Array.from(series,x=>x.epoch),[100,200,300]);
+ assert.equal(series[2].open,3.1,"same-epoch update replaces the prior candle");
+});
+
+test("Shared candle series retains only the newest 150 chronologically ordered candles",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+ const start=source.indexOf("function normalizeCandle(item)");
+ const end=source.indexOf("\nfunction requestCandles(",start);
+ const sandbox={Number,Map,Array,Math};
+ const normalizeCandleSeries=vm.runInNewContext(source.slice(start,end)+";normalizeCandleSeries",sandbox);
+ const rows=Array.from({length:170},(_,i)=>({epoch:170-i,open:10,high:12,low:9,close:11}));
+ const series=normalizeCandleSeries(rows,150);
+ assert.equal(series.length,150);
+ assert.equal(series[0].epoch,21);
+ assert.equal(series.at(-1).epoch,170);
 });
 
 (async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

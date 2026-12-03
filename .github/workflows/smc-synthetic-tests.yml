@@ -2,13 +2,24 @@ name: SMC synthetic tests
 on:
   push:
     branches:
+      - review/smc-historical-replay-20261203
       - fix/smc-cross-timeframe-conflict-20261119
       - upgrade/apa-topdown-m1-entry-20261120
       - fix/smc-countertrend-sweep-gate
   pull_request:
     branches:
       - main
-      - fix/apa-independent-entry-data-gates
+    paths:
+      - 'app.js'
+      - 'smc-intraday.js'
+      - 'tests/smc-synthetic.test.js'
+      - 'tests/apa-topdown.test.js'
+      - 'tests/mt5-command-queue.test.js'
+      - 'tests/mt5-combined-static.test.js'
+      - '.github/workflows/smc-synthetic-tests.yml'
+concurrency:
+  group: smc-synthetic-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --check app.js # syntax gate after APA routing test update
+      - run: node --check app.js
       - run: node --check smc-intraday.js
       - run: node --input-type=module --check < mt5-bridge/worker.js
       - run: node tests/smc-synthetic.test.js

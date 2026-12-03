@@ -248,7 +248,22 @@
     // H4/D1 can be analysed as context, but only frames enabled for the
     // active SMC mode may publish a trade-ready signal.
     const modeAllowsFrame=framesForMode(mode).includes(timeframe);
-    if(record.tradeReady&&modeAllowsFrame){const sig=key+"|"+record.side+"|"+record.count+"|"+record.tradePlan.entry+"|"+(record.tradePlan.sl??"SCALP")+"|"+(record.tradePlan.tp??"BASKET");if(state.lastPublished.get(key)!==sig){state.lastPublished.set(key,sig);window.dispatchEvent(new CustomEvent("smc:signal",{detail:record}));}}
+    // Fingerprint the underlying setup, not the moving candle close. Exclude
+    // the synthetic current-candle sweep-reclaim zone because its ID changes
+    // on every bar; use stable historical POIs plus the qualified model set.
+    const setupZones=(result.zones||[])
+      .filter(z=>z.valid&&z.side===result.side&&z.type!=="Sweep reclaim"&&["reacting","touching"].includes(z.status))
+      .map(z=>String(z.id||z.type)).sort();
+    const setupSignature=JSON.stringify([result.side,(result.entryModels||[]).slice().sort(),setupZones]);
+    record.setupSignature=result.confirmed?setupSignature:null;
+    if(!record.tradeReady||!modeAllowsFrame){
+      // A later re-qualification after the setup has genuinely ceased may
+      // publish again; a continuously confirmed setup cannot re-enter.
+      state.lastPublished.delete(key);
+    }else if(state.lastPublished.get(key)!==setupSignature){
+      state.lastPublished.set(key,setupSignature);
+      window.dispatchEvent(new CustomEvent("smc:signal",{detail:record}));
+    }
     return record;
   }
   function framesForMode(mode){return (MODE_FRAMES[mode]||MODE_FRAMES.scalping).slice();}

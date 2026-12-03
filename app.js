@@ -812,10 +812,7 @@ function handleDerivMessage(data) {
 
     const key = candleKey(context.symbol, context.timeframe);
 
-    tradingState.candles[key] = data.candles
-      .map(normalizeCandle)
-      .filter(isValidCandle)
-      .slice(-150);
+    tradingState.candles[key] = normalizeCandleSeries(data.candles, 150);
 
     renderTimeframeAnalysis(context.symbol, context.timeframe);
     if ((tradingState.strategy === "smc" || tradingState.strategy === "both") && window.SMCIntradayEngine) {
@@ -836,10 +833,7 @@ function handleDerivMessage(data) {
     const candle = normalizeCandle(data.ohlc);
 
     if (isValidCandle(candle)) {
-      const existing = list.findIndex(item => item.epoch === candle.epoch);
-      if (existing >= 0) list[existing] = candle;
-      else list.push(candle);
-      tradingState.candles[key] = list.slice(-150);
+      tradingState.candles[key] = upsertCandleSeries(list, candle, 150);
       if ((tradingState.strategy === "smc" || tradingState.strategy === "both") && window.SMCIntradayEngine) {
         const smcRecord = window.SMCIntradayEngine.evaluate(
           context.symbol, context.timeframe, tradingState.candles[key], tradingState.mode
@@ -1110,8 +1104,10 @@ function updatePairCount() {
 ========================================================= */
 
 function normalizeCandle(item) {
+  if (!item || typeof item !== "object") return null;
+  const rawEpoch = item.epoch ?? item.open_time ?? item.time;
   return {
-    epoch: Number(item.epoch || item.open_time || item.time),
+    epoch: Number(rawEpoch),
     open: Number(item.open),
     high: Number(item.high),
     low: Number(item.low),
@@ -1120,11 +1116,44 @@ function normalizeCandle(item) {
 }
 
 function isValidCandle(candle) {
-  return candle &&
-    Number.isFinite(candle.open) &&
-    Number.isFinite(candle.high) &&
-    Number.isFinite(candle.low) &&
-    Number.isFinite(candle.close);
+  if (!candle ||
+      !Number.isFinite(candle.epoch) || candle.epoch <= 0 ||
+      !Number.isFinite(candle.open) ||
+      !Number.isFinite(candle.high) ||
+      !Number.isFinite(candle.low) ||
+      !Number.isFinite(candle.close)) return false;
+  return candle.high >= candle.low &&
+    candle.high >= Math.max(candle.open, candle.close) &&
+    candle.low <= Math.min(candle.open, candle.close);
+}
+
+// Normalize provider history into a strictly ordered, unique candle series.
+// If a provider repeats an epoch, the last occurrence is treated as freshest.
+function normalizeCandleSeries(items, limit = 150) {
+  const byEpoch = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    const candle = normalizeCandle(item);
+    if (isValidCandle(candle)) byEpoch.set(candle.epoch, candle);
+  }
+  const maxItems = Math.max(1, Math.floor(Number(limit) || 150));
+  return [...byEpoch.values()]
+    .sort((a, b) => a.epoch - b.epoch)
+    .slice(-maxItems);
+}
+
+function upsertCandleSeries(items, item, limit = 150) {
+  const candle = normalizeCandle(item);
+  if (!isValidCandle(candle)) return normalizeCandleSeries(items, limit);
+  const byEpoch = new Map();
+  for (const existing of Array.isArray(items) ? items : []) {
+    const valid = normalizeCandle(existing);
+    if (isValidCandle(valid)) byEpoch.set(valid.epoch, valid);
+  }
+  byEpoch.set(candle.epoch, candle);
+  const maxItems = Math.max(1, Math.floor(Number(limit) || 150));
+  return [...byEpoch.values()]
+    .sort((a, b) => a.epoch - b.epoch)
+    .slice(-maxItems);
 }
 
 function requestCandles(symbol, timeframe) {

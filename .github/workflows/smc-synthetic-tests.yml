@@ -22,6 +22,8 @@ jobs:
       - run: node --check smc-intraday.js
       - run: node --input-type=module --check < mt5-bridge/worker.js
       - run: node --check crt-engine.js
+      - run: node --check crt-video-aligned.js
+      - run: node tests/crt-video-aligned.test.js
       - run: node tests/crt-synthetic.test.js
       - run: node --check crt-ltf-detector.js
       - run: node tests/crt-ltf-detector.test.js

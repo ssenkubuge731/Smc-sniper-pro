@@ -87,7 +87,7 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, entryCan
 function summarizeOutcomes(results) {
   const summary = {
     trades: results.length, wins: 0, losses: 0, ambiguousStopFirst: 0,
-    ambiguousEntryBar: 0, openAtHorizon: 0, openAtDataEnd: 0, noFutureBars: 0, invalid: 0,
+    ambiguousEntryBar: 0, partialStops: 0, openAtHorizon: 0, openAtDataEnd: 0, noFutureBars: 0, invalid: 0,
     resolved: 0, winRatePct: null, expectancyR: null, grossR: 0,
     averageMfeR: null, averageMaeR: null
   };
@@ -99,6 +99,10 @@ function summarizeOutcomes(results) {
       summary.ambiguousStopFirst++; resolvedR -= 1;
     } else if (result.outcome === "AMBIGUOUS_ENTRY_BAR_STOP_FIRST") {
       summary.ambiguousEntryBar++; resolvedR -= 1;
+    } else if (result.outcome === "STOP_AFTER_PARTIAL") {
+      summary.partialStops++;
+      if (Number.isFinite(result.resultR)) resolvedR += result.resultR;
+      else summary.invalid++;
     } else if (result.outcome === "OPEN_AT_HORIZON") summary.openAtHorizon++;
     else if (result.outcome === "OPEN_AT_DATA_END") summary.openAtDataEnd++;
     else if (result.outcome === "NO_FUTURE_BARS") summary.noFutureBars++;
@@ -109,7 +113,7 @@ function summarizeOutcomes(results) {
       excursionCount++;
     }
   }
-  summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst + summary.ambiguousEntryBar;
+  summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst + summary.ambiguousEntryBar + summary.partialStops;
   summary.winRatePct = summary.resolved
     ? Number((summary.wins / summary.resolved * 100).toFixed(2)) : null;
   summary.expectancyR = summary.resolved

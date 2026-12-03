@@ -16,7 +16,7 @@ const window={dispatchEvent(){}};vm.runInNewContext(fs.readFileSync("smc-intrada
 const engine=window.SMCIntradayEngine;if(!engine)throw new Error("SMC engine did not initialize.");
 const seconds={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600},series={"1m":m1};for(const [tf,s] of Object.entries(seconds))if(tf!=="1m")series[tf]=aggregate(m1,s);
 const report={dataset:"XAUUSD BID M1 historical data",rows:m1.length,from:new Date(m1[0].time*1000).toISOString(),to:new Date(m1.at(-1).time*1000).toISOString(),modes:{}};
-function scalp(candles,tf){const hs=[5,10,20],out={};for(const n of hs)out[n]={observations:0,positive:0,negative:0,flat:0,sum:0};const step=tf==="1m"?3:1;for(let i=80;i<candles.length-20;i+=step){const history=candles.slice(Math.max(0,i-119),i+1);const r=engine.detect(history);if(!r.ready||!r.confirmed||!["BUY","SELL"].includes(r.side))continue;const entry=candles[i].close;for(const n of hs){const f=candles[i+n];if(!f)continue;const move=(f.close-entry)*(r.side==="BUY"?1:-1),o=out[n];o.observations++;if(move>0)o.positive++;else if(move<0)o.negative++;else o.flat++;o.sum+=move;}}for(const n of hs){const o=out[n];o.meanPriceMove=o.observations?Number((o.sum/o.observations).toFixed(5)):null;delete o.sum;}return {timeframe:tf,horizons:out,note:"Directional follow-through diagnostic only, not trade win rate: scalping has no fixed SL/TP and the basket-close rule requires simultaneous open-position quotes."};}
+function scalp(candles,tf){const hs=[5,10,20],out={};for(const n of hs)out[n]={observations:0,positive:0,negative:0,flat:0,sum:0};engine.state.lastPublished.clear();const step=tf==="1m"?3:1;for(let i=80;i<candles.length-20;i+=step){const history=candles.slice(Math.max(0,i-119),i+1),key="XAUUSD|"+tf,before=engine.state.lastPublished.get(key),r=engine.evaluate("XAUUSD",tf,history,"scalping"),after=engine.state.lastPublished.get(key);if(!r||!r.tradeReady||before===after||!["BUY","SELL"].includes(r.side))continue;const entry=candles[i].close;for(const n of hs){const f=candles[i+n];if(!f)continue;const move=(f.close-entry)*(r.side==="BUY"?1:-1),o=out[n];o.observations++;if(move>0)o.positive++;else if(move<0)o.negative++;else o.flat++;o.sum+=move;}}for(const n of hs){const o=out[n];o.meanPriceMove=o.observations?Number((o.sum/o.observations).toFixed(5)):null;delete o.sum;}return {timeframe:tf,horizons:out,note:"Follow-through measured only on newly emitted setup fingerprints (M1 sampled every 3 candles; M5 every candle). Not trade win rate; no fixed SL/TP and basket close requires simultaneous quote profitability."};}
 
 report.modes.scalping={frames:{"1m":scalp(series["1m"],"1m"),"5m":scalp(series["5m"],"5m")}};
 
@@ -25,6 +25,7 @@ report.modes.scalping={frames:{"1m":scalp(series["1m"],"1m"),"5m":scalp(series["
 // Entry price is the confirmed timeframe candle close, as recordCandidateSignal stores.
 // Basket exits are evaluated once per completed M1 close (MT5-style approximation).
 function scalpBasketReplay(m1,m5){
+  engine.state.lastPublished.clear();
   const maxEntries=2,open=[],closed=[],seen=new Set();
   // Map completed M5 candle open-times to their actual array indices.
   // Epoch/300 is a timestamp bucket, NOT an array index.
@@ -33,14 +34,16 @@ function scalpBasketReplay(m1,m5){
   let maxOpen=0;
   const addSignal=(tf,history,bar)=>{
     if(history.length<80)return;
-    const record=engine.detect(history);
-    if(!record.ready||!record.confirmed||!["BUY","SELL"].includes(record.side))return;
+    const engineKey="XAUUSD|"+tf,before=engine.state.lastPublished.get(engineKey);
+    const record=engine.evaluate("XAUUSD",tf,history,"scalping");
+    const after=engine.state.lastPublished.get(engineKey);
+    if(!record||!record.tradeReady||before===after||!["BUY","SELL"].includes(record.side))return;
     const key=tf+"|"+String(bar.time);
     if(seen.has(key))return;
     seen.add(key);signals[tf]++;
     if(open.length&&open[0].side!==record.side){blockedOpposing++;return;}
     if(open.length>=maxEntries){blockedCapacity++;return;}
-    open.push({time:bar.time,side:record.side,entry:bar.close,tf});
+    open.push({time:bar.time,side:record.side,entry:record.tradePlan.entry,tf});
     maxOpen=Math.max(maxOpen,open.length);
   };
   for(let i=79;i<m1.length;i++){

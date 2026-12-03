@@ -515,7 +515,7 @@ assert.equal(rawEvaluateCRT({
   reference: ref, sweep: buySweep,
   distributionCandle: { open: 102, high: 105, low: 101, close: 104, timestamp: 3 },
   killZoneTimestamp: Date.parse("2026-11-28T11:59:00Z"),
-  killZoneValid: true, options: { sessions: ["LONDON_OPEN"] }, ltf: goodLtfBuy
+  killZoneValid: true, options: { sessions: ["LONDON_OPEN"], requireKillZone: true }, ltf: goodLtfBuy
 }).reason, "KILL_ZONE_NOT_CONFIRMED",
   "actual manipulation timestamp overrides an optimistic upstream boolean");
 assert.equal(rawEvaluateCRT({

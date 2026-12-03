@@ -380,7 +380,7 @@ function updateCrtForwardOutcomes(symbol,quote,epoch){
     row.mfeR=Math.max(row.mfeR,fav);row.maeR=Math.max(row.maeR,adv);
     const stopHit=row.side==="BUY"?quote<=row.stop:quote>=row.stop;
     const targetHit=row.side==="BUY"?quote>=row.target:quote<=row.target;
-    if(stopHit||targetHit){row.outcome=stopHit?"STOP":"TP2";row.resolvedAt:epoch;row.exitPrice=quote;changed=true;}
+    if(stopHit||targetHit){row.outcome=stopHit?"STOP":"TP2";row.resolvedAt=epoch;row.exitPrice=quote;changed=true;}
   });
   if(changed){saveCrtForwardLedger(rows);renderCrtForwardLedger();}
 }

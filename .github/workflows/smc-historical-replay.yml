@@ -10,11 +10,13 @@ on:
       - '.github/workflows/smc-historical-replay.yml'
   workflow_dispatch:
 concurrency:
-  group: smc-historical-replay-${{ github.ref }}
-  cancel-in-progress: false
+  # Push and pull_request events for the same source branch share one run group.
+  group: smc-historical-replay-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
 jobs:
   replay:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:

@@ -128,8 +128,9 @@ const targetBeforePartial = resolveHalfAtOneROutcome({
 });
 assert.equal(targetBeforePartial.resultR, 0.5); // target below 1R closes full position
 const ambiguousPartialBar = resolveHalfAtOneROutcome({
-  candles: [bar(2, 100, 106, 94, 101)], side: "BUY", entry: 100,
-  stopLoss: 95, target: 110, startTimestamp: 1
+  candles: [], side: "BUY", entry: 100,
+  stopLoss: 95, target: 110, startTimestamp: 1,
+  entryCandle: bar(2, 100, 106, 94, 101)
 });
 assert.equal(ambiguousPartialBar.outcome, "AMBIGUOUS_ENTRY_BAR");
 assert.equal(ambiguousPartialBar.resultR, undefined); // fill/stop order unresolved

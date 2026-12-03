@@ -43,13 +43,13 @@ function higherTimeframeBias(h1,signalCloseTime){
 // Defaults mirror index.html: multipleEntries checked and maxTrades=2.
 // Entry price is the confirmed timeframe candle close, as recordCandidateSignal stores.
 // Basket exits are evaluated once per completed M1 close (MT5-style approximation).
-function scalpBasketReplay(m1,m5,h1,useDirectionFilter=false){
+function scalpBasketReplay(m1,m5,h1,useDirectionFilter=false,options={}){
   engine.state.lastPublished.clear();
   const maxEntries=2,open=[],closed=[],seen=new Set();
   // Map completed M5 candle open-times to their actual array indices.
   // Epoch/300 is a timestamp bucket, NOT an array index.
   const m5IndexByTime=new Map(m5.map((bar,index)=>[bar.time,index]));
-  let blockedOpposing=0,blockedCapacity=0,blockedByH1Trend=0,signals={m1:0,m5:0};
+  let blockedOpposing=0,blockedCapacity=0,blockedByH1Trend=0,blockedBySweep=0,blockedAddOnConfirmation=0,signals={m1:0,m5:0};
   let maxOpen=0;
   const addSignal=(timeframe,signalLabel,history,bar)=>{
     if(history.length<80)return;
@@ -63,7 +63,11 @@ function scalpBasketReplay(m1,m5,h1,useDirectionFilter=false){
     seen.add(key);signals[signalLabel]++;
     const signalCloseTime=Number(bar.time)+(timeframe==="1m"?60:300);
     const h1Bias=higherTimeframeBias(h1,signalCloseTime);
-    if(useDirectionFilter&&((h1Bias==="BULLISH"&&record.side==="SELL")||(h1Bias==="BEARISH"&&record.side==="BUY"))){blockedByH1Trend++;return;}
+    const sweepQualified=(record.entryModels||[]).some(name=>name.includes("Sweep")||name.includes("Liquidity reclaim"));
+    if(options.requireSweep&&!sweepQualified){blockedBySweep++;return;}
+    const h1Opposes=(h1Bias==="BULLISH"&&record.side==="SELL")||(h1Bias==="BEARISH"&&record.side==="BUY");
+    if((useDirectionFilter&&h1Opposes)||(options.requireDirectionalH1&&(h1Bias==="NEUTRAL"||h1Opposes))){blockedByH1Trend++;return;}
+    if(open.length&&options.requireFreshSweepForAdd&&!sweepQualified){blockedAddOnConfirmation++;return;}
     if(open.length&&open[0].side!==record.side){blockedOpposing++;return;}
     if(open.length>=maxEntries){blockedCapacity++;return;}
     open.push({time:bar.time,side:record.side,entry:record.tradePlan.entry,tf:timeframe,h1Bias});
@@ -103,7 +107,7 @@ function scalpBasketReplay(m1,m5,h1,useDirectionFilter=false){
       opposingSignals:"blocked while a basket is open",higherTimeframeDirectionFilter:useDirectionFilter?"completed H1 rolling six-vs-six average highs and lows; neutral H1 allows both directions":"disabled baseline",fixedSLTP:false,feesIncluded:false,spreadIncluded:false,slippageIncluded:false},
     signals,closedBaskets:closed.length,closedPositions:closed.reduce((n,b)=>n+b.positions,0),
     unresolvedPositions,unresolvedMarkToMarketPriceUnits:Number(unresolvedMarkToMarket.toFixed(5)),unresolvedDetails,
-    blockedOpposingSignals:blockedOpposing,blockedByCapacity:blockedCapacity,blockedByH1Trend, maxOpenPositions:maxOpen,
+    blockedOpposingSignals:blockedOpposing,blockedByCapacity:blockedCapacity,blockedByH1Trend,blockedBySweep,blockedAddOnConfirmation,maxOpenPositions:maxOpen,
     grossBasketPriceUnits:Number(grossTotal.toFixed(5)),
     averagePositionsPerClosedBasket:closed.length?Number((closed.reduce((n,b)=>n+b.positions,0)/closed.length).toFixed(2)):0,
     averageHoldMinutes:closed.length?Number((closed.reduce((n,b)=>n+b.holdMinutes,0)/closed.length).toFixed(2)):null,
@@ -113,6 +117,12 @@ function scalpBasketReplay(m1,m5,h1,useDirectionFilter=false){
 }
 report.modes.scalping.basketReplay=scalpBasketReplay(series["1m"],series["5m"],series["1h"]);
 report.modes.scalping.directionFilterExperiment={definition:"Block SELL only when completed H1 structure proxy is bullish; block BUY only when completed H1 structure proxy is bearish; neutral H1 allows both. H1 bias compares mean highs and mean lows of the latest six completed candles against the preceding six completed candles.",basketReplay:scalpBasketReplay(series["1m"],series["5m"],series["1h"],true)};
+report.modes.scalping.entryFilterExperiments={
+  strictSweep:{definition:"Allow an entry only when at least one qualified SMC entry model explicitly includes a liquidity sweep; applies to first entries and add-ons.",basketReplay:scalpBasketReplay(series["1m"],series["5m"],series["1h"],false,{requireSweep:true})},
+  directionalH1Only:{definition:"Require completed H1 bias to be bullish for BUY or bearish for SELL; neutral H1 blocks both directions.",basketReplay:scalpBasketReplay(series["1m"],series["5m"],series["1h"],false,{requireDirectionalH1:true})},
+  sweepPlusDirectionalH1:{definition:"Require both a sweep-qualified entry model and aligned non-neutral completed H1 bias.",basketReplay:scalpBasketReplay(series["1m"],series["5m"],series["1h"],false,{requireSweep:true,requireDirectionalH1:true})},
+  freshSweepForAddOn:{definition:"Keep baseline first entries; when a basket is already open, require a new sweep-qualified model before adding the second same-direction position.",basketReplay:scalpBasketReplay(series["1m"],series["5m"],series["1h"],false,{requireFreshSweepForAdd:true})}
+};
 function intradayReplay(candles){
   const warmup=80,horizon=30,trades=[];let wins=0,losses=0,ambiguous=0;
   for(let i=warmup;i<candles.length-horizon;i++){

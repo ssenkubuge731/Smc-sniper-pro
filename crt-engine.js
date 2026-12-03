@@ -150,16 +150,19 @@ function candleTime(c) {
   return normalizeTimestamp(c.timestamp);
 }
 
-function validateLtfConfirmationSequence(anchorCandle, ltf) {
+function validateLtfConfirmationSequence(anchorCandle, ltf, requireRetest = true) {
   const anchorTime = candleTime(anchorCandle);
   const mssTime = candleTime({ timestamp: ltf && ltf.mssTimestamp });
   const displacementTime = candleTime({ timestamp: ltf && ltf.displacementTimestamp });
   const retestTime = candleTime({ timestamp: ltf && ltf.retestTimestamp });
-  if (anchorTime === null || mssTime === null || displacementTime === null || retestTime === null ||
-      !(anchorTime < mssTime && mssTime <= displacementTime && displacementTime <= retestTime)) {
+  const baseChronologyValid = anchorTime !== null && mssTime !== null &&
+    displacementTime !== null && anchorTime < mssTime && mssTime <= displacementTime;
+  const retestChronologyValid = !requireRetest ||
+    (retestTime !== null && displacementTime <= retestTime);
+  if (!baseChronologyValid || !retestChronologyValid) {
     return { valid: false, reason: "LTF_CONFIRMATION_CHRONOLOGY_INVALID" };
   }
-  return { valid: true };
+  return { valid: true, retestRequired: requireRetest };
 }
 
 function validateThreeCandleSequence(reference, sweep, distribution, direction) {
@@ -364,33 +367,37 @@ function evaluateCRT(input) {
   }
   const defaultLtfAnchor = model === "CLASSIC_3_CANDLE" || model === "TIME_BASED_SESSION" ? input.distributionCandle : model === "MULTIPLE_CANDLE" ? input.distributionCandles[input.distributionCandles.length - 1] : sweep;
   const ltfAnchor = input.ltfAnchor || defaultLtfAnchor;
-  const ltfSequence = validateLtfConfirmationSequence(ltfAnchor, ltf);
+  const zone = ltf.entryZone;
+  const zoneValid = Boolean(zone && ["FVG", "OB"].includes(zone.type) &&
+    Number.isFinite(zone.low) && Number.isFinite(zone.high) &&
+    zone.high > zone.low && zone.retested === true);
+  const requireEntryZone = options.requireEntryZone !== false;
+  if (requireEntryZone && !zoneValid) {
+    return { signal: "WAIT", reason: "ENTRY_ZONE_RETEST_NOT_CONFIRMED", direction: side };
+  }
+  if (zone && !zoneValid) {
+    return { signal: "WAIT", reason: "ENTRY_ZONE_EVIDENCE_INVALID", direction: side };
+  }
+  const ltfSequence = validateLtfConfirmationSequence(ltfAnchor, ltf, zoneValid);
   if (!ltfSequence.valid) {
     return { signal: "WAIT", reason: ltfSequence.reason, direction: side };
   }
-
-  const zone = ltf.entryZone;
-  if (!zone || !["FVG", "OB"].includes(zone.type) ||
-      !Number.isFinite(zone.low) || !Number.isFinite(zone.high) ||
-      zone.high <= zone.low || zone.retested !== true) {
-    return { signal: "WAIT", reason: "FVG_OR_OB_RETEST_NOT_CONFIRMED", direction: side };
-  }
-  if (Number.isFinite(ltf.currentPrice) &&
+  if (zoneValid && Number.isFinite(ltf.currentPrice) &&
       (ltf.currentPrice < zone.low || ltf.currentPrice > zone.high)) {
     return { signal: "WAIT", reason: "PRICE_NOT_IN_ENTRY_ZONE", direction: side };
   }
 
   const sweepExtreme = side === "BUY" ? sweep.low : sweep.high;
   const structureExtreme = side === "BUY" ? ltf.mssSwingLow : ltf.mssSwingHigh;
+  const entry = Number.isFinite(ltf.entryPrice) ? ltf.entryPrice :
+    (zoneValid ? (zone.low + zone.high) / 2 : NaN);
   const useStructureStop = options.useMssSwingStop === true &&
     Number.isFinite(structureExtreme) &&
-    (side === "BUY" ? structureExtreme < zone.low : structureExtreme > zone.high);
+    (side === "BUY" ? structureExtreme < entry : structureExtreme > entry);
   const stopLoss = useStructureStop ? structureExtreme : sweepExtreme;
-  const entry = Number.isFinite(ltf.entryPrice) ? ltf.entryPrice :
-    (zone.low + zone.high) / 2;
-  const entryInsideZone = entry >= zone.low && entry <= zone.high;
+  const entryInsideZone = !zoneValid || (entry >= zone.low && entry <= zone.high);
   const stopOnCorrectSide = side === "BUY" ? stopLoss < entry : stopLoss > entry;
-  if (!entryInsideZone || !stopOnCorrectSide) {
+  if (!Number.isFinite(entry) || !entryInsideZone || !stopOnCorrectSide) {
     return { signal: "WAIT", reason: "INVALID_ENTRY_OR_STOP_GEOMETRY", direction: side };
   }
   const risk = Math.abs(entry - stopLoss);
@@ -415,7 +422,9 @@ function evaluateCRT(input) {
 
   return {
     signal: side,
-    reason: "CRT_SWEEP_MSS_DISPLACEMENT_RETEST_CONFIRMED",
+    reason: zoneValid
+      ? "CRT_SWEEP_MSS_DISPLACEMENT_ZONE_RETEST_CONFIRMED"
+      : "CRT_SWEEP_MSS_DISPLACEMENT_ENTRY_CONFIRMED",
     setup: model === "CLASSIC_3_CANDLE" ? "THREE_CANDLE_AMD" : model === "INSIDE_BAR" ? "INSIDE_BAR" : model === "MULTIPLE_INSIDE_CANDLES" ? "MULTIPLE_INSIDE_CANDLES" : model === "MULTIPLE_CANDLE" ? "MULTIPLE_CANDLE" : model === "TIME_BASED_SESSION" ? (input.sessionModel || "SESSION_SWEEP") : "TWO_CANDLE",
     direction: side,
     swept: classified.swept,
@@ -424,7 +433,8 @@ function evaluateCRT(input) {
     stopLoss,
     targets: { tp1, tp2, tp3 },
     rr,
-    entryZone: { type: zone.type, low: zone.low, high: zone.high },
+    entryZone: zoneValid ? { type: zone.type, low: zone.low, high: zone.high } : null,
+    entryConfirmation: zoneValid ? "ZONE_RETEST" : "EXPLICIT_ENTRY_PRICE_NO_ZONE",
     execution: "SIGNAL_ONLY_DEMO"
   };
 }

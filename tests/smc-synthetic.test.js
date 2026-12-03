@@ -1949,6 +1949,8 @@ test("Shared candle validation rejects missing timestamps and malformed OHLC env
  const helpers=vm.runInNewContext(source.slice(start,end)+";({normalizeCandle,isValidCandle,normalizeCandleSeries,upsertCandleSeries})",sandbox);
  const valid={epoch:100,open:10,high:12,low:9,close:11};
  assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,epoch:undefined,time:undefined,open_time:undefined})),false,"timestamp is mandatory");
+ assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,epoch:0})),false,"zero timestamp is invalid");
+ assert.equal(helpers.normalizeCandle({...valid,epoch:undefined,time:101}).epoch,101,"alternate provider timestamp field is supported");
  assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,high:10.5})),false,"high must contain open and close");
  assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,low:10.5})),false,"low must contain open and close");
  assert.equal(helpers.isValidCandle(helpers.normalizeCandle({...valid,high:8,low:9})),false,"high cannot be below low");

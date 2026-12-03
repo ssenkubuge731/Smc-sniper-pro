@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import vm from "node:vm";
+// Research replay v2: trigger a fresh workflow after correcting shell interpolation.
 const input=process.argv[2]; if(!input) throw new Error("Usage: node tests/smc-historical-replay.mjs <csv>");
 const raw=fs.readFileSync(input,"utf8").trim().split(/\r?\n/); if(raw.length<1000) throw new Error("CSV too small");
 function split(line){const a=[];let v="",q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){v+='"';i++;}else if(c==='"')q=!q;else if(c===","&&!q){a.push(v);v="";}else v+=c;}a.push(v);return a;}

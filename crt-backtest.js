@@ -29,7 +29,9 @@ function resolveTargetOutcome({ candles, side, entry, stopLoss, target, entryCan
     const favourable = side === "BUY" ? entryCandle.high - entry : entry - entryCandle.low;
     const adverse = side === "BUY" ? entry - entryCandle.low : entryCandle.high - entry;
     if (entryStopHit || entryTargetHit) return {
-      outcome: "AMBIGUOUS_ENTRY_BAR_STOP_FIRST", resultR: -1, targetR, ambiguous: true,
+      // Entry fill and stop/target order are unknowable from this OHLC bar.
+      // Keep it unresolved; never convert uncertain execution into a loss.
+      outcome: "AMBIGUOUS_ENTRY_BAR", targetR, ambiguous: true,
       entryTimestamp: entryCandle.timestamp,
       maxFavorableR: Math.max(0, favourable / risk), maxAdverseR: Math.max(0, adverse / risk)
     };
@@ -97,8 +99,10 @@ function summarizeOutcomes(results) {
     else if (result.outcome === "LOSS") { summary.losses++; resolvedR -= 1; }
     else if (result.outcome === "AMBIGUOUS_STOP_FIRST") {
       summary.ambiguousStopFirst++; resolvedR -= 1;
-    } else if (result.outcome === "AMBIGUOUS_ENTRY_BAR_STOP_FIRST") {
-      summary.ambiguousEntryBar++; resolvedR -= 1;
+    } else if (result.outcome === "AMBIGUOUS_ENTRY_BAR" ||
+      result.outcome === "AMBIGUOUS_ENTRY_BAR_STOP_FIRST") {
+      // Legacy STOP_FIRST values are retained as unresolved for backward compatibility.
+      summary.ambiguousEntryBar++;
     } else if (result.outcome === "STOP_AFTER_PARTIAL") {
       summary.partialStops++;
       if (Number.isFinite(result.resultR)) resolvedR += result.resultR;
@@ -113,7 +117,7 @@ function summarizeOutcomes(results) {
       excursionCount++;
     }
   }
-  summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst + summary.ambiguousEntryBar + summary.partialStops;
+  summary.resolved = summary.wins + summary.losses + summary.ambiguousStopFirst + summary.partialStops;
   summary.winRatePct = summary.resolved
     ? Number((summary.wins / summary.resolved * 100).toFixed(2)) : null;
   summary.expectancyR = summary.resolved
@@ -151,7 +155,9 @@ function resolveHalfAtOneROutcome({ candles, side, entry, stopLoss, target, entr
     const targetHit = side === "BUY" ? entryCandle.high >= target : entryCandle.low <= target;
     const partialHit = partialEnabled && (side === "BUY" ? entryCandle.high >= oneR : entryCandle.low <= oneR);
     if (stopHit || targetHit || partialHit) return {
-      outcome: "AMBIGUOUS_ENTRY_BAR_STOP_FIRST", resultR: -1, targetR, ambiguous: true,
+      // Entry fill and stop/target order are unknowable from this OHLC bar.
+      // Keep it unresolved; never convert uncertain execution into a loss.
+      outcome: "AMBIGUOUS_ENTRY_BAR", targetR, ambiguous: true,
       entryTimestamp: entryCandle.timestamp, partialAtOneR: false,
       maxFavorableR: Math.max(0, (side === "BUY" ? entryCandle.high - entry : entry - entryCandle.low) / risk),
       maxAdverseR: Math.max(0, (side === "BUY" ? entry - entryCandle.low : entryCandle.high - entry) / risk)

@@ -23,6 +23,29 @@ assert.equal(buy.ltf.entryZone.type,"FVG");
 assert.equal(buy.zone.index,7,"FVG must be completed by the candle immediately after the detected displacement candle");
 assert.equal(buy.ltf.displacementTimestamp,buyBars[6].epoch,"FVG middle candle must be the confirmed displacement candle");
 assert.equal(buy.ltf.entryZone.retested,true);
+
+// A low pivot that only becomes confirmed after the MSS candle must not be
+// retroactively selected as the structural stop swing.
+const lateStopPivotBars=[
+{epoch:1,open:10,high:11,low:9,close:10,completed:true},
+{epoch:2,open:10,high:12,low:9.5,close:11,completed:true},
+{epoch:3,open:11,high:11,low:9,close:10,completed:true},
+{epoch:4,open:10,high:11,low:8.5,close:9.5,completed:true},
+{epoch:5,open:9.5,high:10,low:6,close:7,completed:true},
+{epoch:6,open:7,high:13,low:7,close:12.5,completed:true},
+{epoch:7,open:12.5,high:11,low:7.5,close:10,completed:true},
+{epoch:8,open:10,high:14,low:9,close:13.8,completed:true},
+{epoch:9,open:13.8,high:15,low:13,close:14.8,completed:true},
+{epoch:10,open:14,high:14.5,low:11.5,close:12,completed:true}
+];
+const latePivot=detectCRTLtfEvidence({
+  side:"BUY",anchorTimestamp:0,candles:lateStopPivotBars,
+  options:{pivotLeft:1,pivotRight:2,minimumDisplacementBodyRatio:.6}
+});
+assert.equal(latePivot.valid,true,latePivot.reason);
+assert.equal(latePivot.ltf.mssTimestamp,6);
+assert.equal(latePivot.ltf.mssSwingLow,undefined,
+  "A pivot confirmed after the MSS candle must not be used for the stop");
 assert.ok(buy.ltf.mssTimestamp<buy.ltf.displacementTimestamp);
 assert.ok(buy.ltf.displacementTimestamp<buy.ltf.retestTimestamp);
 const edgeOnlyRetest=buyBars.map((bar,i)=>i===buyBars.length-1?{...bar,low:13.3}:bar);

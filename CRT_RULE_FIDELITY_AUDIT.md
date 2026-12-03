@@ -77,3 +77,11 @@ Status: code inspection completed; entry classification refinement and clean-sam
 - These are raw price distances, not normalized by broker tick value or account risk. No arbitrary stop-width rejection threshold was introduced.
 - Next verification: rerun the historical scan on the current branch head so clean/ambiguous counts and clean-only expectancy are actually emitted; then investigate the flagged wide-stop samples using their underlying reference/sweep/entry geometry and compare same-trade MSS stop alternatives where available.
 - No CRT strategy rule, stop rule, or threshold was changed. Review only; no merge, deployment, or order execution.
+
+
+## Video-filter and timeframe correction (2026-12-03)
+
+- Removed the video-aligned adapter's unconditional kill-zone, daily-bias, and key-level option forcing. Session timing, daily bias, and key-level confluence are now opt-in filters; if kill-zone timing is explicitly enabled, a real manipulation timestamp is required and validated. The video-profile's explicit reference selection, HTF directional alignment, pullback, and point-of-interest evidence remain required because they are shown in the reviewed optimization process.
+- Reconciled the approved timeframe matrix with the user's saved pairings: Scalping M15→M1 and H1→M5; Intraday H4→M15/H1 and D1→H1/H4. Updated engine validation, contract/specification, synthetic pair tests, and the XAUUSD outcome scanner pair list.
+- MPS and Model #1 remain blocked pending exact trigger documentation; no entry rules were invented.
+- Review-only; no merge, deployment, broker connection, or order execution.

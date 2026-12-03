@@ -12,7 +12,12 @@ const { classifySweep, evaluateCRT } = require("../crt-engine.js");
 const { resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes } = require("../crt-backtest.js");
 
 const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-datasets/main/data/xauusd/xauusd_raw_spread_multitf.zip";
-const FROM = Date.UTC(2025, 0, 1), TO = Date.UTC(2026, 0, 1);
+const FROM = Date.parse(process.env.CRT_BACKTEST_FROM || "2025-01-01T00:00:00Z");
+const TO = Date.parse(process.env.CRT_BACKTEST_TO || "2026-01-01T00:00:00Z");
+assert.ok(Number.isFinite(FROM) && Number.isFinite(TO) && TO > FROM,
+  "CRT_BACKTEST_FROM and CRT_BACKTEST_TO must be valid increasing ISO timestamps");
+const DATA_BUFFER_BEFORE_MS = 30 * 24 * 3600000;
+const DATA_BUFFER_AFTER_MS = 5 * 24 * 3600000;
 const HTF_WINDOW = 16;
 const LTF_CONFIRMATION_HORIZON_MS = { SCALPING: 2 * 3600000, INTRADAY: 6 * 3600000 };
 function confirmationHorizonMs(mode, htfName, ltfName) {
@@ -43,7 +48,7 @@ function parseCsv(text) {
     assert.ok(high >= Math.max(open, close, low) && low <= Math.min(open, close, high),
       "Invalid OHLC row " + (i + 2));
     return { timestamp, open, high, low, close, completed: true };
-  }).filter(c => c.timestamp >= FROM && c.timestamp < TO).sort((a, b) => a.timestamp - b.timestamp);
+  }).filter(c => c.timestamp >= FROM - DATA_BUFFER_BEFORE_MS && c.timestamp < TO + DATA_BUFFER_AFTER_MS).sort((a, b) => a.timestamp - b.timestamp);
   for (let i = 1; i < candles.length; i++)
     assert.ok(candles[i].timestamp > candles[i - 1].timestamp, "Duplicate timestamps");
   assert.ok(candles.length > 100, "Insufficient 2025 candles");
@@ -132,7 +137,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
   const seenSweeps = new Set(), trades = [], reasons = {};
   let referencesChecked = 0, detected = 0, ltfReady = 0, rrQualified = 0;
   const ltfWindow = confirmationHorizonMs(mode, htfName, ltfName);
-  for (let i = 0; i < htfBars.length - 2; i++) {
+  // Count only reference candles inside the requested window. Load a 30-day\n  // pre-window buffer for HTF context and a 5-day post-window buffer for exits.\n  const scanStart = lowerBoundTimestamp(htfBars, FROM);\n  const scanEnd = lowerBoundTimestamp(htfBars, TO);\n  for (let i = scanStart; i < Math.min(scanEnd, htfBars.length - 2); i++) {
     const window = htfBars.slice(i, i + HTF_WINDOW);
     const reference = htfBars[i];
     const sequence = detectCRTSequence({
@@ -488,7 +493,7 @@ try {
   const report = {
     report: "CRT XAUUSD historical trade-outcome backtest",
     dataset: "sepaulresearch/market-datasets XAUUSD raw-spread multi-timeframe archive",
-    period: "2025-01-01 through 2025-12-31 UTC",
+    period: new Date(FROM).toISOString() + " through " + new Date(TO - 1).toISOString() + " UTC",
     source: ARCHIVE_URL,
     dataFeedCaveat: "External historical OTC raw-spread feed; not the user's broker feed.",
     assumptions: {

@@ -32,7 +32,11 @@ function evaluateVideoAlignedCRT(input = {}) {
     if (!passed) return { signal: "WAIT", reason, direction: side };
   }
 
-  if (input.killZoneTimestamp === undefined || input.killZoneTimestamp === null) {
+  // Session, daily-bias and key-level checks are selectable filters, not
+  // universal CRT requirements. A selected kill-zone filter must have a real
+  // manipulation timestamp; the engine validates it against options.sessions.
+  if (options.requireKillZone === true &&
+      (input.killZoneTimestamp === undefined || input.killZoneTimestamp === null)) {
     return { signal: "WAIT", reason: "SWEEP_TIME_NOT_PROVIDED", direction: side };
   }
 
@@ -41,13 +45,13 @@ function evaluateVideoAlignedCRT(input = {}) {
     model: "CLASSIC_3_CANDLE",
     options: {
       ...options,
-      requireKillZone: true,
-      requireDailyBias: true,
-      requireKeyLevelConfluence: true,
+      requireKillZone: options.requireKillZone === true,
+      requireDailyBias: options.requireDailyBias === true,
+      requireKeyLevelConfluence: options.requireKeyLevelConfluence === true,
       requireEntryZone: false
     },
-    dailyBias: input.higherTimeframeDirection,
-    keyLevelConfluence: input.pointOfInterestConfirmed,
+    dailyBias: input.dailyBias,
+    keyLevelConfluence: input.keyLevelConfluence,
     ltf
   });
 

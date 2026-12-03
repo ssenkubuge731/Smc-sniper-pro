@@ -550,6 +550,21 @@ test("evaluate attaches per-frame plans and only marks valid plans trade-ready",
  assert.ok(chosen===null||chosen.tradeReady,"best() must only return trade-ready records");
 });
 
+test("SMC Scalping suppresses repeated candles from one continuously confirmed setup",()=>{
+ const sym="SCALP-DEDUP-"+Date.now();emittedEvents.length=0;
+ const first=engine.evaluate(sym,"1m",bullPattern(),"scalping");
+ assert.equal(first.tradeReady,true);assert.equal(emittedEvents.length,1);
+ const continued=bullPattern();continued[29]={...continued[29],time:30,close:104.6};
+ const second=engine.evaluate(sym,"1m",continued,"scalping");
+ assert.equal(second.tradeReady,true,"the continuation remains a valid detector setup");
+ assert.equal(emittedEvents.length,1,"a changed close/time must not republish the same underlying setup");
+ assert.equal(first.setupSignature,second.setupSignature,"setup fingerprint remains stable while the setup continues");
+ const neutral=engine.evaluate(sym,"1m",bars(100),"scalping");
+ assert.equal(neutral.tradeReady,false);
+ const requalified=engine.evaluate(sym,"1m",bullPattern(),"scalping");
+ assert.equal(requalified.tradeReady,true);
+ assert.equal(emittedEvents.length,2,"a genuinely new qualification after WAIT may publish again");
+});
 test("SMC Scalping publishes confirmed M1/M5 entries without waiting for SL/TP or RR",()=>{
   const sym="FAST-SCALP-"+Date.now();emittedEvents.length=0;
   const record=engine.evaluate(sym,"1m",bullPattern(),"scalping");

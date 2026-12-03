@@ -1937,7 +1937,7 @@ test("An order block without a later close through its distal boundary is not a 
  assert.equal(r.zones.some(z=>z.type==="Breaker Block"),false,"without a confirmed break, no breaker zone is created");
 });
 
-(async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();
+
 
 
 test("Shared candle validation rejects missing timestamps and malformed OHLC envelopes",()=>{
@@ -2001,3 +2001,5 @@ test("Shared candle series retains only the newest 150 chronologically ordered c
  assert.equal(series[0].epoch,21);
  assert.equal(series.at(-1).epoch,170);
 });
+
+(async()=>{await Promise.all(testPromises);console.log("TOTAL "+passed+" tests passed");})();

@@ -32,15 +32,16 @@ function scalpBasketReplay(m1,m5){
   const m5IndexByTime=new Map(m5.map((bar,index)=>[bar.time,index]));
   let blockedOpposing=0,blockedCapacity=0,signals={m1:0,m5:0};
   let maxOpen=0;
-  const addSignal=(tf,history,bar)=>{
+  const addSignal=(timeframe,signalLabel,history,bar)=>{
     if(history.length<80)return;
-    const engineKey="XAUUSD|"+tf,before=engine.state.lastPublished.get(engineKey);
-    const record=engine.evaluate("XAUUSD",tf,history,"scalping");
+    // Engine timeframe IDs are "1m"/"5m"; report labels remain "m1"/"m5".
+    const engineKey="XAUUSD|"+timeframe,before=engine.state.lastPublished.get(engineKey);
+    const record=engine.evaluate("XAUUSD",timeframe,history,"scalping");
     const after=engine.state.lastPublished.get(engineKey);
     if(!record||!record.tradeReady||before===after||!["BUY","SELL"].includes(record.side))return;
-    const key=tf+"|"+String(bar.time);
+    const key=timeframe+"|"+String(bar.time);
     if(seen.has(key))return;
-    seen.add(key);signals[tf]++;
+    seen.add(key);signals[signalLabel]++;
     if(open.length&&open[0].side!==record.side){blockedOpposing++;return;}
     if(open.length>=maxEntries){blockedCapacity++;return;}
     open.push({time:bar.time,side:record.side,entry:record.tradePlan.entry,tf});
@@ -57,14 +58,14 @@ function scalpBasketReplay(m1,m5){
         breakEvenAdverseCostPerPosition:Number(minPerPosition.toFixed(5))});
     }
     const history1=m1.slice(Math.max(0,i-119),i+1);
-    addSignal("m1",history1,bar);
+    addSignal("1m","m1",history1,bar);
     // A five-minute candle becomes available only at its completed close.
     if((bar.time+60)%300===0){
       const m5OpenTime=Math.floor(bar.time/300)*300;
       const m5Index=m5IndexByTime.get(m5OpenTime);
       if(m5Index!==undefined){
         const history5=m5.slice(Math.max(0,m5Index-119),m5Index+1);
-        addSignal("m5",history5,m5[m5Index]);
+        addSignal("5m","m5",history5,m5[m5Index]);
       }
     }
   }

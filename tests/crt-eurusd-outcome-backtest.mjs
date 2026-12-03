@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { detectCRTSequence, detectCRTLtfEvidence, timestampMilliseconds } = require("../crt-market-adapter.js");
 const { evaluateCRTFromCandles } = require("../crt-market-adapter.js");
 const { classifySweep, evaluateCRT } = require("../crt-engine.js");
-const { resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes } = require("../crt-backtest.js");
+const { resolveTargetOutcome, resolveHalfAtOneROutcome, summarizeOutcomes, isAmbiguousEntryOutcome, classifyEntryOutcomes, roundCostPriceUnits } = require("../crt-backtest.js");
 
 const DATA_FROM = "2024-12-02";
 const DATA_TO = "2026-01-06";
@@ -298,21 +298,12 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
   }
   const targetSummary = {};
   const entryClassification = {
-    eligibleSignals: trades.length,
-    cleanEntryBars: 0,
-    ambiguousEntryBars: 0,
-    invalidOrMissingEntryBars: 0,
+    ...classifyEntryOutcomes(trades.map(trade => trade.outcomes.tp2?.outcome)),
     lateOrMissedEntries: "NOT_CLASSIFIED: no CRT-approved late-entry price/distance rule exists"
   };
-  for (const trade of trades) {
-    const sample = trade.outcomes.tp2;
-    if (!sample) { entryClassification.invalidOrMissingEntryBars++; continue; }
-    if (sample.outcome === "AMBIGUOUS_ENTRY_BAR_STOP_FIRST") entryClassification.ambiguousEntryBars++;
-    else entryClassification.cleanEntryBars++;
-  }
   for (const key of ["tp1", "tp2", "tp3"]) {
     const available = trades.filter(t => t.outcomes[key]).map(t => t.outcomes[key]);
-    const cleanOnly = available.filter(r => r.outcome !== "AMBIGUOUS_ENTRY_BAR_STOP_FIRST");
+    const cleanOnly = available.filter(r => !isAmbiguousEntryOutcome(r.outcome));
     if (available.length) targetSummary[key] = {
       conservativeAll: summarizeOutcomes(available),
       cleanEntryBarsOnly: summarizeOutcomes(cleanOnly),
@@ -361,7 +352,7 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
             openTradesExcluded: openExcluded,
             grossExpectancyR: grossExpectancy === null ? null : Number(grossExpectancy.toFixed(4)),
             netExpectancyR: count ? Number((netR / count).toFixed(4)) : null,
-            breakEvenRoundTripCostPriceUnits: breakEvenCost === null ? null : Number(breakEvenCost.toFixed(4))
+            breakEvenRoundTripCostPriceUnits: breakEvenCost === null ? null : roundCostPriceUnits(breakEvenCost)
           };
         });
       };

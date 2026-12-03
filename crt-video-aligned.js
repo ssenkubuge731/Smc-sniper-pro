@@ -5,7 +5,7 @@
  * This module encodes only requirements supported by the user's CRT videos:
  * deliberate reference selection, HTF directional alignment, pullback,
  * point-of-interest confluence, timed range sweep, and the existing completed
- * MSS/displacement/zone-retest confirmation sequence.
+ * MSS/displacement confirmation sequence; FVG and OB are optional confluence, not universal entry requirements.
  *
  * MPS and Model #1 entry rules are not defined here. The module intentionally
  * returns WAIT after core setup validation until those source rules are supplied.
@@ -43,7 +43,8 @@ function evaluateVideoAlignedCRT(input = {}) {
       ...options,
       requireKillZone: true,
       requireDailyBias: true,
-      requireKeyLevelConfluence: true
+      requireKeyLevelConfluence: true,
+      requireEntryZone: false
     },
     dailyBias: input.higherTimeframeDirection,
     keyLevelConfluence: input.pointOfInterestConfirmed,
@@ -64,8 +65,9 @@ function evaluateVideoAlignedCRT(input = {}) {
     };
   }
 
-  // Do not translate an unprovided MPS / Model #1 definition into the older
-  // generic FVG/OB entry. A method remains blocked until its source rules exist.
+  // MPS and Model #1 remain independent method gates. The generic engine may
+  // validate an explicit entry price without an FVG/OB, but it must not invent
+  // either method's trigger while the source definitions remain undocumented.
   return {
     signal: "WAIT",
     reason: "VIDEO_ENTRY_MODEL_RULES_UNDOCUMENTED",

@@ -386,12 +386,30 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
     costModel: "Illustrative price-unit sensitivity only at 0, 0.10, 0.25 and 0.50 round-trip price units. These are not broker quotes; commission, swap, slippage, latency and executable bid/ask modelling remain unavailable.",
     note: "Research comparison only. MSS alternative uses the same entry and targets; no engine strategy rule is changed."
   };
+  const invalidOutcomeAudit = Object.fromEntries(["tp1", "tp2", "tp3"].map(key => {
+    const invalid = trades.filter(trade => trade.outcomes[key]?.outcome === "INVALID");
+    const reasonCounts = {};
+    for (const trade of invalid) {
+      const reason = trade.outcomes[key].reason || "UNSPECIFIED";
+      reasonCounts[reason] = (reasonCounts[reason] || 0) + 1;
+    }
+    return [key, {
+      count: invalid.length,
+      reasons: reasonCounts,
+      examples: invalid.slice(0, 10).map(trade => ({
+        side: trade.side, entry: trade.entry, stopLoss: trade.stopLoss,
+        target: trade.targets?.[key], riskDistance: trade.riskDistance,
+        retestTimestamp: trade.retestTimestamp,
+        outcome: trade.outcomes[key]
+      }))
+    }];
+  }));
   return {
     instrument: "XAUUSD", model, mode, timeframePair: htfName + "->" + ltfName,
     referencesChecked, htfSequencesDetected: detected, ltfEvidenceReady: ltfReady,
     rrQualifiedBeforeSweepDeduplication: rrQualified, uniqueTrades: trades.length,
     entryClassification,
-    riskAudit, targetOutcomes: targetSummary, waitReasons: reasons,
+    riskAudit, targetOutcomes: targetSummary, invalidOutcomeAudit, waitReasons: reasons,
     sampleTrades: trades.slice(0, 5),
     largestRiskTrades: [...trades].sort((a, b) => b.riskDistance - a.riskDistance)
       .slice(0, 10).map(t => ({

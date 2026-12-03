@@ -4,8 +4,9 @@
  *
  * This module encodes only requirements supported by the user's CRT videos:
  * deliberate reference selection, HTF directional alignment, pullback,
- * point-of-interest confluence, timed range sweep, and the existing completed
- * MSS/displacement confirmation sequence; FVG and OB are optional confluence, not universal entry requirements.
+ * point-of-interest confluence and the existing completed MSS/displacement
+ * confirmation sequence. Session timing is an optional filter; FVG/OB are
+ * optional confluence, not universal entry requirements.
  *
  * MPS and Model #1 entry rules are not defined here. The module intentionally
  * returns WAIT after core setup validation until those source rules are supplied.

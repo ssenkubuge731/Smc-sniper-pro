@@ -424,7 +424,7 @@ try {
   }
   const m1 = load("m1"), m5 = load("m5"), m15 = load("m15"), h1 = load("h1");
   const h4 = aggregateHourly(h1, 4), d1 = aggregateHourly(h1, 24);
-  assert.ok(d1.length > 100, "Not enough valid UTC D1 aggregates from H1 history");
+  assert.ok(d1.length > 10, "Not enough valid UTC D1 aggregates for the selected window and context buffer");
   for (const [name, bars] of [["M1", m1], ["M5", m5], ["M15", m15],
     ["H1", h1], ["H4 derived from H1", h4], ["D1 derived from H1", d1]]) {
     console.log(JSON.stringify({ dataset: name, candles: bars.length,

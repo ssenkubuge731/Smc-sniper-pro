@@ -17,7 +17,67 @@ const engine=window.SMCIntradayEngine;if(!engine)throw new Error("SMC engine did
 const seconds={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600},series={"1m":m1};for(const [tf,s] of Object.entries(seconds))if(tf!=="1m")series[tf]=aggregate(m1,s);
 const report={dataset:"XAUUSD BID M1 historical data",rows:m1.length,from:new Date(m1[0].time*1000).toISOString(),to:new Date(m1.at(-1).time*1000).toISOString(),modes:{}};
 function scalp(candles,tf){const hs=[5,10,20],out={};for(const n of hs)out[n]={observations:0,positive:0,negative:0,flat:0,sum:0};const step=tf==="1m"?3:1;for(let i=80;i<candles.length-20;i+=step){const history=candles.slice(Math.max(0,i-119),i+1);const r=engine.detect(history);if(!r.ready||!r.confirmed||!["BUY","SELL"].includes(r.side))continue;const entry=candles[i].close;for(const n of hs){const f=candles[i+n];if(!f)continue;const move=(f.close-entry)*(r.side==="BUY"?1:-1),o=out[n];o.observations++;if(move>0)o.positive++;else if(move<0)o.negative++;else o.flat++;o.sum+=move;}}for(const n of hs){const o=out[n];o.meanPriceMove=o.observations?Number((o.sum/o.observations).toFixed(5)):null;delete o.sum;}return {timeframe:tf,horizons:out,note:"Directional follow-through diagnostic only, not trade win rate: scalping has no fixed SL/TP and the basket-close rule requires simultaneous open-position quotes."};}
+
 report.modes.scalping={frames:{"1m":scalp(series["1m"],"1m"),"5m":scalp(series["5m"],"5m")}};
+
+// Exact SMC scalp basket rule, replayed on completed M1 close quotes.
+// Defaults mirror index.html: multipleEntries checked and maxTrades=2.
+// Entry price is the confirmed timeframe candle close, as recordCandidateSignal stores.
+// Basket exits are evaluated once per completed M1 close (MT5-style approximation).
+function scalpBasketReplay(m1,m5){
+  const maxEntries=2,open=[],closed=[],seen=new Set();
+  let blockedOpposing=0,blockedCapacity=0,signals={m1:0,m5:0};
+  let maxOpen=0;
+  const addSignal=(tf,history,bar)=>{
+    if(history.length<80)return;
+    const record=engine.detect(history);
+    if(!record.ready||!record.confirmed||!["BUY","SELL"].includes(record.side))return;
+    const key=tf+"|"+String(bar.time);
+    if(seen.has(key))return;
+    seen.add(key);signals[tf]++;
+    if(open.length&&open[0].side!==record.side){blockedOpposing++;return;}
+    if(open.length>=maxEntries){blockedCapacity++;return;}
+    open.push({time:bar.time,side:record.side,entry:bar.close,tf});
+    maxOpen=Math.max(maxOpen,open.length);
+  };
+  for(let i=79;i<m1.length;i++){
+    const quote=m1[i].close,bar=m1[i];
+    if(open.length&&open.every(p=>p.side==="BUY"?quote>p.entry:quote<p.entry)){
+      const positions=open.splice(0);
+      const gross=positions.reduce((sum,p)=>sum+(p.side==="BUY"?quote-p.entry:p.entry-quote),0);
+      const minPerPosition= Math.min(...positions.map(p=>p.side==="BUY"?quote-p.entry:p.entry-quote));
+      closed.push({opened:positions[0].time,closed:bar.time,side:positions[0].side,positions:positions.length,
+        grossPriceUnits:Number(gross.toFixed(5)),holdMinutes:Number(((bar.time-positions[0].time)/60).toFixed(1)),
+        breakEvenAdverseCostPerPosition:Number(minPerPosition.toFixed(5))});
+    }
+    const history1=m1.slice(Math.max(0,i-119),i+1);
+    addSignal("m1",history1,bar);
+    // A five-minute candle becomes available only at its completed close.
+    if((bar.time+60)%300===0){
+      const m5Index=Math.floor(bar.time/300);
+      if(m5Index>=0&&m5Index<m5.length){
+        const history5=m5.slice(Math.max(0,m5Index-119),m5Index+1);
+        addSignal("m5",history5,m5[m5Index]);
+      }
+    }
+  }
+  const unresolvedPositions=open.length;
+  const unresolvedGrossAtLastQuote=open.reduce((sum,p)=>sum+(p.side==="BUY"?m1.at(-1).close-p.entry:p.entry-m1.at(-1).close),0);
+  const grossTotal=closed.reduce((sum,b)=>sum+b.grossPriceUnits,0);
+  return {rule:"Close the entire selected-symbol SMC basket only when every open position is individually profitable at the same M1 close quote.",
+    assumptions:{entry:"confirmed M1/M5 signal candle close",quote:"completed M1 close only",multipleEntries:true,maxSimultaneousEntries:maxEntries,
+      opposingSignals:"blocked while a basket is open",fixedSLTP:false,feesIncluded:false,spreadIncluded:false,slippageIncluded:false},
+    signals,closedBaskets:closed.length,closedPositions:closed.reduce((n,b)=>n+b.positions,0),
+    unresolvedPositions,unresolvedGrossPriceUnits:Number(unresolvedGrossAtLastQuote.toFixed(5)),
+    blockedOpposingSignals:blockedOpposing,blockedByCapacity:blockedCapacity,maxOpenPositions:maxOpen,
+    grossBasketPriceUnits:Number(grossTotal.toFixed(5)),
+    averagePositionsPerClosedBasket:closed.length?Number((closed.reduce((n,b)=>n+b.positions,0)/closed.length).toFixed(2)):0,
+    averageHoldMinutes:closed.length?Number((closed.reduce((n,b)=>n+b.holdMinutes,0)/closed.length).toFixed(2)):null,
+    minimumBreakEvenAdverseCostPerPosition:closed.length?Number(Math.min(...closed.map(b=>b.breakEvenAdverseCostPerPosition)).toFixed(5)):null,
+    sampleClosedBaskets:closed.slice(0,10),
+    caveat:"Research approximation, not a tick-accurate broker replay. BID-only data cannot establish ASK-side spread, commissions or slippage. Gross price-unit totals are not account-currency profit or a verified win rate."};
+}
+report.modes.scalping.basketReplay=scalpBasketReplay(series["1m"],series["5m"]);
 function intradayReplay(candles){
   const warmup=80,horizon=30,trades=[];let wins=0,losses=0,ambiguous=0;
   for(let i=warmup;i<candles.length-horizon;i++){

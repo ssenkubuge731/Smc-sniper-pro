@@ -330,7 +330,7 @@ function evaluateCRT(input) {
     : model === "TIME_BASED_SESSION"
       ? isInCrtKillZone(sweep.timestamp, sessionNames)
       : input.killZoneValid === true;
-  if (options.requireKillZone !== false && !killZoneConfirmed) {
+  if (options.requireKillZone === true && !killZoneConfirmed) {
     return { signal: "WAIT", reason: "KILL_ZONE_NOT_CONFIRMED", direction: side };
   }
   if (options.requireDailyBias && input.dailyBias !== side) {

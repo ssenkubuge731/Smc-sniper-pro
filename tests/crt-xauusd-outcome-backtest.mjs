@@ -140,7 +140,8 @@ function scanPair({ model, mode, htfName, ltfName, htfBars, ltfBars }) {
   // Count only reference candles inside the requested window. Load a 30-day
   // pre-window buffer for HTF context and a 5-day post-window buffer for exits.
   const scanStart = lowerBoundTimestamp(htfBars, FROM);
-  const scanEnd = lowerBoundTimestamp(htfBars, TO);\n  for (let i = scanStart; i < Math.min(scanEnd, htfBars.length - 2); i++) {
+  const scanEnd = lowerBoundTimestamp(htfBars, TO);
+  for (let i = scanStart; i < Math.min(scanEnd, htfBars.length - 2); i++) {
     const window = htfBars.slice(i, i + HTF_WINDOW);
     const reference = htfBars[i];
     const sequence = detectCRTSequence({

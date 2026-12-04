@@ -66,6 +66,18 @@ function buildLiquidityPools(pivots, tolerance) {
   }));
 }
 
+/** Build liquidity pools using only pivots confirmed before the current bar.
+ * Clustering the complete future pivot set leaks future prices into historical
+ * pool levels even when the pool's confirmation index is filtered afterward.
+ */
+function buildAvailableLiquidityPools(pivots, currentIndex, tolerance) {
+  if (!Number.isInteger(currentIndex) || currentIndex < 0) return [];
+  const available = pivots.filter((pivot) =>
+    Number.isInteger(pivot.confirmedAtIndex) && pivot.confirmedAtIndex < currentIndex
+  );
+  return buildLiquidityPools(available, tolerance);
+}
+
 function validateInput(input) {
   const { instrument, mode, timeframe, candles, config = {} } = input;
   if (!MODE_TIMEFRAMES[mode]) return "UNSUPPORTED_MODE";
@@ -149,11 +161,14 @@ function trackSetupLifecycle(candles, sweep, fvg, config) {
 function deriveICTSequence(candles, config) {
   const allPivots = findPivots(candles, config.swingLookback);
   const confirmedPivots = allPivots;
-  const pools = buildLiquidityPools(confirmedPivots, config.liquidityTolerance);
   const sweeps = [];
 
   for (let i = 0; i < candles.length; i += 1) {
-    const availablePools = pools.filter((pool) => pool.confirmedAtIndex < i);
+    // Rebuild clusters from information genuinely available at this candle.
+    // Never average a future pivot into a historical liquidity level.
+    const availablePools = buildAvailableLiquidityPools(
+      confirmedPivots, i, config.liquidityTolerance
+    );
     const hits = [];
     for (const pool of availablePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
@@ -245,7 +260,10 @@ function deriveICTSequence(candles, config) {
   }
 
   const latestSequence = sequences[sequences.length - 1] || null;
-  return { confirmedPivots, liquidityPools: pools, sequences, latestSequence };
+  const liquidityPools = buildAvailableLiquidityPools(
+    confirmedPivots, candles.length, config.liquidityTolerance
+  );
+  return { confirmedPivots, liquidityPools, sequences, latestSequence };
 }
 
 function analyzeICTCandles(input = {}) {
@@ -261,5 +279,6 @@ function analyzeICTCandles(input = {}) {
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, buildLiquidityPools, buildAvailableLiquidityPools,
+  trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
 };

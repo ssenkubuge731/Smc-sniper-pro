@@ -35,7 +35,7 @@ test("future HTF candles cannot change snapshots already emitted for an earlier 
 test("requires explicit close timestamps and chronological HTF bars",()=>{
  const bars=fixture();
  delete bars[0].closeTimestamp;
- assert.equal(validateHTFInput({candles:bars,lookback:1,liquidityTolerance:0}),"INVALID_HTF_CANDLE_OR_CLOSE_TIMESTAMP");
+ assert.equal(validateHTFInput({candles:bars,lookback:1,liquidityTolerance:0}),"INVALID_HTF_CANDLE_OR_CLOSE_TIMESTAMP_0");
  const reversed=fixture().reverse();
  assert.equal(validateHTFInput({candles:reversed,lookback:1,liquidityTolerance:0}),"HTF_CANDLES_NOT_CHRONOLOGICAL");
 });

@@ -21,7 +21,7 @@ test("builds a BUY context only after confirmed HTF structure break and prior li
  assert.equal(last.context.structureBias,"BUY");
  assert.equal(last.context.draw.targetPrice,106);
  assert.equal(last.context.draw.untapped,true);
- assert.ok(last.context.asOfTimestamp<=fixture().at(-1).closeTimestamp);
+ assert.ok(Date.parse(last.context.asOfTimestamp)<=fixture().at(-1).closeTimestamp);
 });
 
 test("future HTF candles cannot change snapshots already emitted for an earlier prefix",()=>{

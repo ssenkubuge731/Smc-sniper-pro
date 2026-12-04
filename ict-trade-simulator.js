@@ -49,7 +49,7 @@ function simulateICTTrades(input = {}) {
   }
 
   const halfSpread = config.spreadPrice / 2;
-  const perSideCost = halfSpread + config.slippagePrice + config.commissionPrice;
+  const perSideCost = halfSpread + config.slippagePrice;
   const trades = [];
   let active = null;
   let skippedWhileOpen = 0;
@@ -70,7 +70,7 @@ function simulateICTTrades(input = {}) {
         }
         const exitFill = midExit + (long ? -perSideCost : perSideCost);
         const grossPrice = long ? exitFill - active.entryFill : active.entryFill - exitFill;
-        const netR = (grossPrice - config.commissionPrice) / active.initialRisk;
+        const netR = (grossPrice - 2 * config.commissionPrice) / active.initialRisk;
         trades.push({
           ...active, exitIndex: i, exitTimestamp: bar.timestamp, outcome,
           exitMidPrice: midExit, exitFill, grossR: grossPrice / active.initialRisk,

@@ -8,6 +8,12 @@
  */
 "use strict";
 
+function timestampMs(value) {
+  if (Number.isFinite(value)) return value;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
 function validBar(c) {
   return c && Number.isFinite(timestampMs(c.closeTimestamp)) &&
     [c.open,c.high,c.low,c.close].every(Number.isFinite) &&

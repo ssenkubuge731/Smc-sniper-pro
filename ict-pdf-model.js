@@ -35,6 +35,23 @@ function intersects(a, b) {
     Math.max(a.lower, b.lower) <= Math.min(a.upper, b.upper);
 }
 
+function validateContextAvailability(candles, context) {
+  if (!Array.isArray(candles) || !candles.length || !validContext(context)) {
+    return "CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED";
+  }
+  const asOf = normalizeTimestamp(context.asOfTimestamp);
+  const lastTime = normalizeTimestamp(candles[candles.length - 1].timestamp);
+  if (asOf > lastTime) return "HTF_CONTEXT_FROM_FUTURE";
+  const direction = context.structureBias;
+  const tapped = candles.some(c => {
+    if (normalizeTimestamp(c.timestamp) <= asOf) return false;
+    return direction === "BUY"
+      ? c.high >= context.draw.targetPrice
+      : c.low <= context.draw.targetPrice;
+  });
+  return tapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null;
+}
+
 function evaluateICTPdfModel(input = {}) {
   const { instrument, mode, timeframe, candles, context, config = {} } = input;
   if (!instrument) return wait("MISSING_INSTRUMENT");
@@ -71,18 +88,8 @@ function evaluateICTPdfModel(input = {}) {
     { observations: observed.observations || null });
 
   const direction = context.structureBias;
-  const contextAsOf = normalizeTimestamp(context.asOfTimestamp);
-  const evaluationTime = normalizeTimestamp(candles[candles.length - 1].timestamp);
-  if (contextAsOf > evaluationTime) return wait("HTF_CONTEXT_FROM_FUTURE");
-  // A claimed untapped draw must remain untouched after its as-of timestamp.
-  // This prevents a stale HTF target from being reused after price has reached it.
-  const targetWasReached = candles.some(c => {
-    if (normalizeTimestamp(c.timestamp) <= contextAsOf) return false;
-    return direction === "BUY"
-      ? c.high >= context.draw.targetPrice
-      : c.low <= context.draw.targetPrice;
-  });
-  if (targetWasReached) return wait("DRAW_ON_LIQUIDITY_ALREADY_TAPPED");
+  const contextAvailabilityError = validateContextAvailability(candles, context);
+  if (contextAvailabilityError) return wait(contextAvailabilityError);
   if (sequence.sweep.direction !== direction || context.draw.direction !== direction) {
     return wait("DRAW_AND_SWEEP_DIRECTION_CONFLICT");
   }
@@ -157,4 +164,4 @@ function evaluateICTPdfModel(input = {}) {
   };
 }
 
-module.exports = { evaluateICTPdfModel, validContext, intersects };
+module.exports = { evaluateICTPdfModel, validContext, intersects, validateContextAvailability };

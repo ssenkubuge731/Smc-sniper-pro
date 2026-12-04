@@ -38,3 +38,29 @@ test("invalid current index fails closed", () => {
   assert.deepEqual(buildAvailableLiquidityPools(pivots, -1, 1), []);
   assert.deepEqual(buildAvailableLiquidityPools(pivots, 1.5, 1), []);
 });
+
+
+test("single confirmed swing highs and lows remain available liquidity levels", () => {
+  const { buildAvailableLiquidityLevels } = require("../ict-market-data");
+  const pivots = [
+    { type: "HIGH", price: 110, index: 2, confirmedAtIndex: 4, timestamp: 2 },
+    { type: "LOW", price: 90, index: 3, confirmedAtIndex: 5, timestamp: 3 }
+  ];
+  const levels = buildAvailableLiquidityLevels(pivots, 6, 0.2);
+  assert.equal(levels.length, 2);
+  assert.deepEqual(levels.map(x => x.label).sort(), ["PRIOR_SWING_HIGH", "PRIOR_SWING_LOW"]);
+  assert.deepEqual(levels.map(x => x.price).sort((a,b)=>a-b), [90,110]);
+});
+
+test("equal-high/low clusters retain priority over their member pivots", () => {
+  const { buildAvailableLiquidityLevels } = require("../ict-market-data");
+  const pivots = [
+    { type: "HIGH", price: 110, index: 1, confirmedAtIndex: 3, timestamp: 1 },
+    { type: "HIGH", price: 110.1, index: 4, confirmedAtIndex: 6, timestamp: 4 },
+    { type: "LOW", price: 90, index: 2, confirmedAtIndex: 4, timestamp: 2 }
+  ];
+  const levels = buildAvailableLiquidityLevels(pivots, 7, 0.2);
+  assert.equal(levels.filter(x => x.label === "BUY_SIDE_LIQUIDITY").length, 1);
+  assert.equal(levels.filter(x => x.label === "PRIOR_SWING_HIGH").length, 0);
+  assert.equal(levels.filter(x => x.label === "PRIOR_SWING_LOW").length, 1);
+});

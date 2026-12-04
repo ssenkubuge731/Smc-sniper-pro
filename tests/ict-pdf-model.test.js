@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { evaluateICTPdfModel, validContext, intersects } = require("../ict-pdf-model");
+const { evaluateICTPdfModel, validContext, intersects, validateContextAvailability } = require("../ict-pdf-model");
 
 const config = {
   swingLookback: 2, liquidityTolerance: 0.2,
@@ -15,6 +15,7 @@ const config = {
   orderBlockBounds: "FULL_CANDLE", stopBuffer: 0.1
 };
 const context = {
+  asOfTimestamp: Date.UTC(2025,0,2,13,59),
   structureBias: "BUY",
   draw: { direction: "BUY", targetPrice: 120, untapped: true, type: "BUY_SIDE_LIQUIDITY" },
   dealingRange: { low: 80, high: 120 }
@@ -63,4 +64,22 @@ test("Silver Bullet and OTE are not silently made mandatory",()=>{
   const result=evaluateICTPdfModel({instrument:"XAUUSD",mode:"intraday",timeframe:"M5",candles:flat,context,config});
   assert.equal(result.signal,"WAIT");
   assert.notEqual(result.reason,"OPTIONAL_OTE_CONFLUENCE_NOT_MET");
+});
+
+test("HTF context must be timestamped and cannot come from after the replay candle",()=>{
+  assert.equal(validContext({...context,asOfTimestamp:undefined}),false);
+  assert.equal(validateContextAvailability(flat,{...context,asOfTimestamp:Date.UTC(2025,0,2,14,30)}),
+    "HTF_CONTEXT_FROM_FUTURE");
+});
+
+test("a draw-on-liquidity target becomes invalid after price has already reached it",()=>{
+  const candles=[
+    {...flat[0],timestamp:Date.UTC(2025,0,2,14,0),high:105},
+    {...flat[1],timestamp:Date.UTC(2025,0,2,14,1),high:120}
+  ];
+  assert.equal(validateContextAvailability(candles,context),"DRAW_ON_LIQUIDITY_ALREADY_TAPPED");
+});
+
+test("a future target remains available only while untouched after the context timestamp",()=>{
+  assert.equal(validateContextAvailability(flat,context),null);
 });

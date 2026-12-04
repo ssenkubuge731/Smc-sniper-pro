@@ -121,10 +121,16 @@ function runICTJanuaryRealDataReplay(csvText,config){
 
 if(require.main===module){
   const csvPath=process.argv[2],configPath=process.argv[3],outPath=process.argv[4];
-  if(!csvPath||!configPath||!fs.existsSync(csvPath)||!fs.existsSync(configPath)){
-    console.error("USAGE: node ict-pdf-real-data-replay.js <m1.csv> <research-config.json> [report.json]");
+  if(csvPath&&configPath==="--audit"&&fs.existsSync(csvPath)){
+    const audit=auditICTRawData(fs.readFileSync(csvPath,"utf8"));
+    const json=JSON.stringify(audit,null,2);
+    if(outPath)fs.writeFileSync(outPath,json+"\\n");
+    console.log(json);
+    if(!audit.ok)process.exitCode=1;
+  }else if(!csvPath||!configPath||!fs.existsSync(csvPath)||!fs.existsSync(configPath)){
+    console.error("USAGE: node ict-pdf-real-data-replay.js <m1.csv> <research-config.json> [report.json] OR <m1.csv> --audit [report.json]");
     process.exit(2);
-  }
+  }else{
   let config;
   try{config=JSON.parse(fs.readFileSync(configPath,"utf8"));}
   catch(error){console.error("CONFIG_JSON_INVALID:"+error.message);process.exit(2);}

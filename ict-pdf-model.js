@@ -19,7 +19,8 @@ function wait(reason, details = {}) {
 }
 
 function validContext(context) {
-  if (!context || !["BUY", "SELL"].includes(context.structureBias) ||
+  if (!context || normalizeTimestamp(context.asOfTimestamp) === null ||
+      !["BUY", "SELL"].includes(context.structureBias) ||
       !context.draw || context.draw.direction !== context.structureBias ||
       context.draw.untapped !== true || !Number.isFinite(context.draw.targetPrice) ||
       !context.dealingRange || !Number.isFinite(context.dealingRange.low) ||
@@ -70,6 +71,18 @@ function evaluateICTPdfModel(input = {}) {
     { observations: observed.observations || null });
 
   const direction = context.structureBias;
+  const contextAsOf = normalizeTimestamp(context.asOfTimestamp);
+  const evaluationTime = normalizeTimestamp(candles[candles.length - 1].timestamp);
+  if (contextAsOf > evaluationTime) return wait("HTF_CONTEXT_FROM_FUTURE");
+  // A claimed untapped draw must remain untouched after its as-of timestamp.
+  // This prevents a stale HTF target from being reused after price has reached it.
+  const targetWasReached = candles.some(c => {
+    if (normalizeTimestamp(c.timestamp) <= contextAsOf) return false;
+    return direction === "BUY"
+      ? c.high >= context.draw.targetPrice
+      : c.low <= context.draw.targetPrice;
+  });
+  if (targetWasReached) return wait("DRAW_ON_LIQUIDITY_ALREADY_TAPPED");
   if (sequence.sweep.direction !== direction || context.draw.direction !== direction) {
     return wait("DRAW_AND_SWEEP_DIRECTION_CONFLICT");
   }

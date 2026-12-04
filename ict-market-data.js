@@ -188,14 +188,14 @@ function deriveICTSequence(candles, config) {
   for (let i = 0; i < candles.length; i += 1) {
     // Rebuild clusters from information genuinely available at this candle.
     // Never average a future pivot into a historical liquidity level.
-    const availableLevels = buildAvailableLiquidityLevels(
+    const availablePools = buildAvailableLiquidityPools(
       confirmedPivots, i, config.liquidityTolerance
     );
     const hits = [];
-    for (const level of availableLevels) {
-      const direction = level.type === "LOW" ? "BUY" : "SELL";
-      if (detectLiquiditySweep(candles[i], level.price, direction)) {
-        hits.push({ direction, level: level.price, type: level.label,
+    for (const pool of availablePools) {
+      const direction = pool.type === "LOW" ? "BUY" : "SELL";
+      if (detectLiquiditySweep(candles[i], pool.price, direction)) {
+        hits.push({ direction, level: pool.price, type: pool.label,
           timestamp: candles[i].timestamp, index: i });
       }
     }

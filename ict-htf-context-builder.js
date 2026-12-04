@@ -42,7 +42,7 @@ function validateHTFInput({candles,lookback,liquidityTolerance}) {
      !Number.isInteger(lookback) || lookback<1 ||
      !Number.isFinite(liquidityTolerance) || liquidityTolerance<0) return "INVALID_HTF_CONTEXT_INPUT";
   for(let i=0;i<candles.length;i++) {
-    if(!validBar(candles[i])) return "INVALID_HTF_CANDLE_OR_CLOSE_TIMESTAMP";
+    if(!validBar(candles[i])) return "INVALID_HTF_CANDLE_OR_CLOSE_TIMESTAMP_"+i;
     if(i && timestampMs(candles[i].closeTimestamp)<=timestampMs(candles[i-1].closeTimestamp)) return "HTF_CANDLES_NOT_CHRONOLOGICAL";
   }
   return null;

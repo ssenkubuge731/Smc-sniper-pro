@@ -9,7 +9,7 @@
 "use strict";
 
 function validBar(c) {
-  return c && Number.isFinite(Date.parse(c.closeTimestamp)) &&
+  return c && Number.isFinite(timestampMs(c.closeTimestamp)) &&
     [c.open,c.high,c.low,c.close].every(Number.isFinite) &&
     c.high >= Math.max(c.open,c.close,c.low) &&
     c.low <= Math.min(c.open,c.close,c.high);

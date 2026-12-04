@@ -8,7 +8,7 @@ const base={instrument:"XAUUSD",mode:"intraday",timeframe:"M1",
  config:{},costs:{spreadPrice:0,slippagePrice:0,commissionPrice:0},evaluationInterval:1};
 test("requires timestamped HTF context snapshots",()=>{
  const x={...base,contextSnapshots:[]};
- assert.equal(validateInput(x),"TIMESTAMPED_HTF_CONTEXT_SNAPSHOTS_REQUIRED");
+ assert.equal(validateInput(x),"TIMESTAMPED_HTF_CONTEXT_SNAPSHOTS_OR_HTF_CANDLES_REQUIRED");
 });
 test("rejects context snapshots with nonchronological timestamps",()=>{
  const a={asOfTimestamp:"2024-12-31T23:58:00Z",context:{asOfTimestamp:"2024-12-31T23:58:00Z"}};

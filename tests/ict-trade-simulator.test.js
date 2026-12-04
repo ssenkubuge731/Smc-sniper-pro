@@ -21,7 +21,7 @@ test("same-bar stop and target touch is pessimistically recorded as stop",()=>{
 });
 
 test("gap through stop fills at worse opening price",()=>{
-  const candles=bars([[100,101,99,100],[95,97,94,96]]);
+  const candles=bars([[100,101,99,100],[100,101,99,100],[95,97,94,96]]);
   const r=simulateICTTrades({candles,signals:[{candleIndex:0,direction:"BUY",stopPrice:98,targetPrice:104}],config:costs});
   assert.equal(r.trades[0].exitMidPrice,95);
 });

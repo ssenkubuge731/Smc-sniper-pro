@@ -30,5 +30,6 @@ test("requires explicit provisional research configuration and cost assumptions"
 });
 test("replay plan covers all supported intraday entry timeframes with higher-timeframe context",()=>{
  assert.deepEqual(REPLAY_PLAN.map(x=>x.entry),["M1","M5","M15","M30","H1"]);
- const minutes={M1:1,M5:5,M15:15,M30:30,H1:60,H4:240,D1:1440};\n assert.ok(REPLAY_PLAN.every(x=>minutes[x.context] > minutes[x.entry]));
+ const minutes={M1:1,M5:5,M15:15,M30:30,H1:60,H4:240,D1:1440};
+ assert.ok(REPLAY_PLAN.every(x=>minutes[x.context] > minutes[x.entry]));
 });

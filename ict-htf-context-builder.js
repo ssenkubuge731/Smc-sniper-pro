@@ -37,7 +37,7 @@ function validateHTFInput({candles,lookback,liquidityTolerance}) {
      !Number.isFinite(liquidityTolerance) || liquidityTolerance<0) return "INVALID_HTF_CONTEXT_INPUT";
   for(let i=0;i<candles.length;i++) {
     if(!validBar(candles[i])) return "INVALID_HTF_CANDLE_OR_CLOSE_TIMESTAMP";
-    if(i && Date.parse(candles[i].closeTimestamp)<=Date.parse(candles[i-1].closeTimestamp)) return "HTF_CANDLES_NOT_CHRONOLOGICAL";
+    if(i && timestampMs(candles[i].closeTimestamp)<=timestampMs(candles[i-1].closeTimestamp)) return "HTF_CANDLES_NOT_CHRONOLOGICAL";
   }
   return null;
 }
@@ -69,7 +69,7 @@ function buildICTHTFContextSnapshots(input={}) {
       if(candidates.length) { target=candidates[0].price; targetType="SELL_SIDE_LIQUIDITY"; }
     }
     if(!direction || !Number.isFinite(target)) continue;
-    const asOfTimestamp=Date.parse(current.closeTimestamp);
+    const asOfTimestamp=timestampMs(current.closeTimestamp);
     snapshots.push({
       asOfTimestamp,
       context:{
@@ -85,4 +85,4 @@ function buildICTHTFContextSnapshots(input={}) {
     method:"CAUSAL_CONFIRMED_SWING_STRUCTURE",lookback,liquidityTolerance};
 }
 
-module.exports={validateHTFInput,buildICTHTFContextSnapshots};
+module.exports={timestampMs,validateHTFInput,buildICTHTFContextSnapshots};

@@ -24,3 +24,5 @@ jobs:
       - run: node --test tests/ict-trade-simulator.test.js
       - run: node --check ict-pdf-historical-replay.js
       - run: node --test tests/ict-pdf-historical-replay.test.js
+      - run: node --check ict-htf-context-builder.js
+      - run: node --test tests/ict-htf-context-builder.test.js

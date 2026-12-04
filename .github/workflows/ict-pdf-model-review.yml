@@ -1,0 +1,20 @@
+name: ICT PDF model review tests
+on:
+  push:
+    branches:
+      - review/ict-pdf-model-rebuild-20261204
+  pull_request:
+    branches:
+      - main
+jobs:
+  ict-pdf-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check ict-pdf-model.js
+      - run: node --test tests/ict-pdf-model.test.js
+      - run: node --test tests/ict-synthetic.test.js
+      - run: node --test tests/ict-market-data.test.js

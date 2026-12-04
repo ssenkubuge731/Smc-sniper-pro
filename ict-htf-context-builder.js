@@ -69,7 +69,7 @@ function buildICTHTFContextSnapshots(input={}) {
       if(candidates.length) { target=candidates[0].price; targetType="SELL_SIDE_LIQUIDITY"; }
     }
     if(!direction || !Number.isFinite(target)) continue;
-    const asOfTimestamp=timestampMs(current.closeTimestamp);
+    const asOfTimestamp=new Date(timestampMs(current.closeTimestamp)).toISOString();
     snapshots.push({
       asOfTimestamp,
       context:{

@@ -29,3 +29,5 @@ jobs:
       - run: node --check ict-data-quality.js
       - run: node --test tests/ict-data-quality.test.js
       - run: node --check ict-real-data-replay.js
+      - run: node --check ict-pdf-real-data-replay.js
+      - run: node --test tests/ict-pdf-real-data-replay.test.js

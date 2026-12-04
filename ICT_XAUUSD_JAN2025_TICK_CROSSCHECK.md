@@ -11,7 +11,10 @@ Status: **COMPARISON COMPLETED; primary M1 bars match the tick-derived bid OHLC 
 - Exact OHLC matches on overlap: 30,197 / 30,197 (100%).
 - Median / P95 / max OHLC difference: $0 / $0 / $0.
 - Tick-active minutes absent from primary: 0.
-- Primary minutes with no ticks in comparison archive: 14,443. These are likely zero-activity/filler candles and must not be treated as observed-price candles.
+- Primary minutes with no ticks in the comparison archive: 14,443.
+- Primary zero-range (flat) candles: 14,454.
+- **Correction:** zero-range candles and no-tick minutes are not identical. The counts differ by 11: eleven flat primary candles also have tick activity in the comparison archive (their BID did not change during that minute). Therefore, a flat OHLC candle alone cannot prove that a minute had no market activity.
+- The 14,443 primary-only minutes are absent from this tick mirror and are likely filler/no-tick bars, but source-mirror coverage and provenance remain caveats. Do not delete all flat bars as if every one were inactive.
 - Tick timestamps span 2025-01-01 23:00:00.455 UTC through 2025-01-31 21:59:56.320 UTC.
 - Tick-derived bars are chronological and valid; no interpolation was used.
 

@@ -55,7 +55,9 @@ function validateContextAvailability(candles, context) {
 function evaluateICTPdfModel(input = {}) {
   const { instrument, mode, timeframe, candles, context, config = {} } = input;
   if (!instrument) return wait("MISSING_INSTRUMENT");
-  if (!validContext(context)) return wait("CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED");
+  const allowedTimeframes = { scalping: ["M1", "M5"], intraday: ["M1", "M5", "M15", "M30", "H1"] };
+  if (!allowedTimeframes[mode]) return wait("UNSUPPORTED_MODE");
+  if (!allowedTimeframes[mode].includes(timeframe)) return wait("TIMEFRAME_NOT_ALLOWED");
   if (!Array.isArray(candles) || candles.length < 8 ||
       !candles.every(c => validCandle(c) && Number.isFinite(c.timestamp))) {
     return wait("INVALID_CANDLE_SERIES");
@@ -63,6 +65,7 @@ function evaluateICTPdfModel(input = {}) {
   for (let i = 1; i < candles.length; i++) {
     if (candles[i].timestamp <= candles[i - 1].timestamp) return wait("CANDLES_NOT_CHRONOLOGICAL");
   }
+  if (!validContext(context)) return wait("CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED");
 
   const required = ["swingLookback", "liquidityTolerance", "displacementBodyRatio",
     "minimumDisplacementRange", "fvgInvalidationRule", "setupInvalidationRule",

@@ -28,7 +28,7 @@ test("future HTF candles cannot change snapshots already emitted for an earlier 
  const all=fixture();
  const first=buildICTHTFContextSnapshots({candles:all.slice(0,10),lookback:1,liquidityTolerance:0.1});
  const extended=buildICTHTFContextSnapshots({candles:[...all,{...all.at(-1),timestamp:Date.UTC(2025,0,1,10),closeTimestamp:Date.UTC(2025,0,1,11),open:104,high:108,low:103,close:107}],lookback:1,liquidityTolerance:0.1});
- const prefix=extended.snapshots.filter(s=>s.asOfTimestamp<=all.at(-1).closeTimestamp);
+ const prefix=extended.snapshots.filter(s=>Date.parse(s.asOfTimestamp)<=all.at(-1).closeTimestamp);
  assert.deepEqual(prefix,first.snapshots);
 });
 

@@ -31,3 +31,15 @@ jobs:
       - run: node --check ict-real-data-replay.js
       - run: node --check ict-pdf-real-data-replay.js
       - run: node --test tests/ict-pdf-real-data-replay.test.js
+      - name: Download January 2025 XAUUSD BID M1 data for timeframe audit
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Audit real-data resampling coverage
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv --audit ict-pdf-real-data-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-pdf-xauusd-january-2025-timeframe-audit
+          path: ict-pdf-real-data-audit.json
+          if-no-files-found: error

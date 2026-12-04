@@ -67,11 +67,11 @@ function buildICTHTFContextSnapshots(input={}) {
     let direction=null, target=null, targetType=null;
     if(current.close>latestHigh.price) {
       direction="BUY";
-      const candidates=availableHighs.filter(p=>p.price>current.close+liquidityTolerance).sort((a,b)=>a.price-b.price);
+      const candidates=availableHighs.filter(p=>p.price>current.close+liquidityTolerance &&\n        prefix.slice(p.index+1).every(bar=>bar.high<p.price-liquidityTolerance)).sort((a,b)=>a.price-b.price);
       if(candidates.length) { target=candidates[0].price; targetType="BUY_SIDE_LIQUIDITY"; }
     } else if(current.close<latestLow.price) {
       direction="SELL";
-      const candidates=availableLows.filter(p=>p.price<current.close-liquidityTolerance).sort((a,b)=>b.price-a.price);
+      const candidates=availableLows.filter(p=>p.price<current.close-liquidityTolerance &&\n        prefix.slice(p.index+1).every(bar=>bar.low>p.price+liquidityTolerance)).sort((a,b)=>b.price-a.price);
       if(candidates.length) { target=candidates[0].price; targetType="SELL_SIDE_LIQUIDITY"; }
     }
     if(!direction || !Number.isFinite(target)) continue;

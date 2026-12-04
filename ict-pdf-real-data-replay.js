@@ -136,7 +136,7 @@ if(require.main===module){
   catch(error){console.error("CONFIG_JSON_INVALID:"+error.message);process.exit(2);}
   const report=runICTJanuaryRealDataReplay(fs.readFileSync(csvPath,"utf8"),config);
   const json=JSON.stringify(report,null,2);
-  if(outPath)fs.writeFileSync(outPath,json+"\\n");
+  if(outPath)fs.writeFileSync(outPath,json);
   console.log(json);
   if(!report.ok)process.exitCode=1;
   }

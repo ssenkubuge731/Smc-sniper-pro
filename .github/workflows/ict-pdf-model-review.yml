@@ -20,3 +20,5 @@ jobs:
       - run: node --test tests/ict-synthetic.test.js
       - run: node --test tests/ict-market-data.test.js
       - run: node --test tests/ict-no-lookahead-liquidity.test.js
+      - run: node --check ict-trade-simulator.js
+      - run: node --test tests/ict-trade-simulator.test.js

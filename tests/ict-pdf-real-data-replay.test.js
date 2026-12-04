@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {aggregateM1Candles,validateResearchConfig,REPLAY_PLAN}=require("../ict-pdf-real-data-replay");
+const {aggregateM1Candles,auditICTRawData,validateResearchConfig,REPLAY_PLAN}=require("../ict-pdf-real-data-replay");
 
 function m1(count,start=Date.UTC(2025,0,1)){
  return Array.from({length:count},(_,i)=>({timestamp:start+i*60000,open:100+i,high:102+i,low:99+i,close:101+i}));
@@ -32,4 +32,16 @@ test("replay plan covers all supported intraday entry timeframes with higher-tim
  assert.deepEqual(REPLAY_PLAN.map(x=>x.entry),["M1","M5","M15","M30","H1"]);
  const minutes={M1:1,M5:5,M15:15,M30:30,H1:60,H4:240,D1:1440};
  assert.ok(REPLAY_PLAN.every(x=>minutes[x.context] > minutes[x.entry]));
+});
+
+test("audits real-data timeframe coverage without removing flat candles",()=>{
+ const rows=["timestamp,open,high,low,close"];
+ const start=Date.UTC(2025,0,1);
+ for(let i=0;i<60;i++)rows.push([new Date(start+i*60000).toISOString(),100,101,99,100].join(","));
+ const audit=auditICTRawData(rows.join("\\n"));
+ assert.equal(audit.ok,true);
+ assert.equal(audit.raw.candles,60);
+ assert.equal(audit.raw.flatCandles,0);
+ assert.equal(audit.raw.flatCandlesRetained,true);
+ assert.deepEqual(audit.resampled.map(x=>x.completeCandles),[60,12,4,2,1,0,0]);
 });

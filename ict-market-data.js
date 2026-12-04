@@ -78,6 +78,28 @@ function buildAvailableLiquidityPools(pivots, currentIndex, tolerance) {
   return buildLiquidityPools(available, tolerance);
 }
 
+/** Include significant single swing highs/lows as liquidity destinations,
+ * while retaining equal-high/low clusters as the richer pool class.
+ */
+function buildAvailableLiquidityLevels(pivots, currentIndex, tolerance) {
+  if (!Number.isInteger(currentIndex) || currentIndex < 0 ||
+      !Number.isFinite(tolerance) || tolerance < 0) return [];
+  const available = pivots.filter((pivot) =>
+    Number.isInteger(pivot.confirmedAtIndex) && pivot.confirmedAtIndex < currentIndex
+  );
+  const pools = buildLiquidityPools(available, tolerance);
+  const singles = available
+    .filter((pivot) => !pools.some((pool) =>
+      pool.type === pivot.type && Math.abs(pool.price - pivot.price) <= tolerance
+    ))
+    .map((pivot) => ({
+      type: pivot.type, price: pivot.price, members: 1,
+      timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex,
+      label: pivot.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW"
+    }));
+  return [...pools, ...singles];
+}
+
 function validateInput(input) {
   const { instrument, mode, timeframe, candles, config = {} } = input;
   if (!MODE_TIMEFRAMES[mode]) return "UNSUPPORTED_MODE";
@@ -166,14 +188,14 @@ function deriveICTSequence(candles, config) {
   for (let i = 0; i < candles.length; i += 1) {
     // Rebuild clusters from information genuinely available at this candle.
     // Never average a future pivot into a historical liquidity level.
-    const availablePools = buildAvailableLiquidityPools(
+    const availableLevels = buildAvailableLiquidityLevels(
       confirmedPivots, i, config.liquidityTolerance
     );
     const hits = [];
-    for (const pool of availablePools) {
-      const direction = pool.type === "LOW" ? "BUY" : "SELL";
-      if (detectLiquiditySweep(candles[i], pool.price, direction)) {
-        hits.push({ direction, level: pool.price, type: pool.label,
+    for (const level of availableLevels) {
+      const direction = level.type === "LOW" ? "BUY" : "SELL";
+      if (detectLiquiditySweep(candles[i], level.price, direction)) {
+        hits.push({ direction, level: level.price, type: level.label,
           timestamp: candles[i].timestamp, index: i });
       }
     }
@@ -263,7 +285,10 @@ function deriveICTSequence(candles, config) {
   const liquidityPools = buildAvailableLiquidityPools(
     confirmedPivots, candles.length, config.liquidityTolerance
   );
-  return { confirmedPivots, liquidityPools, sequences, latestSequence };
+  const liquidityLevels = buildAvailableLiquidityLevels(
+    confirmedPivots, candles.length, config.liquidityTolerance
+  );
+  return { confirmedPivots, liquidityPools, liquidityLevels, sequences, latestSequence };
 }
 
 function analyzeICTCandles(input = {}) {
@@ -280,5 +305,5 @@ function analyzeICTCandles(input = {}) {
 
 module.exports = {
   validSeries, findPivots, buildLiquidityPools, buildAvailableLiquidityPools,
-  trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
+  buildAvailableLiquidityLevels, trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
 };

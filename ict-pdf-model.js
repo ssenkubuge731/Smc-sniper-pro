@@ -1,0 +1,147 @@
+/**
+ * PDF-aligned ICT complete-model gate.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
+ *
+ * Implements the 2026 course's core sequence as an explicit, review-only
+ * candle evaluator. No inferred session hours, bias, liquidity draw or risk
+ * settings are supplied by defaults.
+ */
+"use strict";
+
+const {
+  validCandle, normalizeTimestamp, classifyPremiumDiscount,
+  isWithinSession, detectOrderBlock
+} = require("./ict-engine");
+const { analyzeICTCandles } = require("./ict-market-data");
+
+function wait(reason, details = {}) {
+  return { strategy: "ICT", signal: "WAIT", reason, ...details };
+}
+
+function validContext(context) {
+  if (!context || !["BUY", "SELL"].includes(context.structureBias) ||
+      !context.draw || context.draw.direction !== context.structureBias ||
+      context.draw.untapped !== true || !Number.isFinite(context.draw.targetPrice) ||
+      !context.dealingRange || !Number.isFinite(context.dealingRange.low) ||
+      !Number.isFinite(context.dealingRange.high) ||
+      context.dealingRange.low >= context.dealingRange.high) return false;
+  return true;
+}
+
+function intersects(a, b) {
+  return a && b && Number.isFinite(a.lower) && Number.isFinite(a.upper) &&
+    Number.isFinite(b.lower) && Number.isFinite(b.upper) &&
+    Math.max(a.lower, b.lower) <= Math.min(a.upper, b.upper);
+}
+
+function evaluateICTPdfModel(input = {}) {
+  const { instrument, mode, timeframe, candles, context, config = {} } = input;
+  if (!instrument) return wait("MISSING_INSTRUMENT");
+  if (!validContext(context)) return wait("CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED");
+  if (!Array.isArray(candles) || candles.length < 8 ||
+      !candles.every(c => validCandle(c) && Number.isFinite(c.timestamp))) {
+    return wait("INVALID_CANDLE_SERIES");
+  }
+  for (let i = 1; i < candles.length; i++) {
+    if (candles[i].timestamp <= candles[i - 1].timestamp) return wait("CANDLES_NOT_CHRONOLOGICAL");
+  }
+
+  const required = ["swingLookback", "liquidityTolerance", "displacementBodyRatio",
+    "minimumDisplacementRange", "fvgInvalidationRule", "setupInvalidationRule",
+    "maximumSetupAgeBars", "sessionTimezone", "killZoneWindows",
+    "minimumRiskReward", "orderBlockBounds", "stopBuffer"];
+  const missing = required.filter(k => config[k] === undefined || config[k] === null);
+  if (missing.length) return wait("PDF_MODEL_CONFIGURATION_REQUIRED", { missingConfig: missing });
+  if (!Array.isArray(config.killZoneWindows) || !config.killZoneWindows.length ||
+      !Number.isFinite(config.minimumRiskReward) || config.minimumRiskReward <= 0 ||
+      !["BODY", "FULL_CANDLE"].includes(config.orderBlockBounds) ||
+      !Number.isFinite(config.stopBuffer) || config.stopBuffer < 0) {
+    return wait("INVALID_PDF_MODEL_CONFIGURATION");
+  }
+
+  const observed = analyzeICTCandles({ instrument, mode, timeframe, candles, config });
+  if (observed.signal !== "WAIT" || observed.reason === "UNSUPPORTED_MODE" ||
+      observed.reason === "TIMEFRAME_NOT_ALLOWED") return wait(observed.reason);
+  const sequences = observed.observations?.sequences || [];
+  const sequence = [...sequences].reverse().find(s =>
+    s.sweep && s.mss && s.displacement && s.fvg &&
+    ["FVG_FRESH", "PARTIALLY_MITIGATED"].includes(s.status));
+  if (!sequence) return wait(observed.reason || "COMPLETE_SWEEP_MSS_DISPLACEMENT_FVG_SEQUENCE_NOT_FOUND",
+    { observations: observed.observations || null });
+
+  const direction = context.structureBias;
+  if (sequence.sweep.direction !== direction || context.draw.direction !== direction) {
+    return wait("DRAW_AND_SWEEP_DIRECTION_CONFLICT");
+  }
+  if (direction === "BUY" && context.draw.targetPrice <= candles[candles.length - 1].close ||
+      direction === "SELL" && context.draw.targetPrice >= candles[candles.length - 1].close) {
+    return wait("DRAW_TARGET_NOT_IN_DIRECTION");
+  }
+
+  const range = context.dealingRange;
+  const last = candles[candles.length - 1];
+  const pd = classifyPremiumDiscount(last.close, range.low, range.high);
+  if (!pd || pd.zone === "EQUILIBRIUM" ||
+      (direction === "BUY" && pd.zone !== "DISCOUNT") ||
+      (direction === "SELL" && pd.zone !== "PREMIUM")) {
+    return wait("ENTRY_NOT_IN_CORRECT_PREMIUM_DISCOUNT_HALF", { premiumDiscount: pd });
+  }
+
+  const ob = detectOrderBlock(candles, sequence.displacement.index, direction, config.orderBlockBounds);
+  if (!ob) return wait("VALIDATING_ORDER_BLOCK_FAILED");
+  const confluence = {
+    lower: Math.max(sequence.fvg.lower, ob.lower),
+    upper: Math.min(sequence.fvg.upper, ob.upper)
+  };
+  if (!intersects(sequence.fvg, ob) || confluence.lower >= confluence.upper) {
+    return wait("FVG_ORDER_BLOCK_NOT_OVERLAPPING");
+  }
+  if (last.close < confluence.lower || last.close > confluence.upper) {
+    return wait("WAITING_FOR_FVG_ORDER_BLOCK_RETRACE", {
+      fvg: sequence.fvg, orderBlock: ob, entryZone: confluence
+    });
+  }
+
+  if (!isWithinSession(last.timestamp, config.sessionTimezone, config.killZoneWindows)) {
+    return wait("OUTSIDE_CONFIGURED_KILL_ZONE");
+  }
+  if (config.requireOTE === true) {
+    const ote = context.oteBand;
+    if (!ote || !Number.isFinite(ote.lower) || !Number.isFinite(ote.upper) ||
+        last.close < ote.lower || last.close > ote.upper) return wait("OPTIONAL_OTE_CONFLUENCE_NOT_MET");
+  }
+
+  const sweepCandle = candles[sequence.sweep.index];
+  if (!sweepCandle) return wait("SWEEP_CANDLE_MISSING");
+  const stop = direction === "BUY"
+    ? Math.min(sweepCandle.low, ob.lower) - config.stopBuffer
+    : Math.max(sweepCandle.high, ob.upper) + config.stopBuffer;
+  const risk = direction === "BUY" ? last.close - stop : stop - last.close;
+  const reward = direction === "BUY"
+    ? context.draw.targetPrice - last.close
+    : last.close - context.draw.targetPrice;
+  if (!(risk > 0) || !(reward > 0)) return wait("INVALID_STRUCTURAL_RISK_GEOMETRY");
+  const riskReward = reward / risk;
+  if (riskReward < config.minimumRiskReward) {
+    return wait("RISK_REWARD_BELOW_CONFIGURED_MINIMUM", { riskReward });
+  }
+
+  return {
+    strategy: "ICT", signal: direction, reason: "ICT_PDF_CORE_MODEL_CONFIRMED",
+    mode, timeframe, instrument, entryPrice: last.close, entryTimestamp: normalizeTimestamp(last.timestamp),
+    stopPrice: stop, targetPrice: context.draw.targetPrice, targetType: context.draw.type || "DRAW_ON_LIQUIDITY",
+    riskReward, premiumDiscount: pd.zone,
+    confirmations: ["HTF_STRUCTURE_BIAS", "UNTAPPED_DRAW_ON_LIQUIDITY", "KILL_ZONE",
+      "LIQUIDITY_SWEEP", "MSS", "DISPLACEMENT", "FVG", "ORDER_BLOCK_CONFLUENCE",
+      "PREMIUM_DISCOUNT", "FVG_OB_RETRACE"],
+    levels: { sweepLevel: sequence.sweep.level, sweepExtreme: direction === "BUY" ? sweepCandle.low : sweepCandle.high,
+      mssLevel: sequence.mss.level, fvg: sequence.fvg, orderBlock: ob, entryZone: confluence },
+    eventTimestamps: { sweep: sequence.sweep.timestamp, mss: sequence.mss.timestamp,
+      displacement: sequence.displacement.timestamp, fvg: sequence.fvg.timestamp,
+      entry: last.timestamp },
+    notes: { silverBullet: "NOT_REQUIRED", ote: config.requireOTE === true ? "REQUIRED_BY_CONFIG" : "OPTIONAL",
+      execution: "SIGNAL_ONLY_NO_ORDER_EXECUTION" }
+  };
+}
+
+module.exports = { evaluateICTPdfModel, validContext, intersects };

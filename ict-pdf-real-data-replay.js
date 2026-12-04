@@ -124,7 +124,7 @@ if(require.main===module){
   if(csvPath&&configPath==="--audit"&&fs.existsSync(csvPath)){
     const audit=auditICTRawData(fs.readFileSync(csvPath,"utf8"));
     const json=JSON.stringify(audit,null,2);
-    if(outPath)fs.writeFileSync(outPath,json+"\\n");
+    if(outPath)fs.writeFileSync(outPath,json+"\n");
     console.log(json);
     if(!audit.ok)process.exitCode=1;
   }else if(!csvPath||!configPath||!fs.existsSync(csvPath)||!fs.existsSync(configPath)){
@@ -139,6 +139,7 @@ if(require.main===module){
   if(outPath)fs.writeFileSync(outPath,json+"\\n");
   console.log(json);
   if(!report.ok)process.exitCode=1;
+  }
 }
 
 module.exports={TIMEFRAME_MINUTES,REPLAY_PLAN,aggregateM1Candles,auditICTRawData,validateResearchConfig,runICTJanuaryRealDataReplay};

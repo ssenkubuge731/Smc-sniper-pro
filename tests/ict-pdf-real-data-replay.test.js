@@ -38,7 +38,7 @@ test("audits real-data timeframe coverage without removing flat candles",()=>{
  const rows=["timestamp,open,high,low,close"];
  const start=Date.UTC(2025,0,1);
  for(let i=0;i<60;i++)rows.push([new Date(start+i*60000).toISOString(),100,101,99,100].join(","));
- const audit=auditICTRawData(rows.join("\\n"));
+ const audit=auditICTRawData(rows.join("\n"));
  assert.equal(audit.ok,true);
  assert.equal(audit.raw.candles,60);
  assert.equal(audit.raw.flatCandles,0);

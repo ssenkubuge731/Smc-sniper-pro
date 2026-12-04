@@ -18,3 +18,4 @@ jobs:
       - run: node --test tests/ict-pdf-model.test.js
       - run: node --test tests/ict-synthetic.test.js
       - run: node --test tests/ict-market-data.test.js
+      - run: node --test tests/ict-no-lookahead-liquidity.test.js

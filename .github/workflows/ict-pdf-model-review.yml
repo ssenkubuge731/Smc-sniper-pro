@@ -26,3 +26,6 @@ jobs:
       - run: node --test tests/ict-pdf-historical-replay.test.js
       - run: node --check ict-htf-context-builder.js
       - run: node --test tests/ict-htf-context-builder.test.js
+      - run: node --check ict-data-quality.js
+      - run: node --test tests/ict-data-quality.test.js
+      - run: node --check ict-real-data-replay.js

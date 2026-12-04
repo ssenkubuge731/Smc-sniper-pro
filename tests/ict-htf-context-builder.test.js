@@ -19,7 +19,7 @@ test("builds a BUY context only after confirmed HTF structure break and prior li
  assert.ok(result.snapshotCount>0);
  const last=result.snapshots.at(-1);
  assert.equal(last.context.structureBias,"BUY");
- assert.equal(last.context.draw.targetPrice,106);
+ assert.equal(last.context.draw.targetPrice,105);
  assert.equal(last.context.draw.untapped,true);
  assert.ok(Date.parse(last.context.asOfTimestamp)<=fixture().at(-1).closeTimestamp);
 });

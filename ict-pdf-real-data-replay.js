@@ -9,6 +9,7 @@ const fs=require("node:fs");
 const {importHistoricalCSV}=require("./ict-csv-loader");
 const {buildICTHTFContextSnapshots}=require("./ict-htf-context-builder");
 const {runICTPdfHistoricalReplay}=require("./ict-pdf-historical-replay");
+const {gapSummary}=require("./ict-data-quality");
 
 const TIMEFRAME_MINUTES=Object.freeze({M1:1,M5:5,M15:15,M30:30,H1:60,M15_CTX:15,H1_CTX:60,H4:240,D1:1440});
 const REPLAY_PLAN=Object.freeze([
@@ -43,6 +44,21 @@ function aggregateM1Candles(rawCandles,minutes){
     });
   }
   return output;
+}
+
+function auditICTRawData(csvText){
+  const imported=importHistoricalCSV(csvText,{instrument:"XAUUSD",timeframe:"M1"});
+  if(!imported.ok)return {ok:false,reason:imported.reason,errors:imported.errors||[]};
+  const raw=imported.candles;
+  const timeframes=["M1","M5","M15","M30","H1","H4","D1"];
+  return {ok:true,source:"PUBLIC_MIRRORED_XAUUSD_BID_M1_CSV",
+    limitations:["BID-only data; ask and spread are not present in the file.",
+      "Public mirror provenance is not independently authenticated."],
+    raw:{candles:raw.length,startTimestamp:raw[0].timestamp,endTimestamp:raw[raw.length-1].timestamp,
+      flatCandles:raw.filter(c=>c.open===c.high&&c.high===c.low&&c.low===c.close).length,
+      gaps:gapSummary(raw),flatCandlesRetained:true},
+    resampled:timeframes.map(timeframe=>({timeframe,minutes:TIMEFRAME_MINUTES[timeframe],
+      completeCandles:aggregateM1Candles(raw,TIMEFRAME_MINUTES[timeframe]).length}))};
 }
 
 function validateResearchConfig(config){
@@ -119,4 +135,4 @@ if(require.main===module){
   if(!report.ok)process.exitCode=1;
 }
 
-module.exports={TIMEFRAME_MINUTES,REPLAY_PLAN,aggregateM1Candles,validateResearchConfig,runICTJanuaryRealDataReplay};
+module.exports={TIMEFRAME_MINUTES,REPLAY_PLAN,aggregateM1Candles,auditICTRawData,validateResearchConfig,runICTJanuaryRealDataReplay};

@@ -58,6 +58,7 @@ function summarizeReplayDiagnostics(observations, signals = []) {
     directionAndDraw: 0, premiumDiscount: 0, orderBlock: 0,
     retracement: 0, session: 0, ote: 0, riskReward: 0, confirmed: 0, other: 0
   };
+  const episodeStageCounts = { ...stageCounts };
   const stageForReason = (reason) => {
     if (/HTF_CONTEXT|HTF_BIAS|CONTEXT|DRAW_ON_LIQUIDITY/.test(reason)) return "context";
     if (/LIQUIDITY_SWEEP|SWEEP|NO_CONFIRMED_LIQUIDITY/.test(reason)) return "liquiditySweep";
@@ -82,9 +83,10 @@ function summarizeReplayDiagnostics(observations, signals = []) {
   for (const item of observations) {
     const reason = item.reason || "UNKNOWN";
     rawReasonCounts[reason] = (rawReasonCounts[reason] || 0) + 1;
+    stageCounts[stageForReason(reason)] += 1;
     if (reason !== previousReason) {
       reasonEpisodeCounts[reason] = (reasonEpisodeCounts[reason] || 0) + 1;
-      stageCounts[stageForReason(reason)] += 1;
+      episodeStageCounts[stageForReason(reason)] += 1;
       reasonEpisodeCount += 1;
     }
     previousReason = reason;
@@ -104,6 +106,7 @@ function summarizeReplayDiagnostics(observations, signals = []) {
     reasonEpisodeCounts,
     rawEvaluationReasonCounts: rawReasonCounts,
     stageCounts,
+    episodeStageCounts,
     signalCount: signals.length,
     diagnosticNote: "Reason episodes count consecutive reason runs; rawEvaluationReasonCounts counts overlapping-prefix evaluations and must not be interpreted as independent setups."
   };

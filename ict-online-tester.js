@@ -37,7 +37,8 @@ function runOnlineICTReplay({ csvText, instrument, timeframe, priceUnit }) {
   const contextTimeframe = PLAN[timeframe];
   const htfCandles = aggregateM1Candles(raw, TIMEFRAME_MINUTES[contextTimeframe]);
   if (entryCandles.length < 9) return { ok: false, reason: "INSUFFICIENT_ENTRY_CANDLES", count: entryCandles.length };
-  const unit = Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2));
+  const priceUnitDigits = Number.isInteger(priceUnit) && priceUnit >= 0 && priceUnit <= 12 ? priceUnit : 2;
+  const unit = Math.pow(10, -priceUnitDigits);
   const priceScale = INSTRUMENT_PROFILES[instrument] || {
     liquidityTolerance: unit * 2,
     minimumDisplacementRange: unit * 5,
@@ -96,6 +97,14 @@ function runOnlineICTReplay({ csvText, instrument, timeframe, priceUnit }) {
         "Current research config uses zero spread, slippage and commission: results are gross-only diagnostics, not broker profitability.",
         "No live quotes, broker connection or order execution."]
     },
+    priceScaleDiagnostics: {
+      suppliedPriceUnit: Number.isFinite(priceUnit) ? priceUnit : null,
+      interpretedDecimalDigits: priceUnitDigits,
+      fallbackUsed: !(Number.isInteger(priceUnit) && priceUnit >= 0 && priceUnit <= 12),
+      baseUnit: unit,
+      thresholds: { ...priceScale }
+    },
+    diagnostics: replay.diagnostics,
     metrics: replay.simulation.metrics,
     tradeCount: replay.simulation.closedTrades,
     signalCount: replay.signalCount,

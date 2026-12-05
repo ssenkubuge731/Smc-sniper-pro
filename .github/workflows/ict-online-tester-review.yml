@@ -48,7 +48,20 @@ jobs:
             if (!response.ok || !body.ok) throw new Error(path + " returned HTTP " + response.status + ": " + JSON.stringify(body));
             return body;
           }
-          const marketResponse = await get("/api/markets");
+          let marketResponse;
+          let marketDiscoveryError;
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              marketResponse = await get("/api/markets");
+              marketDiscoveryError = undefined;
+              break;
+            } catch (error) {
+              marketDiscoveryError = error;
+              console.log("Deriv market discovery attempt " + attempt + "/3 failed: " + error.message);
+              if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 65000));
+            }
+          }
+          if (!marketResponse) throw new Error("Deriv market discovery failed after cooldown retries: " + marketDiscoveryError.message);
           const markets = marketResponse.markets || [];
           const btc = markets.filter(m => m.marketType === "CRYPTO" && /BTC/i.test(m.symbol + " " + m.name));
           const indices = markets.filter(m => m.marketType === "SYNTHETIC_INDEX");

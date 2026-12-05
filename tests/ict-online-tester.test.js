@@ -50,3 +50,5 @@ test("dynamic instrument requests still validate CSV input before replay", () =>
   assert.equal(result.ok, false);
   assert.equal(result.reason, "CSV_HEADER_OR_ROWS_MISSING");
 });
+
+// One-time diagnostic replay trigger after gate diagnostics were added.

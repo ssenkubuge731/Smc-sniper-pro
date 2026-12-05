@@ -46,8 +46,7 @@ const server = http.createServer(async (req, res) => {
       const payload = JSON.parse(await readBody(req));
       const market = await getM1Candles(payload.symbol, payload.count || 5000);
       if (market.candles.length < 100) return send(res, 400, { ok: false, reason: "INSUFFICIENT_DERIV_CANDLES", count: market.candles.length });
-      const csvText = ["timestamp,open,high,low,close", ...market.candles.map(c => [c.timestamp,c.open,c.high,c.low,c.close].join(","))].join("\
-");
+      const csvText = ["timestamp,open,high,low,close", ...market.candles.map(c => [c.timestamp,c.open,c.high,c.low,c.close].join(","))].join(String.fromCharCode(10));
       const result = runOnlineICTReplay({ csvText, instrument: payload.symbol, timeframe: payload.timeframe, priceUnit: market.pipSize });
       if (result.ok) result.data.source = "DERIV_PUBLIC_HISTORICAL_M1_CANDLES";
       return send(res, result.ok ? 200 : 400, result);
@@ -77,6 +76,5 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, { ok: false, reason: "NOT_FOUND" });
 });
 const port = Number(process.env.PORT || 3000);
-server.listen(port, "0.0.0.0", () => process.stdout.write("ICT online tester listening on " + port + "
-"));
+server.listen(port, "0.0.0.0", () => process.stdout.write("ICT online tester listening on " + port + String.fromCharCode(10)));
 module.exports = { server, readBody };

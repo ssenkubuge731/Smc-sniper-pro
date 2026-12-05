@@ -3,8 +3,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runOnlineICTReplay, PLAN, ALLOWED_INSTRUMENTS, INSTRUMENT_PROFILES } = require("../ict-online-tester");
 
-test("online tester supports intended forex and gold instruments", () => {
-  for (const pair of ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]) assert.equal(ALLOWED_INSTRUMENTS.has(pair), true);
+test("online tester supports forex, gold and BTC instruments", () => {
+  for (const pair of ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "BTCUSD"]) assert.equal(ALLOWED_INSTRUMENTS.has(pair), true);
   assert.equal(PLAN.M1, "M15");
   assert.equal(PLAN.M5, "H1");
   assert.equal(PLAN.M15, "H4");

@@ -26,10 +26,10 @@ function resolveContextSnapshots(input) {
   return {ok:false,reason:"TIMESTAMPED_HTF_CONTEXT_SNAPSHOTS_OR_HTF_CANDLES_REQUIRED"};
 }
 
-function validateInput(input) {
+function validateInput(input, resolvedContext = null) {
   const { candles, contextSnapshots, config, costs, instrument, mode, timeframe } = input;
   if (!instrument || !mode || !timeframe || !Array.isArray(candles) || candles.length < 9) return "REPLAY_INPUT_INCOMPLETE";
-  const resolved=resolveContextSnapshots(input);
+  const resolved=resolvedContext || resolveContextSnapshots(input);
   if (!resolved.ok) return resolved.reason;
   const availableSnapshots=resolved.snapshots;
   if (!config || !costs) return "MODEL_CONFIG_AND_COSTS_REQUIRED";
@@ -51,10 +51,12 @@ function validateInput(input) {
 }
 
 function runICTPdfHistoricalReplay(input={}) {
-  const invalid=validateInput(input);
+  const resolved=resolveContextSnapshots(input);
+  if (!resolved.ok) return {ok:false,reason:resolved.reason,signal:"WAIT"};
+  const invalid=validateInput(input,resolved);
   if (invalid) return {ok:false,reason:invalid,signal:"WAIT"};
   const {candles,config,costs,instrument,mode,timeframe}=input;
-  const contextSnapshots=resolveContextSnapshots(input).snapshots;
+  const contextSnapshots=resolved.snapshots;
   const signals=[], observations=[];
   let contextCursor=0, lastSetupKey=null;
   for(let end=9;end<=candles.length;end+=input.evaluationInterval) {
@@ -79,7 +81,7 @@ function runICTPdfHistoricalReplay(input={}) {
   return {ok:true,signal:"WAIT",reason:"PDF_MODEL_HISTORICAL_REPLAY_COMPLETE",
     instrument,mode,timeframe,data:{candles:candles.length,startTimestamp:candles[0].timestamp,
       endTimestamp:candles[candles.length-1].timestamp,
-      contextSnapshots:contextSnapshots.length,contextSource:resolveContextSnapshots(input).source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
+      contextSnapshots:contextSnapshots.length,contextSource:resolved.source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
     evaluationInterval:input.evaluationInterval,observationCount:observations.length,
     signalCount:signals.length,observations,signals,simulation};

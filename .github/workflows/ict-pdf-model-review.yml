@@ -38,8 +38,13 @@ jobs:
           test -s data/raw/xauusd_bid_m1_2025_01.csv
       - name: Audit real-data resampling coverage
         run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv --audit ict-pdf-real-data-audit.json
+      - name: Run PDF-aligned ICT historical replay (provisional gross-only diagnostic)
+        timeout-minutes: 30
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv ict-pdf-january-2025-research-config.json ict-pdf-january-2025-replay.json
       - uses: actions/upload-artifact@v4
         with:
-          name: ict-pdf-xauusd-january-2025-timeframe-audit
-          path: ict-pdf-real-data-audit.json
+          name: ict-pdf-xauusd-january-2025-replay
+          path: |
+            ict-pdf-real-data-audit.json
+            ict-pdf-january-2025-replay.json
           if-no-files-found: error

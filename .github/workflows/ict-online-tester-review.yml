@@ -48,25 +48,13 @@ jobs:
             if (!response.ok || !body.ok) throw new Error(path + " returned HTTP " + response.status + ": " + JSON.stringify(body));
             return body;
           }
-          let marketResponse;
-          let marketDiscoveryError;
-          for (let attempt = 1; attempt <= 3; attempt++) {
-            try {
-              marketResponse = await get("/api/markets");
-              marketDiscoveryError = undefined;
-              break;
-            } catch (error) {
-              marketDiscoveryError = error;
-              console.log("Deriv market discovery attempt " + attempt + "/3 failed: " + error.message);
-              if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 65000));
-            }
-          }
-          if (!marketResponse) throw new Error("Deriv market discovery failed after cooldown retries: " + marketDiscoveryError.message);
-          const markets = marketResponse.markets || [];
-          const btc = markets.filter(m => m.marketType === "CRYPTO" && /BTC/i.test(m.symbol + " " + m.name));
-          const indices = markets.filter(m => m.marketType === "SYNTHETIC_INDEX");
-          const candidates = [...btc, ...indices].slice(0, 4);
-          if (!candidates.length) throw new Error("No BTC or synthetic-index symbols were returned by Deriv. Market discovery is still unavailable; no instrument was guessed.");
+          // Avoid active_symbols discovery: Deriv has repeatedly rate-limited that
+          // endpoint for this service. Probe documented synthetic symbols directly
+          // and accept only a successful response containing real historical candles.
+          const candidates = [
+            { symbol: "1HZ100V", name: "Volatility 100 (1s) Index" },
+            { symbol: "R_100", name: "Volatility 100 Index" }
+          ];
           const failures = [];
           for (const market of candidates) {
             try {
@@ -78,12 +66,16 @@ jobs:
               });
               const replay = await response.json();
               if (!response.ok || !replay.ok) throw new Error("HTTP " + response.status + ": " + JSON.stringify(replay));
+              const rawM1Candles = replay.data?.rawM1Candles;
+              if (!Number.isInteger(rawM1Candles) || rawM1Candles < 100) {
+                throw new Error("Insufficient real M1 candles: " + rawM1Candles);
+              }
               console.log(JSON.stringify({
-                selectedMarketType: market.marketType,
+                selectedMarketType: "SYNTHETIC_INDEX",
                 marketName: market.name,
                 marketSymbol: market.symbol,
                 replaySource: replay.data?.source,
-                rawM1Candles: replay.data?.rawM1Candles,
+                rawM1Candles,
                 entryCandles: replay.data?.entryCandles,
                 contextCandles: replay.data?.contextCandles,
                 tradeCount: replay.tradeCount,
@@ -93,9 +85,9 @@ jobs:
               }, null, 2));
               process.exit(0);
             } catch (error) {
-              failures.push({ marketType: market.marketType, symbol: market.symbol, error: error.message });
-              console.log("Replay unavailable for " + market.symbol + "; trying next candidate.");
+              failures.push({ symbol: market.symbol, error: error.message });
+              console.log("Direct historical replay unavailable for " + market.symbol + "; trying next documented symbol.");
             }
           }
-          throw new Error("BTC and available synthetic-index replay candidates failed: " + JSON.stringify(failures));
+          throw new Error("No documented Deriv synthetic symbol returned sufficient historical candles: " + JSON.stringify(failures));
           NODE

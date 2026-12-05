@@ -19,7 +19,8 @@ const INSTRUMENT_PROFILES = Object.freeze({
   EURUSD: { liquidityTolerance: 0.0002, minimumDisplacementRange: 0.0005, stopBuffer: 0.0001, htfLiquidityTolerance: 0.0002 },
   GBPUSD: { liquidityTolerance: 0.0002, minimumDisplacementRange: 0.0005, stopBuffer: 0.0001, htfLiquidityTolerance: 0.0002 },
   USDJPY: { liquidityTolerance: 0.02, minimumDisplacementRange: 0.05, stopBuffer: 0.01, htfLiquidityTolerance: 0.02 },
-  XAUUSD: { liquidityTolerance: 0.2, minimumDisplacementRange: 0.5, stopBuffer: 0.1, htfLiquidityTolerance: 0.2 },\n  BTCUSD: { liquidityTolerance: 2, minimumDisplacementRange: 5, stopBuffer: 1, htfLiquidityTolerance: 2 }
+  XAUUSD: { liquidityTolerance: 0.2, minimumDisplacementRange: 0.5, stopBuffer: 0.1, htfLiquidityTolerance: 0.2 },
+  BTCUSD: { liquidityTolerance: 2, minimumDisplacementRange: 5, stopBuffer: 1, htfLiquidityTolerance: 2 }
 });
 
 function runOnlineICTReplay({ csvText, instrument, timeframe }) {
@@ -35,6 +36,12 @@ function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   const contextTimeframe = PLAN[timeframe];
   const htfCandles = aggregateM1Candles(raw, TIMEFRAME_MINUTES[contextTimeframe]);
   if (entryCandles.length < 9) return { ok: false, reason: "INSUFFICIENT_ENTRY_CANDLES", count: entryCandles.length };
+  const priceScale = INSTRUMENT_PROFILES[instrument] || {
+    liquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2,
+    minimumDisplacementRange: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 5,
+    stopBuffer: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)),
+    htfLiquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2
+  };
   const priceScale = INSTRUMENT_PROFILES[instrument] || {\n    liquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2,\n    minimumDisplacementRange: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 5,\n    stopBuffer: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)),\n    htfLiquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2\n  };\n  const snapshots = buildICTHTFContextSnapshots({
     candles: htfCandles,
     lookback: researchConfig.htfContext.lookback,

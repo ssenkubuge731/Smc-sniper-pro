@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {validateInput,runICTPdfHistoricalReplay}=require("../ict-pdf-historical-replay");
+const {validateInput,runICTPdfHistoricalReplay,evaluationStepBars}=require("../ict-pdf-historical-replay");
 const base={instrument:"XAUUSD",mode:"intraday",timeframe:"M1",
  candles:Array.from({length:10},(_,i)=>({timestamp:Date.UTC(2025,0,1,0,i),open:100,high:101,low:99,close:100})),
  contextSnapshots:[{asOfTimestamp:"2024-12-31T23:59:00.000Z",context:{asOfTimestamp:"2024-12-31T23:59:00.000Z"}}],

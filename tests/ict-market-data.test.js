@@ -229,11 +229,11 @@ test("Deriv active_symbols schema maps underlying symbol fields into synthetic m
     { underlying_symbol: "X", market: "other" },
     null
   ]);
-  assert.equal(markets.length, 3);
-  assert.deepEqual(markets.map(x => x.marketType), ["SYNTHETIC_INDEX", "CRYPTO", "OTHER"].filter(x => x !== "OTHER"));
+  assert.equal(markets.length, 2);
+  assert.deepEqual(markets.map(x => x.marketType), ["SYNTHETIC_INDEX", "CRYPTO"]);
   assert.equal(markets[0].symbol, "R_10");
   assert.equal(markets[0].name, "Volatility 10 Index");
   assert.equal(markets[0].pipSize, 3);
+  assert.equal(markets[1].symbol, "BTCUSD");
   assert.equal(markets[1].marketType, "CRYPTO");
-  assert.equal(markets[2].symbol, "EURUSD");
 });

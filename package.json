@@ -5,7 +5,10 @@
   "description": "Review-only browser-based ICT historical replay tester",
   "scripts": {
     "start": "node ict-online-tester-server.js",
-    "check": "node --check ict-online-tester-server.js && node --check ict-online-tester.js"
+    "check": "node --check ict-online-tester-server.js && node --check ict-online-tester.js",
+    "test": "node --test tests/ict-online-tester.test.js"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

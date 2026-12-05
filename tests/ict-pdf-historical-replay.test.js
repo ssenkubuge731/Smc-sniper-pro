@@ -43,3 +43,22 @@ test("generated HTF context validates when caller does not supply contextSnapsho
  assert.equal(replay.ok,true);
  assert.equal(replay.data.contextSource,"GENERATED_FROM_CLOSED_HTF_CANDLES");
 });
+
+const {summarizeReplayDiagnostics}=require("../ict-pdf-historical-replay");
+test("diagnostics count consecutive WAIT reasons as episodes, not independent setups",()=>{
+ const observations=[
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"PREMIUM_DISCOUNT_MISMATCH"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"}
+ ];
+ const d=summarizeReplayDiagnostics(observations,[]);
+ assert.equal(d.evaluationCount,6);
+ assert.equal(d.rawEvaluationReasonCounts.WAITING_FOR_MSS,5);
+ assert.equal(d.reasonEpisodeCounts.WAITING_FOR_MSS,2);
+ assert.equal(d.reasonEpisodeCount,3);
+ assert.equal(d.stageCounts.mss,2);
+ assert.match(d.diagnosticNote,/must not be interpreted as independent setups/);
+});

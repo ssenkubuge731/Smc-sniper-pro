@@ -185,12 +185,41 @@ function deriveICTSequence(candles, config) {
   const confirmedPivots = allPivots;
   const sweeps = [];
 
+  // Maintain the exact same chronological clustering state as
+  // buildLiquidityPools(), adding each pivot only when it is confirmed.
+  // The previous implementation filtered and reclustered every historical
+  // pivot on every candle (O(candles × pivots²)). This keeps pool construction
+  // incremental and preserves first-match / running-average semantics.
+  const poolState = [];
+  let nextPivot = 0;
+  const poolsAt = (currentIndex) => {
+    while (nextPivot < confirmedPivots.length &&
+      confirmedPivots[nextPivot].confirmedAtIndex < currentIndex) {
+      const pivot = confirmedPivots[nextPivot++];
+      if (!pivot || !["HIGH", "LOW"].includes(pivot.type) || !Number.isFinite(pivot.price)) continue;
+      const match = poolState.find(pool => pool.type === pivot.type &&
+        Math.abs(pool.price - pivot.price) <= config.liquidityTolerance);
+      if (match) {
+        match.members += 1;
+        match.price = (match.price * (match.members - 1) + pivot.price) / match.members;
+        match.timestamps.push(pivot.timestamp);
+        match.confirmedAtIndex = Math.max(match.confirmedAtIndex ?? -1,
+          pivot.confirmedAtIndex ?? pivot.index ?? -1);
+      } else {
+        poolState.push({ type: pivot.type, price: pivot.price, members: 1,
+          timestamps: [pivot.timestamp],
+          confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1 });
+      }
+    }
+    return poolState.filter(pool => pool.members >= 2).map(pool => ({
+      ...pool, timestamps: [...pool.timestamps],
+      label: pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
+    }));
+  };
+
   for (let i = 0; i < candles.length; i += 1) {
-    // Rebuild clusters from information genuinely available at this candle.
-    // Never average a future pivot into a historical liquidity level.
-    const availablePools = buildAvailableLiquidityPools(
-      confirmedPivots, i, config.liquidityTolerance
-    );
+    // Only pivots confirmed strictly before this candle are available.
+    const availablePools = poolsAt(i);
     const hits = [];
     for (const pool of availablePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";

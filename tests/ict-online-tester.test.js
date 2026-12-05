@@ -23,7 +23,7 @@ test("online tester rejects unsupported instrument and timeframe", () => {
 test("online tester requires a historical CSV upload", () => {
   const result = runOnlineICTReplay({ csvText: "", instrument: "EURUSD", timeframe: "M1" });
   assert.equal(result.ok, false);
-  assert.equal(result.reason, "CSV_HEADER_OR_ROWS_MISSING");
+  assert.equal(result.reason, "CSV_EMPTY");
 });
 
 test("replay diagnostics count rejection reasons and classify their gates", () => {
@@ -48,5 +48,5 @@ test("replay diagnostics count rejection reasons and classify their gates", () =
 test("dynamic instrument requests still validate CSV input before replay", () => {
   const result = runOnlineICTReplay({ csvText: "x", instrument: "R_100", timeframe: "M1", priceUnit: null });
   assert.equal(result.ok, false);
-  assert.equal(result.reason, "CSV_EMPTY");
+  assert.equal(result.reason, "CSV_HEADER_OR_ROWS_MISSING");
 });

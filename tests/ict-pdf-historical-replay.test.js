@@ -33,3 +33,13 @@ test("accepts generated causal context from explicitly closed H4 candles",()=>{
  assert.equal(replay.ok,true);
  assert.equal(replay.data.contextSource,"GENERATED_FROM_CLOSED_HTF_CANDLES");
 });
+
+test("generated HTF context validates when caller does not supply contextSnapshots",()=>{
+ const rows=[[100,101,99,100],[100,105,98,101],[101,103,100,102],[102,110,96,104],[104,104,99,100],[100,106,94,103],[102,102,97,100],[100,103,92,101],[101,101,95,100],[100,105,90,104]];
+ const htfCandles=rows.map((r,i)=>({timestamp:Date.UTC(2025,0,1,i),closeTimestamp:Date.UTC(2025,0,1,i+1),open:r[0],high:r[1],low:r[2],close:r[3]}));
+ const input={...base,contextSnapshots:undefined,htfCandles,htfTimeframe:"H4",htfContextConfig:{lookback:1,liquidityTolerance:0.1}};
+ assert.equal(validateInput(input),null);
+ const replay=runICTPdfHistoricalReplay(input);
+ assert.equal(replay.ok,true);
+ assert.equal(replay.data.contextSource,"GENERATED_FROM_CLOSED_HTF_CANDLES");
+});

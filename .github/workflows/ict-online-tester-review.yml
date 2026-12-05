@@ -5,7 +5,7 @@ on:
       - review/ict-online-tester-render-20261205
   pull_request:
     branches:
-      - review/ict-incremental-liquidity-20261205
+      - review/ict-replay-incremental-liquidity-20261205
       - review/ict-independent-engine-20261128
 permissions:
   contents: read

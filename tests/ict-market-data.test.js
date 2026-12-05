@@ -239,3 +239,5 @@ test("Deriv active_symbols schema maps underlying symbol fields into synthetic m
 });
 
 // Review-only live replay trigger marker; no production execution.
+
+// Retry-gated live replay marker after Deriv rate-limit backoff update.

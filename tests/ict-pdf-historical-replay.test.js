@@ -59,6 +59,7 @@ test("diagnostics count consecutive WAIT reasons as episodes, not independent se
  assert.equal(d.rawEvaluationReasonCounts.WAITING_FOR_MSS,5);
  assert.equal(d.reasonEpisodeCounts.WAITING_FOR_MSS,2);
  assert.equal(d.reasonEpisodeCount,3);
- assert.equal(d.stageCounts.mss,2);
+ assert.equal(d.episodeStageCounts.mss,2);
+ assert.equal(d.stageCounts.mss,5);
  assert.match(d.diagnosticNote,/must not be interpreted as independent setups/);
 });

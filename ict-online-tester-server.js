@@ -6,7 +6,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { runOnlineICTReplay } = require("./ict-online-tester");
+const { runOnlineICTReplay } = require("./ict-online-tester");\nconst { listMarkets, getM1Candles } = require("./deriv-market-data");
 
 const ROOT = path.join(__dirname, "public");
 const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -36,7 +36,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, service: "SMC Sniper Pro ICT Online Tester",
       mode: "DEMO MODE", execution: "NO ORDER EXECUTION", liveTrading: false });
   }
-  if (req.method === "POST" && url.pathname === "/api/replay") {
+  if (req.method === "GET" && url.pathname === "/api/markets") {\n    try { return send(res, 200, { ok: true, markets: await listMarkets() }); }\n    catch (error) { return send(res, 502, { ok: false, reason: "DERIV_MARKET_LIST_FAILED", detail: error.message }); }\n  }\n  if (req.method === "POST" && url.pathname === "/api/market-replay") {\n    try {\n      const payload = JSON.parse(await readBody(req));\n      const market = await getM1Candles(payload.symbol, payload.count || 5000);\n      if (market.candles.length < 100) return send(res, 400, { ok: false, reason: "INSUFFICIENT_DERIV_CANDLES", count: market.candles.length });\n      const csvText = ["timestamp,open,high,low,close", ...market.candles.map(c => [c.timestamp,c.open,c.high,c.low,c.close].join(","))].join("\\n");\n      const result = runOnlineICTReplay({ csvText, instrument: payload.symbol, timeframe: payload.timeframe, priceUnit: market.pipSize });\n      if (result.ok) result.data.source = "DERIV_PUBLIC_HISTORICAL_M1_CANDLES";\n      return send(res, result.ok ? 200 : 400, result);\n    } catch (error) { return send(res, 502, { ok: false, reason: "DERIV_MARKET_REPLAY_FAILED", detail: error.message }); }\n  }\n  if (req.method === "POST" && url.pathname === "/api/replay") {
     try {
       const payload = JSON.parse(await readBody(req));
       const result = runOnlineICTReplay(payload);

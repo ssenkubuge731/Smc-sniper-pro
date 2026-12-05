@@ -35,7 +35,25 @@ function derivRequest(payload, timeoutMs = 20000) {
   });
 }
 
-async function listMarkets() {
+async function normalizeMarkets(symbols) {
+  return (Array.isArray(symbols) ? symbols : []).map(x => {
+    if (!x || typeof x !== "object") return null;
+    const symbol = x.symbol || x.underlying_symbol;
+    const name = x.display_name || x.underlying_symbol_name || x.subgroup || x.submarket;
+    if (!symbol || !name) return null;
+    const market = x.market || "";
+    const submarket = x.submarket || "";
+    const marketType = /crypto/i.test([market,submarket,name].join(" ")) ? "CRYPTO"
+      : /synthetic|volatility|jump|step|range break|random_index/i.test([market,submarket,name].join(" ")) ? "SYNTHETIC_INDEX" : "OTHER";
+    return {
+      symbol, name, market, submarket, marketType,
+      pipSize: Number.isInteger(x.pip_size) ? x.pip_size : Number.isInteger(x.pip) ? x.pip : null,
+      isOpen: x.exchange_is_open !== false
+    };
+  }).filter(x => x && x.marketType !== "OTHER");
+}
+
+function listMarkets() {
   const now = Date.now();
   if (marketCache && now - marketCacheAt < MARKET_CACHE_TTL_MS) return marketCache;
   if (marketFetchInFlight) return marketFetchInFlight;
@@ -47,15 +65,11 @@ async function listMarkets() {
     try {
       const response = await derivRequest({ active_symbols: "brief" });
       const symbols = Array.isArray(response.active_symbols) ? response.active_symbols : [];
-      process.stdout.write(JSON.stringify({ event: "DERIV_ACTIVE_SYMBOLS_DISCOVERY", rawCount: symbols.length, sample: symbols.slice(0, 8).map(x => ({ symbol: x?.symbol, display_name: x?.display_name, market: x?.market, submarket: x?.submarket, keys: x && typeof x === "object" ? Object.keys(x) : [] })) }) + String.fromCharCode(10));
-      const markets = symbols.filter(x => x && x.symbol && x.display_name).map(x => ({
-        symbol: x.symbol, name: x.display_name, market: x.market || "",
-        submarket: x.submarket || "",
-        marketType: /crypto/i.test([x.market,x.submarket,x.display_name].join(" ")) ? "CRYPTO"
-          : /synthetic|volatility|jump|step|range break/i.test([x.market,x.submarket,x.display_name].join(" ")) ? "SYNTHETIC_INDEX" : "OTHER",
-        pipSize: Number.isInteger(x.pip) ? x.pip : null,
-        isOpen: x.exchange_is_open !== false
-      })).filter(x => x.marketType !== "OTHER");
+      process.stdout.write(JSON.stringify({ event: "DERIV_ACTIVE_SYMBOLS_DISCOVERY", rawCount: symbols.length,
+        sample: symbols.slice(0, 8).map(x => ({ symbol: x?.symbol, underlying_symbol: x?.underlying_symbol,
+          display_name: x?.display_name, underlying_symbol_name: x?.underlying_symbol_name,
+          market: x?.market, submarket: x?.submarket, pip_size: x?.pip_size })) }) + String.fromCharCode(10));
+      const markets = normalizeMarkets(symbols);
       marketCache = markets;
       marketCacheAt = Date.now();
       marketRateLimitedUntil = 0;
@@ -87,4 +101,4 @@ async function getM1Candles(symbol, count = 5000) {
   parsed.sort((a,b)=>a.timestamp-b.timestamp);
   return { symbol, pipSize: Number.isInteger(response.pip_size) ? response.pip_size : null, candles: parsed };
 }
-module.exports = { listMarkets, getM1Candles };
+module.exports = { listMarkets, getM1Candles, normalizeMarkets };

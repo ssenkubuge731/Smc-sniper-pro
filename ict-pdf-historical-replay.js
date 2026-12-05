@@ -31,6 +31,7 @@ function validateInput(input) {
   if (!instrument || !mode || !timeframe || !Array.isArray(candles) || candles.length < 9) return "REPLAY_INPUT_INCOMPLETE";
   const resolved=resolveContextSnapshots(input);
   if (!resolved.ok) return resolved.reason;
+  const availableSnapshots=resolved.snapshots;
   if (!config || !costs) return "MODEL_CONFIG_AND_COSTS_REQUIRED";
   for (let i=0;i<candles.length;i++) {
     const c=candles[i];
@@ -38,8 +39,8 @@ function validateInput(input) {
       c.high < Math.max(c.open,c.close,c.low) || c.low > Math.min(c.open,c.close,c.high)) return "INVALID_REPLAY_CANDLE";
     if (i && c.timestamp <= candles[i-1].timestamp) return "REPLAY_NOT_CHRONOLOGICAL";
   }
-  for (let i=0;i<contextSnapshots.length;i++) {
-    const s=contextSnapshots[i];
+  for (let i=0;i<availableSnapshots.length;i++) {
+    const s=availableSnapshots[i];
     if (!s || !s.context || !Number.isFinite(Date.parse(s.asOfTimestamp)) ||
       Date.parse(s.asOfTimestamp) !== Date.parse(s.context.asOfTimestamp)) return "INVALID_CONTEXT_SNAPSHOT";
     if (i && Date.parse(s.asOfTimestamp) <= Date.parse(contextSnapshots[i-1].asOfTimestamp)) return "CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL";

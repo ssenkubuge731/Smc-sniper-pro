@@ -20,11 +20,28 @@ test("central monitor retains a daily cron but documents default-branch requirem
   assert.match(workflow, /scheduled workflows execute only from the default branch/i);
 });
 
-test("repository inventory is explicitly kept outside the strategy-test critical path", () => {
-  assert.match(workflow, /Repository-wide branch\/PR inventory intentionally skipped/);
-  assert.match(workflow, /PR-specific changed-file discovery is NOT AVAILABLE/);
+test("central inventory enumerates all branches and retains recent commit SHAs", () => {
+  assert.match(workflow, /gh api --paginate --slurp "repos\/\$\{GITHUB_REPOSITORY\}\/branches\?per_page=100"/);
+  assert.match(workflow, /git fetch --no-tags --depth=3 origin '\+refs\/heads\/\*:refs\/remotes\/origin\/\*'/);
+  assert.match(workflow, /git log -3 --format='%H%x09%s'/);
+  assert.match(workflow, /branch-commits\.jsonl/);
+});
+
+test("central inventory enumerates every open PR and captures changed files and acceptance metadata", () => {
+  assert.match(workflow, /pulls\?state=open&per_page=100/);
+  assert.match(workflow, /pr-metadata-\$number\.json/);
+  assert.match(workflow, /pulls\/\$number\/files\?per_page=100/);
+  assert.match(workflow, /pr-files-\$number\.json/);
+  assert.match(workflow, /while IFS= read -r pr; do/);
+  assert.match(workflow, /done < <\(jq -c '\.\[\]' monitor-logs\/open-prs\.json/);
+});
+
+test("central inventory retries API failures and records unavailable status without hiding it", () => {
+  assert.match(workflow, /retry_api\(\)/);
+  assert.match(workflow, /attempt -ge 3/);
+  assert.match(workflow, /inventory_code=2/);
   assert.match(workflow, /repository-inventory\.exit/);
-  assert.doesNotMatch(workflow, /repos\/\$\{repo\}\/branches\?per_page=100/);
+  assert.match(workflow, /NOT AVAILABLE — see artifact logs/);
 });
 
 test("latest CRT stop-audit branch is checked and all CRT tests are discovered", () => {
@@ -89,9 +106,10 @@ test("SMC detection, display and confirmation-count regression suite stays in ce
   assert.match(workflow, /node tests\/daily-health\.test\.js/);
 });
 
-test("PR changed-file coverage is explicitly reported unavailable when inventory is skipped", () => {
-  assert.match(workflow, /PR-specific changed-file discovery is NOT AVAILABLE in this run/);
-  assert.match(workflow, /no PR changed-file coverage is claimed/);
+test("PR changed-file execution consumes manifests produced by repository inventory", () => {
+  assert.match(workflow, /for pr_number in \$\(jq -r '\.\[\]\.number' monitor-logs\/open-prs\.json/);
+  assert.match(workflow, /PR-\$\{pr_number\}-discovery\.log/);
+  assert.match(workflow, /git fetch --no-tags --depth=1 origin "refs\/pull\/\$\{pr_number\}\/head:/);
 });
 
 test("Deriv live smoke check requests and waits for active-symbol data", () => {
@@ -129,14 +147,16 @@ test("ICT direct-feed Python validation is included in the central monitor", () 
 });
 
 
-test("strategy checks do not depend on GitHub API inventory calls", () => {
-  assert.match(workflow, /Initialize optional repository inventory/);
-  assert.match(workflow, /Strategy suites and active ICT\/CRT review branch checks run independently/);
+test("strategy checks remain independent from repository inventory API availability", () => {
+  assert.match(workflow, /Inventory every branch, open PR and changed-file manifest/);
+  assert.match(workflow, /run_check "\$name"/);
+  assert.match(workflow, /exit "\$overall"/);
   assert.doesNotMatch(workflow, /api_get_json\(\)/);
 });
 
-test("inventory status is non-blocking and clearly classified", () => {
-  assert.match(workflow, /echo "2" > monitor-logs\/repository-inventory\.exit/);
+test("inventory failures are non-silent and classified separately from strategy failures", () => {
+  assert.match(workflow, /echo "\$inventory_code" > monitor-logs\/repository-inventory\.exit/);
+  assert.match(workflow, /Repository inventory: PASS/);
   assert.match(workflow, /Repository inventory: NOT AVAILABLE/);
   assert.match(workflow, /NOT AVAILABLE/);
 });

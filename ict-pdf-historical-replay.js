@@ -104,6 +104,7 @@ function summarizeReplayDiagnostics(observations, signals = []) {
     reasonEpisodeCount,
     topReasons: rankedReasons,
     reasonEpisodeCounts,
+    reasonCounts: rawReasonCounts,
     rawEvaluationReasonCounts: rawReasonCounts,
     stageCounts,
     episodeStageCounts,

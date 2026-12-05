@@ -47,20 +47,80 @@ jobs:
         with:
           node-version: 22
 
-      - name: Initialize optional repository inventory
+      - name: Inventory every branch, open PR and changed-file manifest
+        id: repository-inventory
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -uo pipefail
           mkdir -p monitor-logs
-          echo "[]" > monitor-logs/open-prs.json
-          echo "[]" > monitor-logs/branches.json
-          echo "2" > monitor-logs/repository-inventory.exit
-          cat > monitor-logs/repository-inventory.log <<'EOF'
-          Repository-wide branch/PR inventory intentionally skipped in the strategy-test critical path.
-          Strategy suites and active ICT/CRT review branch checks run independently.
-          PR-specific changed-file discovery is NOT AVAILABLE in this run; no PR changed-file coverage is claimed.
-          EOF
-          echo "Repository inventory: NOT AVAILABLE (separated from critical path)." >> "$GITHUB_STEP_SUMMARY"
-          echo "PR-specific changed-file discovery: NOT AVAILABLE in this run." >> "$GITHUB_STEP_SUMMARY"
+          inventory_code=0
+          retry_api() {
+            local attempt=1
+            until "$@"; do
+              if [ "$attempt" -ge 3 ]; then return 1; fi
+              sleep $((attempt * 5))
+              attempt=$((attempt + 1))
+            done
+          }
+
+          if retry_api gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/branches?per_page=100" | jq 'add // []' > monitor-logs/branches.json; then
+            echo "Branch inventory: $(jq 'length' monitor-logs/branches.json) branches" >> monitor-logs/repository-inventory.log
+          else
+            echo "Branch inventory failed after three attempts (API/network/permission limit)." >> monitor-logs/repository-inventory.log
+            echo "[]" > monitor-logs/branches.json
+            inventory_code=2
+          fi
+
+          if retry_api gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls?state=open&per_page=100" | jq 'add // []' > monitor-logs/open-prs.json; then
+            echo "Open PR inventory: $(jq 'length' monitor-logs/open-prs.json) PRs" >> monitor-logs/repository-inventory.log
+          else
+            echo "Open PR inventory failed after three attempts (API/network/permission limit)." >> monitor-logs/repository-inventory.log
+            echo "[]" > monitor-logs/open-prs.json
+            inventory_code=2
+          fi
+
+          # Fetch all branch refs once, then record each branch's exact head and last three commits locally.
+          if git fetch --no-tags --depth=3 origin '+refs/heads/*:refs/remotes/origin/*' >> monitor-logs/repository-inventory.log 2>&1; then
+            jq -r '.[].name' monitor-logs/branches.json | while IFS= read -r branch_name; do
+              [ -n "$branch_name" ] || continue
+              ref="refs/remotes/origin/$branch_name"
+              if git rev-parse --verify "$ref" >/dev/null 2>&1; then
+                head_sha="$(git rev-parse "$ref")"
+                printf '{"branch":%s,"head_sha":"%s","recent_commits":[' "$(jq -Rn --arg v "$branch_name" '$v')" "$head_sha" >> "monitor-logs/branch-commits.jsonl"
+                git log -3 --format='%H%x09%s' "$ref" | jq -Rn '[inputs | split("\t") | {sha:.[0],subject:(.[1:]|join("\t"))}]' | tr -d '\n' >> "monitor-logs/branch-commits.jsonl"
+                printf ']}\n' >> "monitor-logs/branch-commits.jsonl"
+              else
+                echo "Branch ref unavailable after fetch: $branch_name" >> monitor-logs/repository-inventory.log
+              fi
+            done
+          else
+            echo "Could not fetch all branch refs; per-branch commit history unavailable." >> monitor-logs/repository-inventory.log
+            inventory_code=2
+          fi
+
+          # Retain each PR's branch, exact head SHA, title and acceptance/body metadata.
+          jq -c '.[]' monitor-logs/open-prs.json 2>/dev/null | while IFS= read -r pr; do
+            number="$(printf '%s' "$pr" | jq -r '.number')"
+            printf '%s\n' "$pr" > "monitor-logs/pr-metadata-$number.json"
+            if retry_api gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls/$number/files?per_page=100" | jq 'add // []' > "monitor-logs/pr-files-$number.json"; then
+              echo "PR #$number changed files: $(jq 'length' "monitor-logs/pr-files-$number.json")" >> monitor-logs/repository-inventory.log
+            else
+              echo "PR #$number changed-file manifest unavailable after three attempts." > "monitor-logs/PR-$number-manifest.log"
+              echo "2" > "monitor-logs/PR-$number-manifest.exit"
+              inventory_code=2
+            fi
+          done
+
+          echo "$inventory_code" > monitor-logs/repository-inventory.exit
+          if [ "$inventory_code" = "0" ]; then
+            echo "Repository inventory: PASS — all branches, open PRs and changed-file manifests retrieved." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Repository inventory: NOT AVAILABLE — see artifact logs; no missing PRs or files are treated as passing." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Branch inventory and recent commit ledger: monitor-logs/branches.json and branch-commits.jsonl" >> "$GITHUB_STEP_SUMMARY"
+          echo "Open PR metadata and changed-file manifests: monitor-logs/pr-metadata-*.json and pr-files-*.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout latest CRT stop-audit review branch
         uses: actions/checkout@v4
@@ -356,7 +416,7 @@ jobs:
             echo "| $name | $status (exit $code) |" >> "$GITHUB_STEP_SUMMARY"
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Repository-wide inventory and PR-specific changed-file discovery are separate from this critical-path strategy run." >> "$GITHUB_STEP_SUMMARY"
+          echo "Repository inventory status is recorded separately; NOT AVAILABLE inventory does not convert missing PR checks into passes." >> "$GITHUB_STEP_SUMMARY"
           exit "$overall"
 
       - name: Classify coverage and broker readiness

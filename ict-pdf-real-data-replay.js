@@ -101,7 +101,8 @@ function runICTJanuaryRealDataReplay(csvText,config){
     }
     const replay=runICTPdfHistoricalReplay({
       instrument:"XAUUSD",mode:config.mode,timeframe:plan.entry,candles:entryCandles,
-      htfCandles,htfTimeframe:plan.context,htfContextConfig:config.htfContext,
+      contextSnapshots:snapshots.snapshots,
+      htfTimeframe:plan.context,
       config:config.model,costs:config.costs,evaluationInterval:config.evaluationInterval
     });
     reports.push({entryTimeframe:plan.entry,contextTimeframe:plan.context,...replay});

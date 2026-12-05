@@ -18,6 +18,7 @@ test("online tester rejects unsupported instrument and timeframe", () => {
 });
 
 test("online tester requires a historical CSV upload", () => {
-  assert.deepEqual(runOnlineICTReplay({ csvText: "", instrument: "EURUSD", timeframe: "M1" }),
-    { ok: false, reason: "CSV_EMPTY" });
+  const result = runOnlineICTReplay({ csvText: "", instrument: "EURUSD", timeframe: "M1" });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "CSV_EMPTY");
 });

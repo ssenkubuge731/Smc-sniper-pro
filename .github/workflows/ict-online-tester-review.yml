@@ -91,3 +91,5 @@ jobs:
           }
           throw new Error("No documented Deriv synthetic symbol returned sufficient historical candles: " + JSON.stringify(failures));
           NODE
+
+# [run-ict-live-replay-once] validate direct historical-candle path; review branch only.

@@ -20,3 +20,46 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: node --test tests/ict-market-data.test.js tests/ict-no-lookahead-liquidity.test.js tests/ict-pdf-model.test.js tests/ict-pdf-historical-replay.test.js
+      - name: Live Render and Deriv BTC replay smoke test
+        env:
+          TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.TESTER_URL;
+          async function get(path) {
+            const response = await fetch(base + path, { signal: AbortSignal.timeout(120000) });
+            const body = await response.json();
+            if (!response.ok) throw new Error(path + " returned HTTP " + response.status + ": " + JSON.stringify(body));
+            return body;
+          }
+          const health = await get("/api/health");
+          if (!health.ok || health.liveTrading !== false || health.mode !== "DEMO MODE") {
+            throw new Error("Demo safety health check failed: " + JSON.stringify(health));
+          }
+          const marketResponse = await get("/api/markets");
+          const btc = (marketResponse.markets || []).find(m =>
+            m.marketType === "CRYPTO" && /BTC/i.test(m.symbol + " " + m.name));
+          if (!btc) throw new Error("Deriv returned no BTC crypto symbol: " + JSON.stringify(marketResponse));
+          const replayResponse = await fetch(base + "/api/market-replay", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ symbol: btc.symbol, timeframe: "M1", count: 5000 }),
+            signal: AbortSignal.timeout(180000)
+          });
+          const replay = await replayResponse.json();
+          if (!replayResponse.ok || !replay.ok) {
+            throw new Error("BTC M1 replay failed for " + btc.symbol + ": " + JSON.stringify(replay));
+          }
+          console.log(JSON.stringify({
+            health: { mode: health.mode, liveTrading: health.liveTrading },
+            btcSymbol: btc.symbol,
+            replaySource: replay.data?.source,
+            rawM1Candles: replay.data?.rawM1Candles,
+            entryCandles: replay.data?.entryCandles,
+            contextCandles: replay.data?.contextCandles,
+            tradeCount: replay.tradeCount,
+            signalCount: replay.signalCount,
+            metrics: replay.metrics,
+            limitations: replay.data?.limitations
+          }, null, 2));
+          NODE

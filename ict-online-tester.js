@@ -12,14 +12,14 @@ const researchConfig = require("./ict-pdf-january-2025-research-config.json");
 const PLAN = Object.freeze({
   M1: "M15", M5: "H1", M15: "H4", M30: "H4", H1: "D1"
 });
-const ALLOWED_INSTRUMENTS = new Set(["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]);
+const ALLOWED_INSTRUMENTS = new Set(["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "BTCUSD"]);
 // Provisional price-scale settings; these are starting research assumptions,
 // not broker-calibrated volatility or transaction-cost estimates.
 const INSTRUMENT_PROFILES = Object.freeze({
   EURUSD: { liquidityTolerance: 0.0002, minimumDisplacementRange: 0.0005, stopBuffer: 0.0001, htfLiquidityTolerance: 0.0002 },
   GBPUSD: { liquidityTolerance: 0.0002, minimumDisplacementRange: 0.0005, stopBuffer: 0.0001, htfLiquidityTolerance: 0.0002 },
   USDJPY: { liquidityTolerance: 0.02, minimumDisplacementRange: 0.05, stopBuffer: 0.01, htfLiquidityTolerance: 0.02 },
-  XAUUSD: { liquidityTolerance: 0.2, minimumDisplacementRange: 0.5, stopBuffer: 0.1, htfLiquidityTolerance: 0.2 }
+  XAUUSD: { liquidityTolerance: 0.2, minimumDisplacementRange: 0.5, stopBuffer: 0.1, htfLiquidityTolerance: 0.2 },\n  BTCUSD: { liquidityTolerance: 2, minimumDisplacementRange: 5, stopBuffer: 1, htfLiquidityTolerance: 2 }
 });
 
 function runOnlineICTReplay({ csvText, instrument, timeframe }) {
@@ -35,10 +35,10 @@ function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   const contextTimeframe = PLAN[timeframe];
   const htfCandles = aggregateM1Candles(raw, TIMEFRAME_MINUTES[contextTimeframe]);
   if (entryCandles.length < 9) return { ok: false, reason: "INSUFFICIENT_ENTRY_CANDLES", count: entryCandles.length };
-  const snapshots = buildICTHTFContextSnapshots({
+  const priceScale = INSTRUMENT_PROFILES[instrument] || {\n    liquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2,\n    minimumDisplacementRange: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 5,\n    stopBuffer: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)),\n    htfLiquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2\n  };\n  const snapshots = buildICTHTFContextSnapshots({
     candles: htfCandles,
     lookback: researchConfig.htfContext.lookback,
-    liquidityTolerance: INSTRUMENT_PROFILES[instrument].htfLiquidityTolerance,
+    liquidityTolerance: priceScale.htfLiquidityTolerance,
     timeframe: contextTimeframe
   });
   if (!snapshots.ok || !snapshots.snapshots.length) {
@@ -48,7 +48,7 @@ function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   const replay = runICTPdfHistoricalReplay({
     instrument, mode: "intraday", timeframe, candles: entryCandles,
     contextSnapshots: snapshots.snapshots, htfTimeframe: contextTimeframe,
-    config: { ...researchConfig.model, ...INSTRUMENT_PROFILES[instrument] }, costs: researchConfig.costs,
+    config: { ...researchConfig.model, ...priceScale }, costs: researchConfig.costs,
     evaluationInterval: researchConfig.evaluationInterval
   });
   if (!replay.ok) return replay;

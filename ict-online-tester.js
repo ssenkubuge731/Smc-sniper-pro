@@ -23,8 +23,9 @@ const INSTRUMENT_PROFILES = Object.freeze({
   BTCUSD: { liquidityTolerance: 2, minimumDisplacementRange: 5, stopBuffer: 1, htfLiquidityTolerance: 2 }
 });
 
-function runOnlineICTReplay({ csvText, instrument, timeframe }) {
-  if (!ALLOWED_INSTRUMENTS.has(instrument)) return { ok: false, reason: "UNSUPPORTED_INSTRUMENT" };
+function runOnlineICTReplay({ csvText, instrument, timeframe, priceUnit }) {
+  const dynamicInstrument = typeof instrument === "string" && /^[A-Za-z0-9_]{2,30}$/.test(instrument);
+  if (!ALLOWED_INSTRUMENTS.has(instrument) && !dynamicInstrument) return { ok: false, reason: "UNSUPPORTED_INSTRUMENT" };
   if (!Object.prototype.hasOwnProperty.call(PLAN, timeframe)) return { ok: false, reason: "UNSUPPORTED_TIMEFRAME" };
   if (typeof csvText !== "string" || csvText.length > 50 * 1024 * 1024) {
     return { ok: false, reason: "CSV_MISSING_OR_TOO_LARGE" };
@@ -36,13 +37,14 @@ function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   const contextTimeframe = PLAN[timeframe];
   const htfCandles = aggregateM1Candles(raw, TIMEFRAME_MINUTES[contextTimeframe]);
   if (entryCandles.length < 9) return { ok: false, reason: "INSUFFICIENT_ENTRY_CANDLES", count: entryCandles.length };
+  const unit = Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2));
   const priceScale = INSTRUMENT_PROFILES[instrument] || {
-    liquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2,
-    minimumDisplacementRange: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 5,
-    stopBuffer: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)),
-    htfLiquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2
+    liquidityTolerance: unit * 2,
+    minimumDisplacementRange: unit * 5,
+    stopBuffer: unit,
+    htfLiquidityTolerance: unit * 2
   };
-  const priceScale = INSTRUMENT_PROFILES[instrument] || {\n    liquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2,\n    minimumDisplacementRange: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 5,\n    stopBuffer: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)),\n    htfLiquidityTolerance: Math.pow(10, -(Number.isInteger(priceUnit) ? priceUnit : 2)) * 2\n  };\n  const snapshots = buildICTHTFContextSnapshots({
+  const snapshots = buildICTHTFContextSnapshots({
     candles: htfCandles,
     lookback: researchConfig.htfContext.lookback,
     liquidityTolerance: priceScale.htfLiquidityTolerance,

@@ -6,6 +6,12 @@
 const WebSocket = require("ws");
 const ENDPOINT = "wss://api.derivws.com/trading/v1/options/ws/public";
 let nextRequestId = 1;
+const MARKET_CACHE_TTL_MS = 15 * 60 * 1000;
+const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
+let marketCache = null;
+let marketCacheAt = 0;
+let marketFetchInFlight = null;
+let marketRateLimitedUntil = 0;
 
 function derivRequest(payload, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
@@ -30,18 +36,40 @@ function derivRequest(payload, timeoutMs = 20000) {
 }
 
 async function listMarkets() {
-  const response = await derivRequest({ active_symbols: "full" });
-  const symbols = Array.isArray(response.active_symbols) ? response.active_symbols : [];
-  return symbols.filter(x => x && x.symbol && x.display_name).map(x => ({
-    symbol: x.symbol,
-    name: x.display_name,
-    market: x.market || "",
-    submarket: x.submarket || "",
-    marketType: /crypto/i.test([x.market,x.submarket,x.display_name].join(" ")) ? "CRYPTO"
-      : /synthetic|volatility|jump|step|range break/i.test([x.market,x.submarket,x.display_name].join(" ")) ? "SYNTHETIC_INDEX" : "OTHER",
-    pipSize: Number.isInteger(x.pip) ? x.pip : null,
-    isOpen: x.exchange_is_open !== false
-  })).filter(x => x.marketType !== "OTHER");
+  const now = Date.now();
+  if (marketCache && now - marketCacheAt < MARKET_CACHE_TTL_MS) return marketCache;
+  if (marketFetchInFlight) return marketFetchInFlight;
+  if (now < marketRateLimitedUntil) {
+    if (marketCache) return marketCache;
+    throw new Error("DERIV_ACTIVE_SYMBOLS_RATE_LIMITED_RETRY_LATER");
+  }
+  marketFetchInFlight = (async () => {
+    try {
+      const response = await derivRequest({ active_symbols: "brief" });
+      const symbols = Array.isArray(response.active_symbols) ? response.active_symbols : [];
+      const markets = symbols.filter(x => x && x.symbol && x.display_name).map(x => ({
+        symbol: x.symbol, name: x.display_name, market: x.market || "",
+        submarket: x.submarket || "",
+        marketType: /crypto/i.test([x.market,x.submarket,x.display_name].join(" ")) ? "CRYPTO"
+          : /synthetic|volatility|jump|step|range break/i.test([x.market,x.submarket,x.display_name].join(" ")) ? "SYNTHETIC_INDEX" : "OTHER",
+        pipSize: Number.isInteger(x.pip) ? x.pip : null,
+        isOpen: x.exchange_is_open !== false
+      })).filter(x => x.marketType !== "OTHER");
+      marketCache = markets;
+      marketCacheAt = Date.now();
+      marketRateLimitedUntil = 0;
+      return marketCache;
+    } catch (error) {
+      if (/rate.?limit|too many requests/i.test(error.message)) {
+        marketRateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+        if (marketCache) return marketCache;
+        throw new Error("DERIV_ACTIVE_SYMBOLS_RATE_LIMITED_RETRY_LATER");
+      }
+      if (marketCache) return marketCache;
+      throw error;
+    } finally { marketFetchInFlight = null; }
+  })();
+  return marketFetchInFlight;
 }
 
 async function getM1Candles(symbol, count = 5000) {

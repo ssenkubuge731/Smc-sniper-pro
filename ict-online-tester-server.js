@@ -47,7 +47,7 @@ const server = http.createServer(async (req, res) => {
       const market = await getM1Candles(payload.symbol, payload.count || 5000);
       if (market.candles.length < 100) return send(res, 400, { ok: false, reason: "INSUFFICIENT_DERIV_CANDLES", count: market.candles.length });
       const csvText = ["timestamp,open,high,low,close", ...market.candles.map(c => [c.timestamp,c.open,c.high,c.low,c.close].join(","))].join(String.fromCharCode(10));
-      const result = runOnlineICTReplay({ csvText, instrument: payload.symbol, timeframe: payload.timeframe, priceUnit: market.pipSize });
+      const instrument = /BTCUSD/i.test(payload.symbol) ? "BTCUSD" : payload.symbol;\n      const result = runOnlineICTReplay({ csvText, instrument, timeframe: payload.timeframe, priceUnit: market.pipSize });\n      if (result.ok) result.data.marketSymbol = payload.symbol;
       if (result.ok) result.data.source = "DERIV_PUBLIC_HISTORICAL_M1_CANDLES";
       return send(res, result.ok ? 200 : 400, result);
     } catch (error) { return send(res, 502, { ok: false, reason: "DERIV_MARKET_REPLAY_FAILED", detail: error.message }); }

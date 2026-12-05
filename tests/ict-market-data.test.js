@@ -237,3 +237,5 @@ test("Deriv active_symbols schema maps underlying symbol fields into synthetic m
   assert.equal(markets[1].symbol, "BTCUSD");
   assert.equal(markets[1].marketType, "CRYPTO");
 });
+
+// Review-only live replay trigger marker; no production execution.

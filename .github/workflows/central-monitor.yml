@@ -101,7 +101,7 @@ jobs:
           fi
 
           # Retain each PR's branch, exact head SHA, title and acceptance/body metadata.
-          jq -c '.[]' monitor-logs/open-prs.json 2>/dev/null | while IFS= read -r pr; do
+          while IFS= read -r pr; do
             number="$(printf '%s' "$pr" | jq -r '.number')"
             printf '%s\n' "$pr" > "monitor-logs/pr-metadata-$number.json"
             if retry_api gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls/$number/files?per_page=100" | jq 'add // []' > "monitor-logs/pr-files-$number.json"; then
@@ -111,7 +111,7 @@ jobs:
               echo "2" > "monitor-logs/PR-$number-manifest.exit"
               inventory_code=2
             fi
-          done
+          done < <(jq -c '.[]' monitor-logs/open-prs.json 2>/dev/null)
 
           echo "$inventory_code" > monitor-logs/repository-inventory.exit
           if [ "$inventory_code" = "0" ]; then

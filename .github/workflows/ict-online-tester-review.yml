@@ -1,0 +1,21 @@
+name: ICT online tester review
+on:
+  push:
+    branches:
+      - review/ict-online-tester-render-20261205
+  pull_request:
+    branches:
+      - review/ict-incremental-liquidity-20261205
+      - review/ict-independent-engine-20261128
+permissions:
+  contents: read
+jobs:
+  online-tester-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm run check
+      - run: node --test tests/ict-market-data.test.js tests/ict-no-lookahead-liquidity.test.js tests/ict-pdf-model.test.js tests/ict-pdf-historical-replay.test.js

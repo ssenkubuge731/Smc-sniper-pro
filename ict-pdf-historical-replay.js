@@ -1,0 +1,90 @@
+/**
+ * Historical replay adapter for the PDF-aligned ICT model.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
+ * Evaluates each prefix using only context snapshots published by that close.
+ */
+"use strict";
+const { evaluateICTPdfModel } = require("./ict-pdf-model");
+const { simulateICTTrades } = require("./ict-trade-simulator");
+const { buildICTHTFContextSnapshots } = require("./ict-htf-context-builder");
+
+function resolveContextSnapshots(input) {
+  if (Array.isArray(input.contextSnapshots) && input.contextSnapshots.length) {
+    return { ok:true, snapshots:input.contextSnapshots, source:"SUPPLIED_TIMESTAMPED_CONTEXT" };
+  }
+  if (Array.isArray(input.htfCandles) && input.htfContextConfig) {
+    const built=buildICTHTFContextSnapshots({
+      candles:input.htfCandles,
+      lookback:input.htfContextConfig.lookback,
+      liquidityTolerance:input.htfContextConfig.liquidityTolerance,
+      timeframe:input.htfTimeframe || "HTF"
+    });
+    if (!built.ok) return {ok:false,reason:built.reason};
+    if (!built.snapshots.length) return {ok:false,reason:"NO_CAUSAL_HTF_CONTEXT_SNAPSHOTS_GENERATED"};
+    return {ok:true,snapshots:built.snapshots,source:"GENERATED_FROM_CLOSED_HTF_CANDLES"};
+  }
+  return {ok:false,reason:"TIMESTAMPED_HTF_CONTEXT_SNAPSHOTS_OR_HTF_CANDLES_REQUIRED"};
+}
+
+function validateInput(input, resolvedContext = null) {
+  const { candles, contextSnapshots, config, costs, instrument, mode, timeframe } = input;
+  if (!instrument || !mode || !timeframe || !Array.isArray(candles) || candles.length < 9) return "REPLAY_INPUT_INCOMPLETE";
+  const resolved=resolvedContext || resolveContextSnapshots(input);
+  if (!resolved.ok) return resolved.reason;
+  const availableSnapshots=resolved.snapshots;
+  if (!config || !costs) return "MODEL_CONFIG_AND_COSTS_REQUIRED";
+  for (let i=0;i<candles.length;i++) {
+    const c=candles[i];
+    if (!c || !Number.isFinite(c.timestamp) || ![c.open,c.high,c.low,c.close].every(Number.isFinite) ||
+      c.high < Math.max(c.open,c.close,c.low) || c.low > Math.min(c.open,c.close,c.high)) return "INVALID_REPLAY_CANDLE";
+    if (i && c.timestamp <= candles[i-1].timestamp) return "REPLAY_NOT_CHRONOLOGICAL";
+  }
+  for (let i=0;i<availableSnapshots.length;i++) {
+    const s=availableSnapshots[i];
+    if (!s || !s.context || !Number.isFinite(Date.parse(s.asOfTimestamp)) ||
+      Date.parse(s.asOfTimestamp) !== Date.parse(s.context.asOfTimestamp)) return "INVALID_CONTEXT_SNAPSHOT";
+    if (i && Date.parse(s.asOfTimestamp) <= Date.parse(availableSnapshots[i-1].asOfTimestamp)) return "CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL";
+  }
+  const step=input.evaluationInterval;
+  if (!Number.isInteger(step) || step < 1) return "EXPLICIT_EVALUATION_INTERVAL_REQUIRED";
+  return null;
+}
+
+function runICTPdfHistoricalReplay(input={}) {
+  const resolved=resolveContextSnapshots(input);
+  if (!resolved.ok) return {ok:false,reason:resolved.reason,signal:"WAIT"};
+  const invalid=validateInput(input,resolved);
+  if (invalid) return {ok:false,reason:invalid,signal:"WAIT"};
+  const {candles,config,costs,instrument,mode,timeframe}=input;
+  const contextSnapshots=resolved.snapshots;
+  const signals=[], observations=[];
+  let contextCursor=0, lastSetupKey=null;
+  for(let end=9;end<=candles.length;end+=input.evaluationInterval) {
+    const prefix=candles.slice(0,end), now=prefix[prefix.length-1].timestamp;
+    while(contextCursor+1<contextSnapshots.length &&
+      Date.parse(contextSnapshots[contextCursor+1].asOfTimestamp)<=now) contextCursor++;
+    const snapshot=contextSnapshots[contextCursor];
+    if(Date.parse(snapshot.asOfTimestamp)>now) continue;
+    const result=evaluateICTPdfModel({instrument,mode,timeframe,candles:prefix,context:snapshot.context,config});
+    observations.push({candleIndex:end-1,timestamp:now,contextAsOf:snapshot.asOfTimestamp,
+      signal:result.signal,reason:result.reason});
+    if(result.signal!=="BUY" && result.signal!=="SELL") continue;
+    const e=result.eventTimestamps||{};
+    const key=[result.signal,e.sweep,e.mss,e.fvg].join("|");
+    if(key===lastSetupKey) continue;
+    signals.push({candleIndex:end-1,direction:result.signal,stopPrice:result.stopPrice,
+      targetPrice:result.targetPrice,setupKey:key});
+    lastSetupKey=key;
+  }
+  const simulation=simulateICTTrades({candles,signals,config:costs});
+  if(!simulation.ok) return {ok:false,reason:simulation.reason,signal:"WAIT",observations,signals};
+  return {ok:true,signal:"WAIT",reason:"PDF_MODEL_HISTORICAL_REPLAY_COMPLETE",
+    instrument,mode,timeframe,data:{candles:candles.length,startTimestamp:candles[0].timestamp,
+      endTimestamp:candles[candles.length-1].timestamp,
+      contextSnapshots:contextSnapshots.length,contextSource:resolved.source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
+      contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
+    evaluationInterval:input.evaluationInterval,observationCount:observations.length,
+    signalCount:signals.length,observations,signals,simulation};
+}
+
+module.exports={resolveContextSnapshots,validateInput,runICTPdfHistoricalReplay};

@@ -15,8 +15,15 @@ test("rejects context snapshots with nonchronological timestamps",()=>{
  const b={asOfTimestamp:"2024-12-31T23:57:00Z",context:{asOfTimestamp:"2024-12-31T23:57:00Z"}};
  assert.equal(validateInput({...base,contextSnapshots:[a,b]}),"CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL");
 });
-test("requires explicit evaluation interval",()=>{
- assert.equal(validateInput({...base,evaluationInterval:undefined}),"EXPLICIT_EVALUATION_INTERVAL_REQUIRED");
+test("converts minute-based cadence into the correct entry-bar interval",()=>{
+ assert.equal(evaluationStepBars("M1",5),5);
+ assert.equal(evaluationStepBars("M5",5),1);
+ assert.equal(evaluationStepBars("M15",5),1);
+ assert.equal(evaluationStepBars("H1",5),1);
+ assert.equal(evaluationStepBars("UNKNOWN",5),null);
+});
+test("requires an explicit minute-based evaluation interval",()=>{
+ assert.equal(validateInput({...base,evaluationInterval:undefined}),"EXPLICIT_EVALUATION_INTERVAL_MINUTES_REQUIRED");
 });
 test("historical replay remains WAIT-only when no valid HTF context is supplied",()=>{
  const r=runICTPdfHistoricalReplay(base);

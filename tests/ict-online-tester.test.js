@@ -13,7 +13,7 @@ test("online tester supports forex, gold and BTC instruments", () => {
 });
 
 test("online tester rejects unsupported instrument and timeframe", () => {
-  assert.deepEqual(runOnlineICTReplay({ csvText: "x", instrument: "BTCUSD", timeframe: "M1" }),
+  assert.deepEqual(runOnlineICTReplay({ csvText: "x", instrument: "bad symbol", timeframe: "M1" }),
     { ok: false, reason: "UNSUPPORTED_INSTRUMENT" });
   assert.deepEqual(runOnlineICTReplay({ csvText: "x", instrument: "EURUSD", timeframe: "D1" }),
     { ok: false, reason: "UNSUPPORTED_TIMEFRAME" });

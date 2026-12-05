@@ -18,4 +18,5 @@ jobs:
         with:
           node-version: 20
       - run: npm run check
+      - run: npm test
       - run: node --test tests/ict-market-data.test.js tests/ict-no-lookahead-liquidity.test.js tests/ict-pdf-model.test.js tests/ict-pdf-historical-replay.test.js

@@ -47,6 +47,7 @@ async function listMarkets() {
     try {
       const response = await derivRequest({ active_symbols: "brief" });
       const symbols = Array.isArray(response.active_symbols) ? response.active_symbols : [];
+      process.stdout.write(JSON.stringify({ event: "DERIV_ACTIVE_SYMBOLS_DISCOVERY", rawCount: symbols.length, sample: symbols.slice(0, 8).map(x => ({ symbol: x?.symbol, display_name: x?.display_name, market: x?.market, submarket: x?.submarket, keys: x && typeof x === "object" ? Object.keys(x) : [] })) }) + String.fromCharCode(10));
       const markets = symbols.filter(x => x && x.symbol && x.display_name).map(x => ({
         symbol: x.symbol, name: x.display_name, market: x.market || "",
         submarket: x.submarket || "",

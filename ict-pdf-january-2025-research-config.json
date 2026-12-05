@@ -1,5 +1,6 @@
 {
   "approvalStatus": "PROVISIONAL_RESEARCH_ONLY",
+  "diagnosticNote": "January 2025 pilot; gross-only zero-cost diagnostic; not broker profitability",
   "mode": "intraday",
   "evaluationInterval": 15,
   "htfContext": {

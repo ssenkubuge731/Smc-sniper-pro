@@ -34,7 +34,9 @@ jobs:
           console.log(JSON.stringify({ mode: health.mode, execution: health.execution, liveTrading: health.liveTrading }));
           NODE
       - name: Live Deriv BTC replay with synthetic-index fallback (manual only)
-        if: github.event_name == 'workflow_dispatch'
+        # One-time live replay is armed only by an explicitly marked review-branch push.
+        # Ordinary pushes and pull-request checks never call Deriv market-data endpoints.
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-ict-live-replay-once]'))
         env:
           TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
         run: |

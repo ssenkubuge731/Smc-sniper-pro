@@ -2,7 +2,7 @@
   "approvalStatus": "PROVISIONAL_RESEARCH_ONLY",
   "diagnosticNote": "January 2025 pilot; gross-only zero-cost diagnostic; not broker profitability",
   "mode": "intraday",
-  "evaluationInterval": 15,
+  "evaluationInterval": 5,
   "htfContext": {
     "lookback": 2,
     "liquidityTolerance": 0.2
@@ -36,5 +36,6 @@
     "minimumRiskReward": 2,
     "orderBlockBounds": "FULL_CANDLE",
     "stopBuffer": 0.1
-  }
+  },
+  "evaluationIntervalUnit": "minutes"
 }

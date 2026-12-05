@@ -1,0 +1,97 @@
+name: ICT online tester review
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - review/ict-online-tester-render-20261205
+  pull_request:
+    branches:
+      - review/ict-replay-incremental-liquidity-20261205
+      - review/ict-independent-engine-20261128
+permissions:
+  contents: read
+jobs:
+  online-tester-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm run check
+      - run: npm test
+      - run: node --test tests/ict-market-data.test.js tests/ict-no-lookahead-liquidity.test.js tests/ict-pdf-model.test.js tests/ict-pdf-historical-replay.test.js
+      - name: Verify Render demo safety
+        env:
+          TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.TESTER_URL + "/api/health", { signal: AbortSignal.timeout(30000) });
+          const health = await response.json();
+          if (!response.ok || !health.ok || health.liveTrading !== false || health.mode !== "DEMO MODE") {
+            throw new Error("Demo safety health check failed: " + JSON.stringify(health));
+          }
+          console.log(JSON.stringify({ mode: health.mode, execution: health.execution, liveTrading: health.liveTrading }));
+          NODE
+      - name: Live Deriv BTC replay with synthetic-index fallback (manual only)
+        # One-time live replay is armed only by an explicitly marked review-branch push.
+        # Ordinary pushes and pull-request checks never call Deriv market-data endpoints.
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-ict-live-replay-once]'))
+        env:
+          TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.TESTER_URL;
+          async function get(path) {
+            const response = await fetch(base + path, { signal: AbortSignal.timeout(120000) });
+            const body = await response.json();
+            if (!response.ok || !body.ok) throw new Error(path + " returned HTTP " + response.status + ": " + JSON.stringify(body));
+            return body;
+          }
+          // Avoid active_symbols discovery: Deriv has repeatedly rate-limited that
+          // endpoint for this service. Probe documented synthetic symbols directly
+          // and accept only a successful response containing real historical candles.
+          const candidates = [
+            { symbol: "1HZ100V", name: "Volatility 100 (1s) Index" },
+            { symbol: "R_100", name: "Volatility 100 Index" }
+          ];
+          const failures = [];
+          for (const market of candidates) {
+            try {
+              const response = await fetch(base + "/api/market-replay", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ symbol: market.symbol, timeframe: "M1", count: 5000 }),
+                signal: AbortSignal.timeout(180000)
+              });
+              const replay = await response.json();
+              if (!response.ok || !replay.ok) throw new Error("HTTP " + response.status + ": " + JSON.stringify(replay));
+              const rawM1Candles = replay.data?.rawM1Candles;
+              if (!Number.isInteger(rawM1Candles) || rawM1Candles < 100) {
+                throw new Error("Insufficient real M1 candles: " + rawM1Candles);
+              }
+              console.log(JSON.stringify({
+                selectedMarketType: "SYNTHETIC_INDEX",
+                marketName: market.name,
+                marketSymbol: market.symbol,
+                replaySource: replay.data?.source,
+                rawM1Candles,
+                entryCandles: replay.data?.entryCandles,
+                contextCandles: replay.data?.contextCandles,
+                tradeCount: replay.tradeCount,
+                signalCount: replay.signalCount,
+                metrics: replay.metrics,
+                priceScaleDiagnostics: replay.priceScaleDiagnostics,
+                diagnostics: replay.diagnostics,
+                limitations: replay.data?.limitations
+              }, null, 2));
+              process.exit(0);
+            } catch (error) {
+              failures.push({ symbol: market.symbol, error: error.message });
+              console.log("Direct historical replay unavailable for " + market.symbol + "; trying next documented symbol.");
+            }
+          }
+          throw new Error("No documented Deriv synthetic symbol returned sufficient historical candles: " + JSON.stringify(failures));
+          NODE
+
+# [run-ict-live-replay-once] validate direct historical-candle path; review branch only.

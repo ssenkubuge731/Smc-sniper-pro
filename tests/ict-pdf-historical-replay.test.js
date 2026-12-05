@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {validateInput,runICTPdfHistoricalReplay}=require("../ict-pdf-historical-replay");
+const {validateInput,runICTPdfHistoricalReplay,evaluationStepBars}=require("../ict-pdf-historical-replay");
 const base={instrument:"XAUUSD",mode:"intraday",timeframe:"M1",
  candles:Array.from({length:10},(_,i)=>({timestamp:Date.UTC(2025,0,1,0,i),open:100,high:101,low:99,close:100})),
  contextSnapshots:[{asOfTimestamp:"2024-12-31T23:59:00.000Z",context:{asOfTimestamp:"2024-12-31T23:59:00.000Z"}}],
@@ -15,8 +15,15 @@ test("rejects context snapshots with nonchronological timestamps",()=>{
  const b={asOfTimestamp:"2024-12-31T23:57:00Z",context:{asOfTimestamp:"2024-12-31T23:57:00Z"}};
  assert.equal(validateInput({...base,contextSnapshots:[a,b]}),"CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL");
 });
-test("requires explicit evaluation interval",()=>{
- assert.equal(validateInput({...base,evaluationInterval:undefined}),"EXPLICIT_EVALUATION_INTERVAL_REQUIRED");
+test("converts minute-based cadence into the correct entry-bar interval",()=>{
+ assert.equal(evaluationStepBars("M1",5),5);
+ assert.equal(evaluationStepBars("M5",5),1);
+ assert.equal(evaluationStepBars("M15",5),1);
+ assert.equal(evaluationStepBars("H1",5),1);
+ assert.equal(evaluationStepBars("UNKNOWN",5),null);
+});
+test("requires an explicit minute-based evaluation interval",()=>{
+ assert.equal(validateInput({...base,evaluationInterval:undefined}),"EXPLICIT_EVALUATION_INTERVAL_MINUTES_REQUIRED");
 });
 test("historical replay remains WAIT-only when no valid HTF context is supplied",()=>{
  const r=runICTPdfHistoricalReplay(base);
@@ -42,4 +49,24 @@ test("generated HTF context validates when caller does not supply contextSnapsho
  const replay=runICTPdfHistoricalReplay(input);
  assert.equal(replay.ok,true);
  assert.equal(replay.data.contextSource,"GENERATED_FROM_CLOSED_HTF_CANDLES");
+});
+
+const {summarizeReplayDiagnostics}=require("../ict-pdf-historical-replay");
+test("diagnostics count consecutive WAIT reasons as episodes, not independent setups",()=>{
+ const observations=[
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"PREMIUM_DISCOUNT_MISMATCH"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"},
+  {signal:"WAIT",reason:"WAITING_FOR_MSS"}
+ ];
+ const d=summarizeReplayDiagnostics(observations,[]);
+ assert.equal(d.evaluationCount,6);
+ assert.equal(d.rawEvaluationReasonCounts.WAITING_FOR_MSS,5);
+ assert.equal(d.reasonEpisodeCounts.WAITING_FOR_MSS,2);
+ assert.equal(d.reasonEpisodeCount,3);
+ assert.equal(d.episodeStageCounts.mss,2);
+ assert.equal(d.stageCounts.mss,5);
+ assert.match(d.diagnosticNote,/must not be interpreted as independent setups/);
 });

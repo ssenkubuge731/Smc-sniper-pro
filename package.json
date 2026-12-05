@@ -1,0 +1,17 @@
+{
+  "name": "smc-sniper-pro-ict-online-tester",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Review-only browser-based ICT historical replay tester",
+  "scripts": {
+    "start": "node ict-online-tester-server.js",
+    "check": "node --check ict-online-tester-server.js && node --check ict-online-tester.js",
+    "test": "node --test tests/ict-online-tester.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

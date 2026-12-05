@@ -8,6 +8,13 @@ const { evaluateICTPdfModel } = require("./ict-pdf-model");
 const { simulateICTTrades } = require("./ict-trade-simulator");
 const { buildICTHTFContextSnapshots } = require("./ict-htf-context-builder");
 
+const TIMEFRAME_MINUTES = Object.freeze({ M1: 1, M5: 5, M15: 15, M30: 30, H1: 60 });
+function evaluationStepBars(timeframe, intervalMinutes) {
+  const minutes = TIMEFRAME_MINUTES[timeframe];
+  if (!minutes || !Number.isInteger(intervalMinutes) || intervalMinutes < 1) return null;
+  return Math.max(1, Math.floor(intervalMinutes / minutes));
+}
+
 function resolveContextSnapshots(input) {
   if (Array.isArray(input.contextSnapshots) && input.contextSnapshots.length) {
     return { ok:true, snapshots:input.contextSnapshots, source:"SUPPLIED_TIMESTAMPED_CONTEXT" };
@@ -45,9 +52,72 @@ function validateInput(input, resolvedContext = null) {
       Date.parse(s.asOfTimestamp) !== Date.parse(s.context.asOfTimestamp)) return "INVALID_CONTEXT_SNAPSHOT";
     if (i && Date.parse(s.asOfTimestamp) <= Date.parse(availableSnapshots[i-1].asOfTimestamp)) return "CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL";
   }
-  const step=input.evaluationInterval;
-  if (!Number.isInteger(step) || step < 1) return "EXPLICIT_EVALUATION_INTERVAL_REQUIRED";
+  const step=evaluationStepBars(timeframe,input.evaluationInterval);
+  if (!step) return "EXPLICIT_EVALUATION_INTERVAL_MINUTES_REQUIRED";
   return null;
+}
+
+function summarizeReplayDiagnostics(observations, signals = []) {
+  const rawReasonCounts = {};
+  const reasonEpisodeCounts = {};
+  const stageCounts = {
+    context: 0, liquiditySweep: 0, mss: 0, displacement: 0, fvg: 0,
+    directionAndDraw: 0, premiumDiscount: 0, orderBlock: 0,
+    retracement: 0, session: 0, ote: 0, riskReward: 0, confirmed: 0, other: 0
+  };
+  const episodeStageCounts = { ...stageCounts };
+  const stageForReason = (reason) => {
+    if (/HTF_CONTEXT|HTF_BIAS|CONTEXT|DRAW_ON_LIQUIDITY/.test(reason)) return "context";
+    if (/LIQUIDITY_SWEEP|SWEEP|NO_CONFIRMED_LIQUIDITY/.test(reason)) return "liquiditySweep";
+    if (/MSS|STRUCTURE/.test(reason)) return "mss";
+    if (/DISPLACEMENT/.test(reason)) return "displacement";
+    if (/FVG/.test(reason)) return "fvg";
+    if (/DIRECTION|DRAW_/.test(reason)) return "directionAndDraw";
+    if (/PREMIUM_DISCOUNT/.test(reason)) return "premiumDiscount";
+    if (/ORDER_BLOCK/.test(reason)) return "orderBlock";
+    if (/RETRACE/.test(reason)) return "retracement";
+    if (/KILL_ZONE|SESSION/.test(reason)) return "session";
+    if (/OTE/.test(reason)) return "ote";
+    if (/RISK|REWARD|STRUCTURAL/.test(reason)) return "riskReward";
+    if (/ICT_PDF_CORE_MODEL_CONFIRMED/.test(reason)) return "confirmed";
+    return "other";
+  };
+
+  // Replay evaluates overlapping candle prefixes. Consecutive identical WAIT
+  // reasons are repeated observations, not independent failed setups.
+  let previousReason = null;
+  let reasonEpisodeCount = 0;
+  for (const item of observations) {
+    const reason = item.reason || "UNKNOWN";
+    rawReasonCounts[reason] = (rawReasonCounts[reason] || 0) + 1;
+    stageCounts[stageForReason(reason)] += 1;
+    if (reason !== previousReason) {
+      reasonEpisodeCounts[reason] = (reasonEpisodeCounts[reason] || 0) + 1;
+      episodeStageCounts[stageForReason(reason)] += 1;
+      reasonEpisodeCount += 1;
+    }
+    previousReason = reason;
+  }
+  const rankedReasons = Object.entries(reasonEpisodeCounts)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 12)
+    .map(([reason, count]) => ({ reason, count }));
+  return {
+    evaluationCount: observations.length,
+    waitCount: observations.filter(x => x.signal === "WAIT").length,
+    buyEvaluations: observations.filter(x => x.signal === "BUY").length,
+    sellEvaluations: observations.filter(x => x.signal === "SELL").length,
+    uniqueWaitReasons: Object.keys(rawReasonCounts).length,
+    reasonEpisodeCount,
+    topReasons: rankedReasons,
+    reasonEpisodeCounts,
+    reasonCounts: rawReasonCounts,
+    rawEvaluationReasonCounts: rawReasonCounts,
+    stageCounts,
+    episodeStageCounts,
+    signalCount: signals.length,
+    diagnosticNote: "Reason episodes count consecutive reason runs; rawEvaluationReasonCounts counts overlapping-prefix evaluations and must not be interpreted as independent setups."
+  };
 }
 
 function runICTPdfHistoricalReplay(input={}) {
@@ -57,9 +127,10 @@ function runICTPdfHistoricalReplay(input={}) {
   if (invalid) return {ok:false,reason:invalid,signal:"WAIT"};
   const {candles,config,costs,instrument,mode,timeframe}=input;
   const contextSnapshots=resolved.snapshots;
+  const stepBars=evaluationStepBars(timeframe,input.evaluationInterval);
   const signals=[], observations=[];
   let contextCursor=0, lastSetupKey=null;
-  for(let end=9;end<=candles.length;end+=input.evaluationInterval) {
+  for(let end=9;end<=candles.length;end+=stepBars) {
     const prefix=candles.slice(0,end), now=prefix[prefix.length-1].timestamp;
     while(contextCursor+1<contextSnapshots.length &&
       Date.parse(contextSnapshots[contextCursor+1].asOfTimestamp)<=now) contextCursor++;
@@ -76,6 +147,7 @@ function runICTPdfHistoricalReplay(input={}) {
       targetPrice:result.targetPrice,setupKey:key});
     lastSetupKey=key;
   }
+  const diagnostics = summarizeReplayDiagnostics(observations, signals);
   const simulation=simulateICTTrades({candles,signals,config:costs});
   if(!simulation.ok) return {ok:false,reason:simulation.reason,signal:"WAIT",observations,signals};
   return {ok:true,signal:"WAIT",reason:"PDF_MODEL_HISTORICAL_REPLAY_COMPLETE",
@@ -83,8 +155,8 @@ function runICTPdfHistoricalReplay(input={}) {
       endTimestamp:candles[candles.length-1].timestamp,
       contextSnapshots:contextSnapshots.length,contextSource:resolved.source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
-    evaluationInterval:input.evaluationInterval,observationCount:observations.length,
-    signalCount:signals.length,observations,signals,simulation};
+    evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
+    signalCount:signals.length,diagnostics,observations,signals,simulation};
 }
 
-module.exports={resolveContextSnapshots,validateInput,runICTPdfHistoricalReplay};
+module.exports={TIMEFRAME_MINUTES,evaluationStepBars,resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,runICTPdfHistoricalReplay};

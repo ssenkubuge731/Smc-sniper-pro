@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMC Sniper Pro · ICT Online Tester</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2e;--line:#26364d;--muted:#91a4bd;--text:#eef4fc;--accent:#63a8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,Arial,sans-serif}
+header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}header small{display:block;color:var(--muted);margin-top:4px}.pill{border:1px solid #d39b38;color:#ffd27c;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:700}
+main{max-width:1200px;margin:auto;padding:18px;display:grid;gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}
+label{display:grid;gap:6px;color:var(--muted);font-size:13px}select,input,button{font:inherit;color:var(--text);background:#0b1423;border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
+button{background:#1e5fa8;border-color:#347bc9;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.note{color:var(--muted);font-size:13px;line-height:1.5}.warning{border-left:3px solid #d39b38;padding-left:12px}
+#chart{height:430px;width:100%}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.metric{background:#0b1423;border:1px solid var(--line);border-radius:9px;padding:12px}.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:21px;margin-top:5px;overflow-wrap:anywhere}
+#status{color:var(--muted);min-height:22px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);white-space:nowrap} .table-wrap{overflow:auto}
+@media(max-width:600px){main{padding:10px}.panel{padding:12px}#chart{height:330px}}
+</style></head>
+<body>
+<header><div><h1>SMC Sniper Pro · ICT Online Tester</h1><small>Advanced Price Action Trading System · Historical replay workspace</small></div><span class="pill">DEMO MODE · LIVE TRADING LOCKED</span></header>
+<main>
+<section class="panel">
+<h2 style="margin-top:0">Run an online ICT test</h2>
+<div class="controls">
+<label>Market pair<select id="instrument"><option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option><option>XAUUSD</option></select></label>
+<label>Entry timeframe<select id="timeframe"><option>M1</option><option>M5</option><option>M15</option><option>M30</option><option>H1</option></select></label>
+<label>Historical M1 CSV<input id="csv" type="file" accept=".csv,.txt"></label>
+<button id="run">Start online test</button>
+</div>
+<p class="note warning">Upload a timestamped M1 OHLC CSV. Required columns: timestamp (or date + time), open, high, low, close. Use a consistent UTC timestamp format. Weekend testing uses historical candles; this is not a live market feed.</p>
+<div id="status" role="status">Ready. Choose a pair, timeframe and historical M1 CSV.</div>
+</section>
+<section class="panel"><h2 style="margin-top:0">Price chart and ICT trade markers</h2><div id="chart"></div><p class="note">Chart shows up to the latest 5,000 entry-timeframe candles. Green markers are buy/target; red markers are sell/stop. The replay is signal-only.</p></section>
+<section class="panel"><h2 style="margin-top:0">Replay performance</h2><div class="metrics" id="metrics"><div class="metric"><span>Closed trades</span><strong>—</strong></div><div class="metric"><span>Win rate</span><strong>—</strong></div><div class="metric"><span>Profit factor</span><strong>—</strong></div><div class="metric"><span>Expectancy (R)</span><strong>—</strong></div><div class="metric"><span>Net R</span><strong>—</strong></div><div class="metric"><span>Max drawdown (R)</span><strong>—</strong></div></div><p class="note" id="dataInfo">No replay loaded.</p></section>
+<section class="panel"><h2 style="margin-top:0">Recent closed trades</h2><div class="table-wrap"><table><thead><tr><th>Direction</th><th>Entry</th><th>Exit</th><th>Outcome</th><th>Net R</th></tr></thead><tbody id="trades"><tr><td colspan="5" class="note">No trades yet.</td></tr></tbody></table></div></section>
+<section class="panel note warning"><strong>Research limitations:</strong> results depend on the uploaded data and the provisional ICT configuration. The current config uses zero spread, slippage and commission, so results are gross-only diagnostics, not broker profitability. BID/ASK differences may be absent. This website does not connect to a broker, send orders, or enable live trading. Verify data source and costs before drawing conclusions.</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let chart=null,candleSeries=null;
+function initChart(){const el=$("chart");if(!window.LightweightCharts){el.textContent="Chart library could not load. Check internet access and refresh.";return;}chart=LightweightCharts.createChart(el,{layout:{background:{color:"#111c2e"},textColor:"#cbd5e1"},grid:{vertLines:{color:"#26364d"},horzLines:{color:"#26364d"}},rightPriceScale:{borderColor:"#26364d"},timeScale:{borderColor:"#26364d",timeVisible:true,secondsVisible:false},width:el.clientWidth,height:el.clientHeight});candleSeries=chart.addCandlestickSeries({upColor:"#16a34a",downColor:"#dc2626",borderVisible:false,wickUpColor:"#16a34a",wickDownColor:"#dc2626"});new ResizeObserver(()=>chart.applyOptions({width:el.clientWidth,height:el.clientHeight})).observe(el);}
+function fmt(v,d=2){return v===null||v===undefined?"—":Number.isFinite(v)?Number(v).toFixed(d):String(v);}
+function showMetrics(r){const m=r.metrics;$("metrics").innerHTML=[["Closed trades",r.tradeCount],["Win rate",m.winRatePercent===null?"—":fmt(m.winRatePercent)+"%"],["Profit factor",fmt(m.profitFactor)],["Expectancy (R)",fmt(m.expectancyR,3)],["Net R",fmt(m.netR,2)],["Max drawdown (R)",fmt(m.maxDrawdownR,2)]].map(([a,b])=>'<div class="metric"><span>'+a+'</span><strong>'+b+'</strong></div>').join("");}
+function showTrades(trades){$("trades").innerHTML=trades.length?trades.slice().reverse().map(t=>'<tr><td>'+t.direction+'</td><td>'+new Date(t.entryTimestamp).toLocaleString()+'</td><td>'+new Date(t.exitTimestamp).toLocaleString()+'</td><td>'+t.outcome+'</td><td>'+fmt(t.netR,2)+'</td></tr>').join(""):'<tr><td colspan="5">No closed trades in this replay.</td></tr>';}
+async function run(){const file=$("csv").files[0];if(!file){$("status").textContent="Choose a historical M1 CSV file first.";return;}if(file.size>50*1024*1024){$("status").textContent="File is larger than the 50 MB limit.";return;}const btn=$("run");btn.disabled=true;$("status").textContent="Uploading candles and running the ICT replay…";try{const csvText=await file.text();const response=await fetch("/api/replay",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({csvText,instrument:$("instrument").value,timeframe:$("timeframe").value})});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.reason||"Replay failed");if(!candleSeries)initChart();if(!candleSeries)throw new Error("Chart library unavailable");candleSeries.setData(result.chartCandles);candleSeries.setMarkers(result.tradeMarkers);chart.timeScale().fitContent();showMetrics(result);showTrades(result.trades);$("dataInfo").textContent=result.instrument+" "+result.timeframe+" (context "+result.contextTimeframe+") · "+result.data.rawM1Candles.toLocaleString()+" raw M1 candles · "+result.data.entryCandles.toLocaleString()+" entry candles · "+result.data.contextSnapshots.toLocaleString()+" causal HTF snapshots · "+result.data.start+" to "+result.data.end+" · "+result.researchStatus;$("status").textContent="Replay complete. "+result.tradeCount+" closed trades; "+result.signalCount+" signals. Research-only results.";}catch(e){$("status").textContent="Test not completed: "+e.message;}finally{btn.disabled=false;}}
+$("run").addEventListener("click",run);initChart();
+fetch("/api/health").then(r=>r.json()).then(x=>{if(x.liveTrading!==false)$("status").textContent="Safety status could not be confirmed.";}).catch(()=>{$("status").textContent="Server health check unavailable.";});
+</script></body></html>

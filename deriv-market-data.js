@@ -4,6 +4,7 @@
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  */
 const WebSocket = require("ws");
+const { normalizeMarkets } = require("./deriv-market-normalizer");
 const ENDPOINT = "wss://api.derivws.com/trading/v1/options/ws/public";
 let nextRequestId = 1;
 const MARKET_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -35,25 +36,7 @@ function derivRequest(payload, timeoutMs = 20000) {
   });
 }
 
-async function normalizeMarkets(symbols) {
-  return (Array.isArray(symbols) ? symbols : []).map(x => {
-    if (!x || typeof x !== "object") return null;
-    const symbol = x.symbol || x.underlying_symbol;
-    const name = x.display_name || x.underlying_symbol_name || x.subgroup || x.submarket;
-    if (!symbol || !name) return null;
-    const market = x.market || "";
-    const submarket = x.submarket || "";
-    const marketType = /crypto/i.test([market,submarket,name].join(" ")) ? "CRYPTO"
-      : /synthetic|volatility|jump|step|range break|random_index/i.test([market,submarket,name].join(" ")) ? "SYNTHETIC_INDEX" : "OTHER";
-    return {
-      symbol, name, market, submarket, marketType,
-      pipSize: Number.isInteger(x.pip_size) ? x.pip_size : Number.isInteger(x.pip) ? x.pip : null,
-      isOpen: x.exchange_is_open !== false
-    };
-  }).filter(x => x && x.marketType !== "OTHER");
-}
-
-function listMarkets() {
+async function listMarkets() {
   const now = Date.now();
   if (marketCache && now - marketCacheAt < MARKET_CACHE_TTL_MS) return marketCache;
   if (marketFetchInFlight) return marketFetchInFlight;
@@ -101,4 +84,4 @@ async function getM1Candles(symbol, count = 5000) {
   parsed.sort((a,b)=>a.timestamp-b.timestamp);
   return { symbol, pipSize: Number.isInteger(response.pip_size) ? response.pip_size : null, candles: parsed };
 }
-module.exports = { listMarkets, getM1Candles, normalizeMarkets };
+module.exports = { listMarkets, getM1Candles };

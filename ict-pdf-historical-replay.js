@@ -43,7 +43,7 @@ function validateInput(input) {
     const s=availableSnapshots[i];
     if (!s || !s.context || !Number.isFinite(Date.parse(s.asOfTimestamp)) ||
       Date.parse(s.asOfTimestamp) !== Date.parse(s.context.asOfTimestamp)) return "INVALID_CONTEXT_SNAPSHOT";
-    if (i && Date.parse(s.asOfTimestamp) <= Date.parse(contextSnapshots[i-1].asOfTimestamp)) return "CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL";
+    if (i && Date.parse(s.asOfTimestamp) <= Date.parse(availableSnapshots[i-1].asOfTimestamp)) return "CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL";
   }
   const step=input.evaluationInterval;
   if (!Number.isInteger(step) || step < 1) return "EXPLICIT_EVALUATION_INTERVAL_REQUIRED";

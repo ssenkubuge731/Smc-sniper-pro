@@ -1,5 +1,6 @@
 name: ICT online tester review
 on:
+  workflow_dispatch:
   push:
     branches:
       - review/ict-online-tester-render-20261205
@@ -20,7 +21,20 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: node --test tests/ict-market-data.test.js tests/ict-no-lookahead-liquidity.test.js tests/ict-pdf-model.test.js tests/ict-pdf-historical-replay.test.js
-      - name: Live Render and Deriv BTC replay smoke test
+      - name: Verify Render demo safety
+        env:
+          TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.TESTER_URL + "/api/health", { signal: AbortSignal.timeout(30000) });
+          const health = await response.json();
+          if (!response.ok || !health.ok || health.liveTrading !== false || health.mode !== "DEMO MODE") {
+            throw new Error("Demo safety health check failed: " + JSON.stringify(health));
+          }
+          console.log(JSON.stringify({ mode: health.mode, execution: health.execution, liveTrading: health.liveTrading }));
+          NODE
+      - name: Live Deriv BTC replay smoke test (manual only)
+        if: github.event_name == 'workflow_dispatch'
         env:
           TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
         run: |
@@ -31,10 +45,6 @@ jobs:
             const body = await response.json();
             if (!response.ok) throw new Error(path + " returned HTTP " + response.status + ": " + JSON.stringify(body));
             return body;
-          }
-          const health = await get("/api/health");
-          if (!health.ok || health.liveTrading !== false || health.mode !== "DEMO MODE") {
-            throw new Error("Demo safety health check failed: " + JSON.stringify(health));
           }
           const marketResponse = await get("/api/markets");
           const btc = (marketResponse.markets || []).find(m =>
@@ -51,7 +61,6 @@ jobs:
             throw new Error("BTC M1 replay failed for " + btc.symbol + ": " + JSON.stringify(replay));
           }
           console.log(JSON.stringify({
-            health: { mode: health.mode, liveTrading: health.liveTrading },
             btcSymbol: btc.symbol,
             replaySource: replay.data?.source,
             rawM1Candles: replay.data?.rawM1Candles,

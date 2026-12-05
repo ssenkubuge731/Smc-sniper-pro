@@ -51,7 +51,8 @@ function validateInput(input, resolvedContext = null) {
 }
 
 function summarizeReplayDiagnostics(observations, signals = []) {
-  const reasonCounts = {};
+  const rawReasonCounts = {};
+  const reasonEpisodeCounts = {};
   const stageCounts = {
     context: 0, liquiditySweep: 0, mss: 0, displacement: 0, fvg: 0,
     directionAndDraw: 0, premiumDiscount: 0, orderBlock: 0,
@@ -66,19 +67,29 @@ function summarizeReplayDiagnostics(observations, signals = []) {
     if (/DIRECTION|DRAW_/.test(reason)) return "directionAndDraw";
     if (/PREMIUM_DISCOUNT/.test(reason)) return "premiumDiscount";
     if (/ORDER_BLOCK/.test(reason)) return "orderBlock";
-    if (/RETRACE|RETRACE/.test(reason)) return "retracement";
+    if (/RETRACE/.test(reason)) return "retracement";
     if (/KILL_ZONE|SESSION/.test(reason)) return "session";
     if (/OTE/.test(reason)) return "ote";
     if (/RISK|REWARD|STRUCTURAL/.test(reason)) return "riskReward";
     if (/ICT_PDF_CORE_MODEL_CONFIRMED/.test(reason)) return "confirmed";
     return "other";
   };
+
+  // Replay evaluates overlapping candle prefixes. Consecutive identical WAIT
+  // reasons are repeated observations, not independent failed setups.
+  let previousReason = null;
+  let reasonEpisodeCount = 0;
   for (const item of observations) {
     const reason = item.reason || "UNKNOWN";
-    reasonCounts[reason] = (reasonCounts[reason] || 0) + 1;
-    stageCounts[stageForReason(reason)] += 1;
+    rawReasonCounts[reason] = (rawReasonCounts[reason] || 0) + 1;
+    if (reason !== previousReason) {
+      reasonEpisodeCounts[reason] = (reasonEpisodeCounts[reason] || 0) + 1;
+      stageCounts[stageForReason(reason)] += 1;
+      reasonEpisodeCount += 1;
+    }
+    previousReason = reason;
   }
-  const rankedReasons = Object.entries(reasonCounts)
+  const rankedReasons = Object.entries(reasonEpisodeCounts)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 12)
     .map(([reason, count]) => ({ reason, count }));
@@ -87,11 +98,14 @@ function summarizeReplayDiagnostics(observations, signals = []) {
     waitCount: observations.filter(x => x.signal === "WAIT").length,
     buyEvaluations: observations.filter(x => x.signal === "BUY").length,
     sellEvaluations: observations.filter(x => x.signal === "SELL").length,
-    uniqueWaitReasons: Object.keys(reasonCounts).length,
+    uniqueWaitReasons: Object.keys(rawReasonCounts).length,
+    reasonEpisodeCount,
     topReasons: rankedReasons,
-    reasonCounts,
+    reasonEpisodeCounts,
+    rawEvaluationReasonCounts: rawReasonCounts,
     stageCounts,
-    signalCount: signals.length
+    signalCount: signals.length,
+    diagnosticNote: "Reason episodes count consecutive reason runs; rawEvaluationReasonCounts counts overlapping-prefix evaluations and must not be interpreted as independent setups."
   };
 }
 

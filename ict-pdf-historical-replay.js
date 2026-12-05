@@ -8,6 +8,13 @@ const { evaluateICTPdfModel } = require("./ict-pdf-model");
 const { simulateICTTrades } = require("./ict-trade-simulator");
 const { buildICTHTFContextSnapshots } = require("./ict-htf-context-builder");
 
+const TIMEFRAME_MINUTES = Object.freeze({ M1: 1, M5: 5, M15: 15, M30: 30, H1: 60 });
+function evaluationStepBars(timeframe, intervalMinutes) {
+  const minutes = TIMEFRAME_MINUTES[timeframe];
+  if (!minutes || !Number.isInteger(intervalMinutes) || intervalMinutes < 1) return null;
+  return Math.max(1, Math.floor(intervalMinutes / minutes));
+}
+
 function resolveContextSnapshots(input) {
   if (Array.isArray(input.contextSnapshots) && input.contextSnapshots.length) {
     return { ok:true, snapshots:input.contextSnapshots, source:"SUPPLIED_TIMESTAMPED_CONTEXT" };
@@ -45,8 +52,8 @@ function validateInput(input, resolvedContext = null) {
       Date.parse(s.asOfTimestamp) !== Date.parse(s.context.asOfTimestamp)) return "INVALID_CONTEXT_SNAPSHOT";
     if (i && Date.parse(s.asOfTimestamp) <= Date.parse(availableSnapshots[i-1].asOfTimestamp)) return "CONTEXT_SNAPSHOTS_NOT_CHRONOLOGICAL";
   }
-  const step=input.evaluationInterval;
-  if (!Number.isInteger(step) || step < 1) return "EXPLICIT_EVALUATION_INTERVAL_REQUIRED";
+  const step=evaluationStepBars(timeframe,input.evaluationInterval);
+  if (!step) return "EXPLICIT_EVALUATION_INTERVAL_MINUTES_REQUIRED";
   return null;
 }
 
@@ -120,9 +127,10 @@ function runICTPdfHistoricalReplay(input={}) {
   if (invalid) return {ok:false,reason:invalid,signal:"WAIT"};
   const {candles,config,costs,instrument,mode,timeframe}=input;
   const contextSnapshots=resolved.snapshots;
+  const stepBars=evaluationStepBars(timeframe,input.evaluationInterval);
   const signals=[], observations=[];
   let contextCursor=0, lastSetupKey=null;
-  for(let end=9;end<=candles.length;end+=input.evaluationInterval) {
+  for(let end=9;end<=candles.length;end+=stepBars) {
     const prefix=candles.slice(0,end), now=prefix[prefix.length-1].timestamp;
     while(contextCursor+1<contextSnapshots.length &&
       Date.parse(contextSnapshots[contextCursor+1].asOfTimestamp)<=now) contextCursor++;
@@ -147,8 +155,8 @@ function runICTPdfHistoricalReplay(input={}) {
       endTimestamp:candles[candles.length-1].timestamp,
       contextSnapshots:contextSnapshots.length,contextSource:resolved.source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
-    evaluationInterval:input.evaluationInterval,observationCount:observations.length,
+    evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
     signalCount:signals.length,diagnostics,observations,signals,simulation};
 }
 
-module.exports={resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,runICTPdfHistoricalReplay};
+module.exports={TIMEFRAME_MINUTES,evaluationStepBars,resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,runICTPdfHistoricalReplay};

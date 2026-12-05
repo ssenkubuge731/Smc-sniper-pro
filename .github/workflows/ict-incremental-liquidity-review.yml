@@ -1,0 +1,21 @@
+name: ICT incremental liquidity regression
+on:
+  push:
+    branches:
+      - review/ict-replay-incremental-liquidity-20261205
+  pull_request:
+    branches:
+      - review/ict-independent-engine-20261128
+jobs:
+  ict-incremental-liquidity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check ict-market-data.js
+      - run: node --test tests/ict-market-data.test.js
+      - run: node --test tests/ict-no-lookahead-liquidity.test.js
+      - run: node --test tests/ict-pdf-model.test.js
+      - run: node --test tests/ict-pdf-historical-replay.test.js

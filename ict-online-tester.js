@@ -13,6 +13,14 @@ const PLAN = Object.freeze({
   M1: "M15", M5: "H1", M15: "H4", M30: "H4", H1: "D1"
 });
 const ALLOWED_INSTRUMENTS = new Set(["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]);
+// Provisional price-scale settings; these are starting research assumptions,
+// not broker-calibrated volatility or transaction-cost estimates.
+const INSTRUMENT_PROFILES = Object.freeze({
+  EURUSD: { liquidityTolerance: 0.0002, minimumDisplacementRange: 0.0005, stopBuffer: 0.0001, htfLiquidityTolerance: 0.0002 },
+  GBPUSD: { liquidityTolerance: 0.0002, minimumDisplacementRange: 0.0005, stopBuffer: 0.0001, htfLiquidityTolerance: 0.0002 },
+  USDJPY: { liquidityTolerance: 0.02, minimumDisplacementRange: 0.05, stopBuffer: 0.01, htfLiquidityTolerance: 0.02 },
+  XAUUSD: { liquidityTolerance: 0.2, minimumDisplacementRange: 0.5, stopBuffer: 0.1, htfLiquidityTolerance: 0.2 }
+});
 
 function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   if (!ALLOWED_INSTRUMENTS.has(instrument)) return { ok: false, reason: "UNSUPPORTED_INSTRUMENT" };
@@ -30,7 +38,7 @@ function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   const snapshots = buildICTHTFContextSnapshots({
     candles: htfCandles,
     lookback: researchConfig.htfContext.lookback,
-    liquidityTolerance: researchConfig.htfContext.liquidityTolerance,
+    liquidityTolerance: INSTRUMENT_PROFILES[instrument].htfLiquidityTolerance,
     timeframe: contextTimeframe
   });
   if (!snapshots.ok || !snapshots.snapshots.length) {
@@ -40,7 +48,7 @@ function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   const replay = runICTPdfHistoricalReplay({
     instrument, mode: "intraday", timeframe, candles: entryCandles,
     contextSnapshots: snapshots.snapshots, htfTimeframe: contextTimeframe,
-    config: researchConfig.model, costs: researchConfig.costs,
+    config: { ...researchConfig.model, ...INSTRUMENT_PROFILES[instrument] }, costs: researchConfig.costs,
     evaluationInterval: researchConfig.evaluationInterval
   });
   if (!replay.ok) return replay;
@@ -92,4 +100,4 @@ function runOnlineICTReplay({ csvText, instrument, timeframe }) {
   };
 }
 
-module.exports = { runOnlineICTReplay, PLAN, ALLOWED_INSTRUMENTS };
+module.exports = { runOnlineICTReplay, PLAN, ALLOWED_INSTRUMENTS, INSTRUMENT_PROFILES };

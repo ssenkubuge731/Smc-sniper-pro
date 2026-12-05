@@ -217,7 +217,7 @@ test("integrated FVG wick-through is not invalidation, but a close beyond the fa
 });
 
 
-const { normalizeMarkets } = require("../deriv-market-data");
+const { normalizeMarkets } = require("../deriv-market-normalizer");
 
 test("Deriv active_symbols schema maps underlying symbol fields into synthetic markets", () => {
   const markets = normalizeMarkets([

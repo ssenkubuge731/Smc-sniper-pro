@@ -50,6 +50,51 @@ function validateInput(input, resolvedContext = null) {
   return null;
 }
 
+function summarizeReplayDiagnostics(observations, signals = []) {
+  const reasonCounts = {};
+  const stageCounts = {
+    context: 0, liquiditySweep: 0, mss: 0, displacement: 0, fvg: 0,
+    directionAndDraw: 0, premiumDiscount: 0, orderBlock: 0,
+    retracement: 0, session: 0, ote: 0, riskReward: 0, confirmed: 0, other: 0
+  };
+  const stageForReason = (reason) => {
+    if (/HTF_CONTEXT|HTF_BIAS|CONTEXT|DRAW_ON_LIQUIDITY/.test(reason)) return "context";
+    if (/LIQUIDITY_SWEEP|SWEEP|NO_CONFIRMED_LIQUIDITY/.test(reason)) return "liquiditySweep";
+    if (/MSS|STRUCTURE/.test(reason)) return "mss";
+    if (/DISPLACEMENT/.test(reason)) return "displacement";
+    if (/FVG/.test(reason)) return "fvg";
+    if (/DIRECTION|DRAW_/.test(reason)) return "directionAndDraw";
+    if (/PREMIUM_DISCOUNT/.test(reason)) return "premiumDiscount";
+    if (/ORDER_BLOCK/.test(reason)) return "orderBlock";
+    if (/RETRACE|RETRACE/.test(reason)) return "retracement";
+    if (/KILL_ZONE|SESSION/.test(reason)) return "session";
+    if (/OTE/.test(reason)) return "ote";
+    if (/RISK|REWARD|STRUCTURAL/.test(reason)) return "riskReward";
+    if (/ICT_PDF_CORE_MODEL_CONFIRMED/.test(reason)) return "confirmed";
+    return "other";
+  };
+  for (const item of observations) {
+    const reason = item.reason || "UNKNOWN";
+    reasonCounts[reason] = (reasonCounts[reason] || 0) + 1;
+    stageCounts[stageForReason(reason)] += 1;
+  }
+  const rankedReasons = Object.entries(reasonCounts)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 12)
+    .map(([reason, count]) => ({ reason, count }));
+  return {
+    evaluationCount: observations.length,
+    waitCount: observations.filter(x => x.signal === "WAIT").length,
+    buyEvaluations: observations.filter(x => x.signal === "BUY").length,
+    sellEvaluations: observations.filter(x => x.signal === "SELL").length,
+    uniqueWaitReasons: Object.keys(reasonCounts).length,
+    topReasons: rankedReasons,
+    reasonCounts,
+    stageCounts,
+    signalCount: signals.length
+  };
+}
+
 function runICTPdfHistoricalReplay(input={}) {
   const resolved=resolveContextSnapshots(input);
   if (!resolved.ok) return {ok:false,reason:resolved.reason,signal:"WAIT"};
@@ -76,6 +121,7 @@ function runICTPdfHistoricalReplay(input={}) {
       targetPrice:result.targetPrice,setupKey:key});
     lastSetupKey=key;
   }
+  const diagnostics = summarizeReplayDiagnostics(observations, signals);
   const simulation=simulateICTTrades({candles,signals,config:costs});
   if(!simulation.ok) return {ok:false,reason:simulation.reason,signal:"WAIT",observations,signals};
   return {ok:true,signal:"WAIT",reason:"PDF_MODEL_HISTORICAL_REPLAY_COMPLETE",
@@ -84,7 +130,7 @@ function runICTPdfHistoricalReplay(input={}) {
       contextSnapshots:contextSnapshots.length,contextSource:resolved.source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
     evaluationInterval:input.evaluationInterval,observationCount:observations.length,
-    signalCount:signals.length,observations,signals,simulation};
+    signalCount:signals.length,diagnostics,observations,signals,simulation};
 }
 
-module.exports={resolveContextSnapshots,validateInput,runICTPdfHistoricalReplay};
+module.exports={resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,runICTPdfHistoricalReplay};

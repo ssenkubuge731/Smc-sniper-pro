@@ -81,6 +81,8 @@ jobs:
                 tradeCount: replay.tradeCount,
                 signalCount: replay.signalCount,
                 metrics: replay.metrics,
+                priceScaleDiagnostics: replay.priceScaleDiagnostics,
+                diagnostics: replay.diagnostics,
                 limitations: replay.data?.limitations
               }, null, 2));
               process.exit(0);

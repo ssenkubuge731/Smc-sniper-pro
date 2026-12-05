@@ -1,0 +1,40 @@
+{
+  "approvalStatus": "PROVISIONAL_RESEARCH_ONLY",
+  "diagnosticNote": "January 2025 pilot; gross-only zero-cost diagnostic; not broker profitability",
+  "mode": "intraday",
+  "evaluationInterval": 15,
+  "htfContext": {
+    "lookback": 2,
+    "liquidityTolerance": 0.2
+  },
+  "costs": {
+    "spreadPrice": 0,
+    "slippagePrice": 0,
+    "commissionPrice": 0
+  },
+  "model": {
+    "swingLookback": 2,
+    "liquidityTolerance": 0.2,
+    "displacementBodyRatio": 0.6,
+    "minimumDisplacementRange": 0.5,
+    "fvgInvalidationRule": "CLOSE_BEYOND_FAR_EDGE",
+    "setupInvalidationRule": "CLOSE_BEYOND_SWEEP_EXTREME",
+    "maximumSetupAgeBars": 30,
+    "sessionTimezone": "America/New_York",
+    "killZoneWindows": [
+      {
+        "name": "Asia",
+        "start": "20:00",
+        "end": "00:00"
+      },
+      {
+        "name": "London",
+        "start": "02:00",
+        "end": "05:00"
+      }
+    ],
+    "minimumRiskReward": 2,
+    "orderBlockBounds": "FULL_CANDLE",
+    "stopBuffer": 0.1
+  }
+}

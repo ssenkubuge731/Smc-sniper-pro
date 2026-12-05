@@ -1,0 +1,50 @@
+name: ICT PDF model review tests
+# Re-run after causal liquidity-level correction
+on:
+  push:
+    branches:
+      - review/ict-pdf-model-rebuild-20261204
+  pull_request:
+    branches:
+      - main
+jobs:
+  ict-pdf-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check ict-pdf-model.js
+      - run: node --test tests/ict-pdf-model.test.js
+      - run: node --test tests/ict-synthetic.test.js
+      - run: node --test tests/ict-market-data.test.js
+      - run: node --test tests/ict-no-lookahead-liquidity.test.js
+      - run: node --check ict-trade-simulator.js
+      - run: node --test tests/ict-trade-simulator.test.js
+      - run: node --check ict-pdf-historical-replay.js
+      - run: node --test tests/ict-pdf-historical-replay.test.js
+      - run: node --check ict-htf-context-builder.js
+      - run: node --test tests/ict-htf-context-builder.test.js
+      - run: node --check ict-data-quality.js
+      - run: node --test tests/ict-data-quality.test.js
+      - run: node --check ict-real-data-replay.js
+      - run: node --check ict-pdf-real-data-replay.js
+      - run: node --test tests/ict-pdf-real-data-replay.test.js
+      - name: Download January 2025 XAUUSD BID M1 data for timeframe audit
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Audit real-data resampling coverage
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv --audit ict-pdf-real-data-audit.json
+      - name: Run PDF-aligned ICT historical replay (provisional gross-only diagnostic)
+        timeout-minutes: 30
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv ict-pdf-january-2025-research-config.json ict-pdf-january-2025-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-pdf-xauusd-january-2025-replay
+          path: |
+            ict-pdf-real-data-audit.json
+            ict-pdf-january-2025-replay.json
+          if-no-files-found: error

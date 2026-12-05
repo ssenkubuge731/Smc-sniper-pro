@@ -66,6 +66,40 @@ function buildLiquidityPools(pivots, tolerance) {
   }));
 }
 
+/** Build liquidity pools using only pivots confirmed before the current bar.
+ * Clustering the complete future pivot set leaks future prices into historical
+ * pool levels even when the pool's confirmation index is filtered afterward.
+ */
+function buildAvailableLiquidityPools(pivots, currentIndex, tolerance) {
+  if (!Number.isInteger(currentIndex) || currentIndex < 0) return [];
+  const available = pivots.filter((pivot) =>
+    Number.isInteger(pivot.confirmedAtIndex) && pivot.confirmedAtIndex < currentIndex
+  );
+  return buildLiquidityPools(available, tolerance);
+}
+
+/** Include significant single swing highs/lows as liquidity destinations,
+ * while retaining equal-high/low clusters as the richer pool class.
+ */
+function buildAvailableLiquidityLevels(pivots, currentIndex, tolerance) {
+  if (!Number.isInteger(currentIndex) || currentIndex < 0 ||
+      !Number.isFinite(tolerance) || tolerance < 0) return [];
+  const available = pivots.filter((pivot) =>
+    Number.isInteger(pivot.confirmedAtIndex) && pivot.confirmedAtIndex < currentIndex
+  );
+  const pools = buildLiquidityPools(available, tolerance);
+  const singles = available
+    .filter((pivot) => !pools.some((pool) =>
+      pool.type === pivot.type && Math.abs(pool.price - pivot.price) <= tolerance
+    ))
+    .map((pivot) => ({
+      type: pivot.type, price: pivot.price, members: 1,
+      timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex,
+      label: pivot.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW"
+    }));
+  return [...pools, ...singles];
+}
+
 function validateInput(input) {
   const { instrument, mode, timeframe, candles, config = {} } = input;
   if (!MODE_TIMEFRAMES[mode]) return "UNSUPPORTED_MODE";
@@ -149,11 +183,43 @@ function trackSetupLifecycle(candles, sweep, fvg, config) {
 function deriveICTSequence(candles, config) {
   const allPivots = findPivots(candles, config.swingLookback);
   const confirmedPivots = allPivots;
-  const pools = buildLiquidityPools(confirmedPivots, config.liquidityTolerance);
   const sweeps = [];
 
+  // Maintain the exact same chronological clustering state as
+  // buildLiquidityPools(), adding each pivot only when it is confirmed.
+  // The previous implementation filtered and reclustered every historical
+  // pivot on every candle (O(candles × pivots²)). This keeps pool construction
+  // incremental and preserves first-match / running-average semantics.
+  const poolState = [];
+  let nextPivot = 0;
+  const poolsAt = (currentIndex) => {
+    while (nextPivot < confirmedPivots.length &&
+      confirmedPivots[nextPivot].confirmedAtIndex < currentIndex) {
+      const pivot = confirmedPivots[nextPivot++];
+      if (!pivot || !["HIGH", "LOW"].includes(pivot.type) || !Number.isFinite(pivot.price)) continue;
+      const match = poolState.find(pool => pool.type === pivot.type &&
+        Math.abs(pool.price - pivot.price) <= config.liquidityTolerance);
+      if (match) {
+        match.members += 1;
+        match.price = (match.price * (match.members - 1) + pivot.price) / match.members;
+        match.timestamps.push(pivot.timestamp);
+        match.confirmedAtIndex = Math.max(match.confirmedAtIndex ?? -1,
+          pivot.confirmedAtIndex ?? pivot.index ?? -1);
+      } else {
+        poolState.push({ type: pivot.type, price: pivot.price, members: 1,
+          timestamps: [pivot.timestamp],
+          confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1 });
+      }
+    }
+    return poolState.filter(pool => pool.members >= 2).map(pool => ({
+      ...pool, timestamps: [...pool.timestamps],
+      label: pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
+    }));
+  };
+
   for (let i = 0; i < candles.length; i += 1) {
-    const availablePools = pools.filter((pool) => pool.confirmedAtIndex < i);
+    // Only pivots confirmed strictly before this candle are available.
+    const availablePools = poolsAt(i);
     const hits = [];
     for (const pool of availablePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
@@ -245,7 +311,13 @@ function deriveICTSequence(candles, config) {
   }
 
   const latestSequence = sequences[sequences.length - 1] || null;
-  return { confirmedPivots, liquidityPools: pools, sequences, latestSequence };
+  const liquidityPools = buildAvailableLiquidityPools(
+    confirmedPivots, candles.length, config.liquidityTolerance
+  );
+  const liquidityLevels = buildAvailableLiquidityLevels(
+    confirmedPivots, candles.length, config.liquidityTolerance
+  );
+  return { confirmedPivots, liquidityPools, liquidityLevels, sequences, latestSequence };
 }
 
 function analyzeICTCandles(input = {}) {
@@ -261,5 +333,6 @@ function analyzeICTCandles(input = {}) {
 }
 
 module.exports = {
-  validSeries, findPivots, buildLiquidityPools, trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
+  validSeries, findPivots, buildLiquidityPools, buildAvailableLiquidityPools,
+  buildAvailableLiquidityLevels, trackFVGLifecycle, trackSetupLifecycle, deriveICTSequence, analyzeICTCandles
 };

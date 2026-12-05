@@ -1,0 +1,77 @@
+name: ICT one-time live market replay
+on:
+  push:
+    branches:
+      - review/ict-online-tester-render-20261205
+    paths:
+      - .github/workflows/ict-live-market-replay-once.yml
+permissions:
+  contents: read
+jobs:
+  live-market-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Verify demo-only tester health
+        env:
+          TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.TESTER_URL + "/api/health", { signal: AbortSignal.timeout(30000) });
+          const health = await response.json();
+          if (!response.ok || !health.ok || health.mode !== "DEMO MODE" || health.liveTrading !== false) {
+            throw new Error("Demo safety check failed: " + JSON.stringify(health));
+          }
+          console.log(JSON.stringify({ mode: health.mode, execution: health.execution, liveTrading: health.liveTrading }));
+          NODE
+      - name: Replay BTC first, then a discovered synthetic index
+        env:
+          TESTER_URL: https://smc-sniper-ict-online-tester.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.TESTER_URL;
+          async function get(path) {
+            const response = await fetch(base + path, { signal: AbortSignal.timeout(120000) });
+            const body = await response.json();
+            if (!response.ok || !body.ok) throw new Error(path + " HTTP " + response.status + ": " + JSON.stringify(body));
+            return body;
+          }
+          const marketData = await get("/api/markets");
+          const markets = marketData.markets || [];
+          const btc = markets.filter(m => m.marketType === "CRYPTO" && /BTC/i.test(m.symbol + " " + m.name));
+          const synthetic = markets.filter(m => m.marketType === "SYNTHETIC_INDEX");
+          const candidates = [...btc, ...synthetic].slice(0, 4);
+          if (!candidates.length) throw new Error("Deriv returned no BTC or synthetic-index symbols. No ticker will be guessed.");
+          const failures = [];
+          for (const market of candidates) {
+            try {
+              const response = await fetch(base + "/api/market-replay", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ symbol: market.symbol, timeframe: "M1", count: 5000 }),
+                signal: AbortSignal.timeout(180000)
+              });
+              const replay = await response.json();
+              if (!response.ok || !replay.ok) throw new Error("HTTP " + response.status + ": " + JSON.stringify(replay));
+              console.log("LIVE_MARKET_REPLAY_RESULT");
+              console.log(JSON.stringify({
+                marketType: market.marketType,
+                marketName: market.name,
+                symbol: market.symbol,
+                source: replay.data?.source,
+                rawM1Candles: replay.data?.rawM1Candles,
+                entryCandles: replay.data?.entryCandles,
+                contextCandles: replay.data?.contextCandles,
+                tradeCount: replay.tradeCount,
+                signalCount: replay.signalCount,
+                metrics: replay.metrics,
+                limitations: replay.data?.limitations
+              }, null, 2));
+              process.exit(0);
+            } catch (error) {
+              failures.push({ marketType: market.marketType, symbol: market.symbol, error: error.message });
+              console.log("Candidate unavailable; continuing to next discovered market.");
+            }
+          }
+          throw new Error("All discovered BTC/synthetic candidates failed: " + JSON.stringify(failures));
+          NODE

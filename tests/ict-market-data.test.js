@@ -215,3 +215,29 @@ test("integrated FVG wick-through is not invalidation, but a close beyond the fa
   assert.equal(closeResult.observations.latestSequence.status, "INVALIDATED");
   assert.equal(closeResult.observations.latestSequence.reason, "FVG_CLOSE_BEYOND_FAR_EDGE");
 });
+
+
+const { normalizeMarkets } = require("../deriv-market-normalizer");
+
+test("Deriv active_symbols schema maps underlying symbol fields into synthetic markets", () => {
+  const markets = normalizeMarkets([
+    { underlying_symbol: "R_10", underlying_symbol_name: "Volatility 10 Index",
+      market: "synthetic_index", submarket: "random_index", pip_size: 3, exchange_is_open: true },
+    { underlying_symbol: "BTCUSD", underlying_symbol_name: "Bitcoin",
+      market: "cryptocurrency", submarket: "major", pip_size: 2 },
+    { symbol: "EURUSD", display_name: "EUR/USD", market: "forex", submarket: "major" },
+    { underlying_symbol: "X", market: "other" },
+    null
+  ]);
+  assert.equal(markets.length, 2);
+  assert.deepEqual(markets.map(x => x.marketType), ["SYNTHETIC_INDEX", "CRYPTO"]);
+  assert.equal(markets[0].symbol, "R_10");
+  assert.equal(markets[0].name, "Volatility 10 Index");
+  assert.equal(markets[0].pipSize, 3);
+  assert.equal(markets[1].symbol, "BTCUSD");
+  assert.equal(markets[1].marketType, "CRYPTO");
+});
+
+// Review-only live replay trigger marker; no production execution.
+
+// Retry-gated live replay marker after Deriv rate-limit backoff update.

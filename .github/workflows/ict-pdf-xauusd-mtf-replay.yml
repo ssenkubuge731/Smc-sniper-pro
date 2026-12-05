@@ -1,0 +1,40 @@
+name: ICT PDF-aligned XAUUSD MTF January 2025 replay
+on:
+  push:
+    branches:
+      - review/ict-online-tester-render-20261205
+  workflow_dispatch:
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run ICT PDF replay and data-quality regression tests
+        run: |
+          node --check ict-pdf-real-data-replay.js
+          node --test tests/ict-pdf-real-data-replay.test.js
+          node --test tests/ict-pdf-historical-replay.test.js
+          node --test tests/ict-pdf-model.test.js
+          node --test tests/ict-htf-context-builder.test.js
+          node --test tests/ict-csv-loader.test.js
+          node --test tests/ict-data-quality.test.js
+      - name: Download January 2025 XAUUSD BID M1 data
+        run: |
+          mkdir -p data/raw
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_01.csv --output data/raw/xauusd_bid_m1_2025_01.csv
+          test -s data/raw/xauusd_bid_m1_2025_01.csv
+      - name: Audit real-data timeframe coverage
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv --audit ict-pdf-real-data-audit.json
+      - name: Run PDF-aligned ICT MTF historical replay
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_01.csv ict-pdf-january-2025-research-config.json ict-pdf-january-2025-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-pdf-xauusd-january-2025-mtf-replay
+          path: |
+            ict-pdf-real-data-audit.json
+            ict-pdf-january-2025-replay.json
+          if-no-files-found: error

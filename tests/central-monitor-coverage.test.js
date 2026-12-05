@@ -38,7 +38,7 @@ test("central inventory enumerates every open PR and captures changed files and 
 
 test("central inventory retries API failures and records unavailable status without hiding it", () => {
   assert.match(workflow, /retry_api\(\)/);
-  assert.match(workflow, /attempt -ge 3/);
+  assert.match(workflow, /\[ "\$attempt" -ge 3 \]/);
   assert.match(workflow, /inventory_code=2/);
   assert.match(workflow, /repository-inventory\.exit/);
   assert.match(workflow, /NOT AVAILABLE — see artifact logs/);

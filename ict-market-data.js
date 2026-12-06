@@ -228,8 +228,9 @@ function deriveICTSequence(candles, config) {
           timestamp: candles[i].timestamp, index: i });
       }
     }
-    if (hits.length === 1) sweeps.push(hits[0]);
-    else if (hits.length > 1) sweeps.push({ ambiguous: true, timestamp: candles[i].timestamp, index: i });
+    const directions = [...new Set(hits.map(hit => hit.direction))];
+    if (hits.length && directions.length === 1) sweeps.push(...hits);
+    else if (directions.length > 1) sweeps.push({ ambiguous: true, timestamp: candles[i].timestamp, index: i });
   }
 
   const sequences = [];

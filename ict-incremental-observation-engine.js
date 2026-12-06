@@ -20,6 +20,8 @@ class IncrementalICTObservationEngine {
     this.pendingPoolPivots = [];
     this.sequences = [];
     this.activeSequences = [];
+    this.eligibleSequences = [];
+    this.eligibleSequenceSet = new Set();
     this.previousCandle = null;
     this.lastError = null;
     this.work = { candlesProcessed: 0, pivotWindowsChecked: 0, activeSetupsUpdated: 0 };
@@ -47,6 +49,7 @@ class IncrementalICTObservationEngine {
     const nextActive = [];
     for (const sequence of this.activeSequences) {
       this._advanceSequence(sequence, candle, index);
+      this._syncEligibleSequence(sequence);
       if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
           ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
         nextActive.push(sequence);
@@ -115,6 +118,20 @@ class IncrementalICTObservationEngine {
     this.previousCandle = candle;
     this.lastError = null;
     return options.snapshot === false ? { error:null, work:{...this.work} } : this.snapshot();
+  }
+
+  _syncEligibleSequence(sequence) {
+    const eligible = Boolean(sequence.sweep && sequence.mss && sequence.displacement && sequence.fvg &&
+      ["FVG_FRESH", "PARTIALLY_MITIGATED"].includes(sequence.status));
+    const tracked = this.eligibleSequenceSet.has(sequence);
+    if (eligible && !tracked) {
+      this.eligibleSequenceSet.add(sequence);
+      this.eligibleSequences.push(sequence);
+    } else if (!eligible && tracked) {
+      this.eligibleSequenceSet.delete(sequence);
+      const position = this.eligibleSequences.indexOf(sequence);
+      if (position !== -1) this.eligibleSequences.splice(position, 1);
+    }
   }
 
   _addPivotToPools(pivot) {
@@ -229,18 +246,9 @@ class IncrementalICTObservationEngine {
 
   snapshot(options = {}) {
     if (options.compact === true) {
-      // The PDF model only needs the newest eligible complete sequence.
-      // Returning every historical sequence here made each replay checkpoint
-      // copy/filter the full setup history (quadratic work across the replay).
-      let latestEligible = null;
-      for (let i = this.sequences.length - 1; i >= 0; i -= 1) {
-        const s = this.sequences[i];
-        if (s.sweep && s.mss && s.displacement && s.fvg &&
-            ["FVG_FRESH", "PARTIALLY_MITIGATED"].includes(s.status)) {
-          latestEligible = s;
-          break;
-        }
-      }
+      // The PDF model needs only the newest eligible complete sequence.
+      // Maintain this index on lifecycle transitions so every checkpoint is O(1),
+      // rather than rescanning the entire historical setup list.
       const last = this.sequences[this.sequences.length - 1] || null;
       const expose = (sequence) => {
         if (!sequence) return null;
@@ -248,7 +256,7 @@ class IncrementalICTObservationEngine {
         return { ...publicSequence };
       };
       return {
-        sequences: latestEligible ? [expose(latestEligible)] : [],
+        sequences: this.eligibleSequences.length ? [expose(this.eligibleSequences[this.eligibleSequences.length - 1])] : [],
         latestSequence: expose(last),
         work:{...this.work},
         error:this.lastError

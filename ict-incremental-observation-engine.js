@@ -18,6 +18,7 @@ class IncrementalICTObservationEngine {
     this.pivots = [];
     this.poolState = [];
     this.pendingPoolPivots = [];
+    this.pendingPoolPivots = [];
     this.sequences = [];
     this.previousCandle = null;
     this.lastError = null;
@@ -36,6 +37,9 @@ class IncrementalICTObservationEngine {
     }
     this.candles.push(candle);
     this.work.candlesProcessed += 1;
+    while (this.pendingPoolPivots.length && this.pendingPoolPivots[0].confirmedAtIndex < index) {
+      this._addPivotToPools(this.pendingPoolPivots.shift());
+    }
 
     // Existing setups are updated only with this newly closed candle.
     for (const sequence of this.sequences) this._advanceSequence(sequence, candle, index);
@@ -53,10 +57,14 @@ class IncrementalICTObservationEngine {
         if (candidate.low >= this.candles[j].low) isLow = false;
       }
       this.work.pivotWindowsChecked += 1;
-      if (isHigh) this._addPivot({ type:"HIGH", price:candidate.high,
-        timestamp:candidate.timestamp, index:pivotIndex, confirmedAtIndex:index });
-      if (isLow) this._addPivot({ type:"LOW", price:candidate.low,
-        timestamp:candidate.timestamp, index:pivotIndex, confirmedAtIndex:index });
+      if (isHigh) {
+        const pivot={ type:"HIGH", price:candidate.high, timestamp:candidate.timestamp, index:pivotIndex, confirmedAtIndex:index };
+        this.pivots.push(pivot); this.pendingPoolPivots.push(pivot);
+      }
+      if (isLow) {
+        const pivot={ type:"LOW", price:candidate.low, timestamp:candidate.timestamp, index:pivotIndex, confirmedAtIndex:index };
+        this.pivots.push(pivot); this.pendingPoolPivots.push(pivot);
+      }
     }
 
     // Strictly earlier confirmations only: a pivot confirmed on this candle
@@ -95,8 +103,7 @@ class IncrementalICTObservationEngine {
     return this.snapshot();
   }
 
-  _addPivot(pivot) {
-    this.pivots.push(pivot);
+  _addPivotToPools(pivot) {
     const tolerance = this.config.liquidityTolerance;
     const match = this.poolState.find(p => p.type === pivot.type &&
       Math.abs(p.price - pivot.price) <= tolerance);
@@ -112,8 +119,7 @@ class IncrementalICTObservationEngine {
   }
 
   _advanceSequence(s, candle, index) {
-    if (s.status === "AMBIGUOUS" || s.status === "INVALIDATED" || s.status === "STALE" ||
-        false) return;
+    if (s.status === "AMBIGUOUS" || s.status === "INVALIDATED") return;
     const sweepCandle = this.candles[s.sweep.index];
     if (index > s.sweep.index) {
       const breached = s.sweep.direction === "BUY"

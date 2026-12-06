@@ -38,8 +38,8 @@ function findConfirmedPivots(candles, lookback, endIndex) {
 }
 
 function validateHTFInput({candles,lookback,liquidityTolerance}) {
-  if(!Array.isArray(candles) || candles.length < lookback*2+3 ||
-     !Number.isInteger(lookback) || lookback<1 ||
+  if(!Array.isArray(candles) || !Number.isInteger(lookback) || lookback<1 ||
+     candles.length < lookback*2+3 ||
      !Number.isFinite(liquidityTolerance) || liquidityTolerance<0) return "INVALID_HTF_CONTEXT_INPUT";
   for(let i=0;i<candles.length;i++) {
     if(!validBar(candles[i])) return "INVALID_HTF_CANDLE_OR_CLOSE_TIMESTAMP_"+i;
@@ -48,33 +48,63 @@ function validateHTFInput({candles,lookback,liquidityTolerance}) {
   return null;
 }
 
+/**
+ * Precompute confirmed pivots and running extrema once. The previous version
+ * rebuilt every candle prefix and rescanned its pivots for every snapshot.
+ * Confirmation indices and the "untapped since pivot" rule remain unchanged.
+ */
 function buildICTHTFContextSnapshots(input={}) {
   const {candles,lookback,liquidityTolerance}=input;
   const error=validateHTFInput(input);
   if(error) return {ok:false,reason:error,snapshots:[]};
+
+  const {highs,lows}=findConfirmedPivots(candles,lookback,candles.length-1);
+  const highPrefixMax=new Array(candles.length);
+  const lowPrefixMin=new Array(candles.length);
+  for(let i=0;i<candles.length;i++) {
+    highPrefixMax[i]=Math.max(i?highPrefixMax[i-1]:-Infinity,candles[i].high);
+    lowPrefixMin[i]=Math.min(i?lowPrefixMin[i-1]:Infinity,candles[i].low);
+  }
+
   const snapshots=[];
+  let highCursor=0,lowCursor=0;
+  const availableHighs=[],availableLows=[];
   for(let i=lookback*2;i<candles.length;i++) {
-    const prefix=candles.slice(0,i+1);
-    const {highs,lows}=findConfirmedPivots(prefix,lookback,i);
-    const availableHighs=highs.filter(p=>p.confirmedAtIndex<=i);
-    const availableLows=lows.filter(p=>p.confirmedAtIndex<=i);
+    while(highCursor<highs.length && highs[highCursor].confirmedAtIndex<=i)
+      availableHighs.push(highs[highCursor++]);
+    while(lowCursor<lows.length && lows[lowCursor].confirmedAtIndex<=i)
+      availableLows.push(lows[lowCursor++]);
+
     if(availableHighs.length<2 || availableLows.length<1) continue;
-    const current=prefix[prefix.length-1];
-    const priorHighs=availableHighs.filter(p=>p.index<i).sort((a,b)=>b.index-a.index);
-    const priorLows=availableLows.filter(p=>p.index<i).sort((a,b)=>b.index-a.index);
-    const latestHigh=priorHighs[0], latestLow=priorLows[0];
+    const current=candles[i];
+    let latestHigh=null,latestLow=null;
+    for(const p of availableHighs) if(p.index<i && (!latestHigh || p.index>latestHigh.index)) latestHigh=p;
+    for(const p of availableLows) if(p.index<i && (!latestLow || p.index>latestLow.index)) latestLow=p;
     if(!latestHigh || !latestLow || latestLow.price>=latestHigh.price) continue;
-    let direction=null, target=null, targetType=null;
+
+    let direction=null,target=null,targetType=null;
     if(current.close>latestHigh.price) {
       direction="BUY";
-      const candidates=availableHighs.filter(p=>p.price>current.close+liquidityTolerance &&
-        prefix.slice(p.index+1).every(bar=>bar.high<p.price-liquidityTolerance)).sort((a,b)=>a.price-b.price);
-      if(candidates.length) { target=candidates[0].price; targetType="BUY_SIDE_LIQUIDITY"; }
+      let best=Infinity;
+      for(const p of availableHighs) {
+        if(p.price<=current.close+liquidityTolerance) continue;
+        // Original condition: every bar after the pivot through now stays
+        // strictly below pivot.price - tolerance.
+        if(highPrefixMax[i] >= p.price-liquidityTolerance) continue;
+        if(p.price<best) best=p.price;
+      }
+      if(Number.isFinite(best)) { target=best;targetType="BUY_SIDE_LIQUIDITY"; }
     } else if(current.close<latestLow.price) {
       direction="SELL";
-      const candidates=availableLows.filter(p=>p.price<current.close-liquidityTolerance &&
-        prefix.slice(p.index+1).every(bar=>bar.low>p.price+liquidityTolerance)).sort((a,b)=>b.price-a.price);
-      if(candidates.length) { target=candidates[0].price; targetType="SELL_SIDE_LIQUIDITY"; }
+      let best=-Infinity;
+      for(const p of availableLows) {
+        if(p.price>=current.close-liquidityTolerance) continue;
+        // Original condition: every bar after the pivot through now stays
+        // strictly above pivot.price + tolerance.
+        if(lowPrefixMin[i] <= p.price+liquidityTolerance) continue;
+        if(p.price>best) best=p.price;
+      }
+      if(Number.isFinite(best)) { target=best;targetType="SELL_SIDE_LIQUIDITY"; }
     }
     if(!direction || !Number.isFinite(target)) continue;
     const asOfTimestamp=new Date(timestampMs(current.closeTimestamp)).toISOString();
@@ -85,7 +115,7 @@ function buildICTHTFContextSnapshots(input={}) {
         structureBias:direction,
         draw:{direction,targetPrice:target,untapped:true,type:targetType},
         dealingRange:{low:latestLow.price,high:latestHigh.price},
-        source:{timeframe:input.timeframe||"HTF",method:"CONFIRMED_SWING_BREAK_AND_NEXT_CONFIRMED_SWING_LIQUIDITY"}
+        source:{timeframe:input.timeframe||"HTF",method:"CAUSAL_CONFIRMED_SWING_STRUCTURE"}
       }
     });
   }

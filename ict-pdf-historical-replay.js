@@ -153,11 +153,18 @@ function runICTPdfHistoricalReplay(input={}) {
       const asOf = Date.parse(snapshot.asOfTimestamp);
       while(tapScanIndex < end && candles[tapScanIndex].timestamp <= asOf) tapScanIndex++;
     }
-    const target=snapshot.context.draw.targetPrice;
-    const direction=snapshot.context.structureBias;
-    while(tapScanIndex < end) {
-      const candle=candles[tapScanIndex++];
-      if(direction === "BUY" ? candle.high >= target : candle.low <= target) contextTapped=true;
+    const target=snapshot.context?.draw?.targetPrice;
+    const direction=snapshot.context?.structureBias;
+    if (Number.isFinite(target) && (direction === "BUY" || direction === "SELL")) {
+      while(tapScanIndex < end) {
+        const candle=candles[tapScanIndex++];
+        if(direction === "BUY" ? candle.high >= target : candle.low <= target) contextTapped=true;
+      }
+    } else {
+      // Invalid/incomplete context is rejected by the model gate; do not
+      // dereference missing fields or waste time scanning for a nonexistent draw.
+      tapScanIndex = end;
+      contextTapped = false;
     }
     const contextAvailabilityError=contextTapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null;
     const result=evaluateICTPdfModel({

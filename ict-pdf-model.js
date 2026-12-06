@@ -119,7 +119,7 @@ function evaluateICTPdfModel(input = {}) {
     return wait("ENTRY_NOT_IN_CORRECT_PREMIUM_DISCOUNT_HALF", { premiumDiscount: pd });
   }
 
-  const ob = detectOrderBlock(candles.slice(0, activeLength), sequence.displacement.index, direction, config.orderBlockBounds);
+  const ob = detectOrderBlock(candles.slice(0, sequence.displacement.index + 1), sequence.displacement.index, direction, config.orderBlockBounds);
   if (!ob) return wait("VALIDATING_ORDER_BLOCK_FAILED");
   const confluence = {
     lower: Math.max(sequence.fvg.lower, ob.lower),

@@ -24,15 +24,15 @@ class IncrementalICTObservationEngine {
     this.work = { candlesProcessed: 0, pivotWindowsChecked: 0, activeSetupsUpdated: 0 };
   }
 
-  append(candle) {
+  append(candle, options = {}) {
     if (!validCandle(candle) || !Number.isFinite(candle.timestamp)) {
       this.lastError = "INVALID_CANDLE_SERIES";
-      return this.snapshot();
+      return options.snapshot === false ? { error:this.lastError } : this.snapshot();
     }
     const index = this.candles.length;
     if (this.previousCandle && candle.timestamp <= this.previousCandle.timestamp) {
       this.lastError = "CANDLES_NOT_CHRONOLOGICAL";
-      return this.snapshot();
+      return options.snapshot === false ? { error:this.lastError } : this.snapshot();
     }
     this.candles.push(candle);
     this.work.candlesProcessed += 1;
@@ -99,7 +99,7 @@ class IncrementalICTObservationEngine {
     }
     this.previousCandle = candle;
     this.lastError = null;
-    return this.snapshot();
+    return options.snapshot === false ? { error:null, work:{...this.work} } : this.snapshot();
   }
 
   _addPivotToPools(pivot) {
@@ -202,7 +202,22 @@ class IncrementalICTObservationEngine {
     }
   }
 
-  snapshot() {
+  snapshot(options = {}) {
+    if (options.compact === true) {
+      const sequences = this.sequences
+        .filter(s => s.sweep && s.mss && s.displacement && s.fvg &&
+          ["FVG_FRESH", "PARTIALLY_MITIGATED"].includes(s.status))
+        .map(s => {
+          const { structuralPivot, setupInvalidation, ...publicSequence } = s;
+          return { ...publicSequence };
+        });
+      const last = this.sequences[this.sequences.length - 1] || null;
+      if (last) {
+        const { structuralPivot, setupInvalidation, ...publicLast } = last;
+        return { sequences, latestSequence:{...publicLast}, work:{...this.work}, error:this.lastError };
+      }
+      return { sequences, latestSequence:null, work:{...this.work}, error:this.lastError };
+    }
     // Include pivots confirmed by the latest closed candle in the displayed
     // liquidity map, but do not let them participate in that candle's sweep.
     const displayPools = this.poolState.map(p => ({ ...p, timestamps:[...p.timestamps] }));

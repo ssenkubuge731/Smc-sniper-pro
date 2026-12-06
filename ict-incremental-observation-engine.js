@@ -85,16 +85,18 @@ class IncrementalICTObservationEngine {
 
     // Strictly earlier confirmations only: a pivot confirmed on this candle
     // cannot be swept by this same candle.
-    const pools = this.poolState.filter(p => p.members >= 2 && p.confirmedAtIndex < index);
+    const pools = this.poolState.filter(p => p.members >= 2 && !p.consumed && p.confirmedAtIndex < index);
     const hits = [];
     for (const pool of pools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
       if (detectLiquiditySweep(candle, pool.price, direction)) {
         hits.push({ direction, level:pool.price, type:pool.type === "HIGH"
           ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY",
-          timestamp:candle.timestamp, index });
+          timestamp:candle.timestamp, index, pool });
       }
     }
+    // A confirmed pool is consumed by its first sweep; later pivots may form a new generation.
+    for (const hit of hits) hit.pool.consumed = true;
     const directions = [...new Set(hits.map(hit => hit.direction))];
     // Several pools on the same side can be raided by one candle. Keep each
     // pool as its own candidate; ambiguity is reserved for opposing-side hits.
@@ -143,7 +145,7 @@ class IncrementalICTObservationEngine {
 
   _addPivotToPools(pivot) {
     const tolerance = this.config.liquidityTolerance;
-    const match = this.poolState.find(p => p.type === pivot.type &&
+    const match = this.poolState.find(p => p.type === pivot.type && !p.consumed &&
       Math.abs(p.price - pivot.price) <= tolerance);
     if (match) {
       match.members += 1;
@@ -152,7 +154,7 @@ class IncrementalICTObservationEngine {
       match.confirmedAtIndex = Math.max(match.confirmedAtIndex, pivot.confirmedAtIndex);
     } else {
       this.poolState.push({ type:pivot.type, price:pivot.price, members:1,
-        timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex });
+        timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex, consumed:false });
     }
   }
 
@@ -288,7 +290,7 @@ class IncrementalICTObservationEngine {
         match.confirmedAtIndex = Math.max(match.confirmedAtIndex, pivot.confirmedAtIndex);
       } else {
         displayPools.push({ type:pivot.type, price:pivot.price, members:1,
-          timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex });
+          timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex, consumed:false });
       }
     }
     const pools = displayPools.filter(p => p.members >= 2).map(p => ({

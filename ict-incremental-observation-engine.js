@@ -130,7 +130,6 @@ class IncrementalICTObservationEngine {
       if (breached && s.fvg) {
         s.status = "INVALIDATED"; s.reason = "CLOSE_BEYOND_SWEEP_EXTREME";
         s.setupLifecycle = s.setupInvalidation;
-        return;
       }
     }
     if (!s.structuralPivot) return;
@@ -166,8 +165,14 @@ class IncrementalICTObservationEngine {
       const inversion = detectIFVG(s.fvg, candle);
       if (inversion) {
         s.status = "INVALIDATED"; s.reason = "FVG_CLOSE_BEYOND_FAR_EDGE";
-        s.fvgLifecycle = { status:"INVALIDATED", reason:s.reason,
+        s.fvgLifecycle = { status:"INVALIDATED", reason:"FVG_CLOSE_BEYOND_FAR_EDGE",
           invalidatedAtIndex:index, invalidatedAt:candle.timestamp, inversion };
+        if (s.setupInvalidation) {
+          s.status = "INVALIDATED"; s.reason = s.setupInvalidation.reason;
+          s.setupLifecycle = s.setupInvalidation;
+        } else {
+          s.status = "INVALIDATED"; s.reason = "FVG_CLOSE_BEYOND_FAR_EDGE";
+        }
         return;
       }
       const interaction = classifyFVGInteraction(s.fvg, candle);
@@ -179,6 +184,11 @@ class IncrementalICTObservationEngine {
         s.fvgLifecycle.status = "PARTIALLY_MITIGATED";
         s.fvgLifecycle.lastTouchedIndex = index;
         s.fvgLifecycle.lastTouchedAt = candle.timestamp;
+      }
+      if (s.setupInvalidation) {
+        s.setupLifecycle = s.setupInvalidation;
+        s.status = "INVALIDATED"; s.reason = s.setupInvalidation.reason;
+        return;
       }
       const ageBars = index - s.fvg.index;
       s.setupLifecycle = { status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars };

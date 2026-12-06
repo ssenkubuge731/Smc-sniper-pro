@@ -167,12 +167,12 @@ class IncrementalICTObservationEngine {
         s.status = "INVALIDATED"; s.reason = "FVG_CLOSE_BEYOND_FAR_EDGE";
         s.fvgLifecycle = { status:"INVALIDATED", reason:"FVG_CLOSE_BEYOND_FAR_EDGE",
           invalidatedAtIndex:index, invalidatedAt:candle.timestamp, inversion };
-        if (s.setupInvalidation) {
-          s.status = "INVALIDATED"; s.reason = s.setupInvalidation.reason;
-          s.setupLifecycle = s.setupInvalidation;
-        } else {
-          s.status = "INVALIDATED"; s.reason = "FVG_CLOSE_BEYOND_FAR_EDGE";
-        }
+        const ageBars = index - s.fvg.index;
+        s.setupLifecycle = s.setupInvalidation || {
+          status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars
+        };
+        s.status = "INVALIDATED";
+        s.reason = s.setupInvalidation ? s.setupInvalidation.reason : "FVG_CLOSE_BEYOND_FAR_EDGE";
         return;
       }
       const interaction = classifyFVGInteraction(s.fvg, candle);

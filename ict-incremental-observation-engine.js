@@ -193,9 +193,24 @@ class IncrementalICTObservationEngine {
   }
 
   snapshot() {
-    const pools = this.poolState.filter(p => p.members >= 2).map(p => ({
-      ...p, timestamps:[...p.timestamps],
-      label:p.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
+    // Include pivots confirmed by the latest closed candle in the displayed
+    // liquidity map, but do not let them participate in that candle's sweep.
+    const displayPools = this.poolState.map(p => ({ ...p, timestamps:[...p.timestamps] }));
+    for (const pivot of this.pendingPoolPivots) {
+      const match = displayPools.find(p => p.type === pivot.type &&
+        Math.abs(p.price - pivot.price) <= this.config.liquidityTolerance);
+      if (match) {
+        match.members += 1;
+        match.price = (match.price * (match.members - 1) + pivot.price) / match.members;
+        match.timestamps.push(pivot.timestamp);
+        match.confirmedAtIndex = Math.max(match.confirmedAtIndex, pivot.confirmedAtIndex);
+      } else {
+        displayPools.push({ type:pivot.type, price:pivot.price, members:1,
+          timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex });
+      }
+    }
+    const pools = displayPools.filter(p => p.members >= 2).map(p => ({
+      ...p, label:p.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
     }));
     const clustered = pools;
     const availablePivots = this.pivots.filter(p => p.confirmedAtIndex < this.candles.length);

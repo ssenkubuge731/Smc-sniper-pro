@@ -118,7 +118,7 @@ class IncrementalICTObservationEngine {
   }
 
   _advanceSequence(s, candle, index) {
-    if (s.status === "AMBIGUOUS" || s.status === "INVALIDATED") return;
+    if (s.status === "AMBIGUOUS" || s.fvgLifecycle?.status === "INVALIDATED") return;
     const sweepCandle = this.candles[s.sweep.index];
     if (index > s.sweep.index) {
       const breached = s.sweep.direction === "BUY"

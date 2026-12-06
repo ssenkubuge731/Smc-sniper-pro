@@ -50,8 +50,11 @@ class IncrementalICTObservationEngine {
     for (const sequence of this.activeSequences) {
       this._advanceSequence(sequence, candle, index);
       this._syncEligibleSequence(sequence);
+      // Keep FVG-invalidated but merely stale setups in the lifecycle list so
+      // their ageBars audit stays equal to full-prefix recomputation. A setup
+      // invalidated by its sweep extreme is terminal and can be retired.
       if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
-          ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
+          sequence.setupLifecycle?.status === "INVALIDATED")) {
         nextActive.push(sequence);
       }
     }

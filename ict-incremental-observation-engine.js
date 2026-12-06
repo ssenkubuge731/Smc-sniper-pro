@@ -18,7 +18,6 @@ class IncrementalICTObservationEngine {
     this.pivots = [];
     this.poolState = [];
     this.pendingPoolPivots = [];
-    this.pendingPoolPivots = [];
     this.sequences = [];
     this.previousCandle = null;
     this.lastError = null;

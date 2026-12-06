@@ -125,12 +125,12 @@ function buildICTHTFContextSnapshots(input={}) {
         structureBias:direction,
         draw:{direction,targetPrice:target,untapped:true,type:targetType},
         dealingRange:{low:latestLow.price,high:latestHigh.price},
-        source:{timeframe:input.timeframe||"HTF",method:"CAUSAL_CONFIRMED_SWING_STRUCTURE"}
+        source:{timeframe:input.timeframe||"HTF",method:"CAUSAL_CONFIRMED_SWING_BREAK_AND_NEXT_CONFIRMED_SWING_LIQUIDITY"}
       }
     });
   }
   return {ok:true,snapshots,snapshotCount:snapshots.length,
-    method:"CAUSAL_CONFIRMED_SWING_STRUCTURE",lookback,liquidityTolerance};
+    method:"CAUSAL_CONFIRMED_SWING_BREAK_AND_NEXT_CONFIRMED_SWING_LIQUIDITY",lookback,liquidityTolerance};
 }
 
 module.exports={timestampMs,validateHTFInput,buildICTHTFContextSnapshots};

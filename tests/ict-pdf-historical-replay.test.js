@@ -105,3 +105,29 @@ test("incremental ICT observations match full causal recomputation at each prefi
  }
  assert.equal(engine.snapshot().work.candlesProcessed,candles.length);
 });
+
+
+test("compact incremental snapshot exposes only the newest eligible setup", () => {
+ const config={swingLookback:2,liquidityTolerance:0.25,displacementBodyRatio:0.6,
+  minimumDisplacementRange:0.5,fvgInvalidationRule:"CLOSE_BEYOND_FAR_EDGE",
+  setupInvalidationRule:"CLOSE_BEYOND_SWEEP_EXTREME",maximumSetupAgeBars:12};
+ const engine=new IncrementalICTObservationEngine(config);
+ let seed=20261207, close=100;
+ for(let i=0;i<240;i++){
+  seed=(seed*1664525+1013904223)>>>0;
+  const open=close, move=(seed/0x100000000-0.49)*2.4;
+  close=open+move;
+  seed=(seed*1664525+1013904223)>>>0;
+  const high=Math.max(open,close)+0.1+seed/0x100000000;
+  seed=(seed*1664525+1013904223)>>>0;
+  const low=Math.min(open,close)-0.1-seed/0x100000000;
+  engine.append({timestamp:1735689600000+i*60000,open,high,low,close});
+ }
+ const full=engine.snapshot();
+ const compact=engine.snapshot({compact:true});
+ const eligible=full.sequences.filter(s=>s.sweep&&s.mss&&s.displacement&&s.fvg&&
+  ["FVG_FRESH","PARTIALLY_MITIGATED"].includes(s.status));
+ assert.ok(compact.sequences.length<=1);
+ assert.deepEqual(compact.sequences,eligible.length?[eligible[eligible.length-1]]:[]);
+ assert.deepEqual(compact.latestSequence,full.latestSequence);
+});

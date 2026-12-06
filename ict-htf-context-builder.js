@@ -48,10 +48,30 @@ function validateHTFInput({candles,lookback,liquidityTolerance}) {
   return null;
 }
 
+function buildRangeExtrema(candles) {
+  const levels=Math.ceil(Math.log2(candles.length))+1;
+  const max=[candles.map(c=>c.high)], min=[candles.map(c=>c.low)];
+  for(let k=1;k<levels;k++) {
+    const half=2**(k-1), previousMax=max[k-1],previousMin=min[k-1];
+    const nextMax=new Array(candles.length),nextMin=new Array(candles.length);
+    for(let i=0;i<candles.length;i++) {
+      nextMax[i]=i+half<candles.length?Math.max(previousMax[i],previousMax[i+half]):previousMax[i];
+      nextMin[i]=i+half<candles.length?Math.min(previousMin[i],previousMin[i+half]):previousMin[i];
+    }
+    max.push(nextMax);min.push(nextMin);
+  }
+  function query(table,left,right,isMax) {
+    const length=right-left+1,k=Math.floor(Math.log2(length)),width=2**k;
+    return isMax?Math.max(table[k][left],table[k][right-width+1])
+      :Math.min(table[k][left],table[k][right-width+1]);
+  }
+  return {rangeMax:(l,r)=>query(max,l,r,true),rangeMin:(l,r)=>query(min,l,r,false)};
+}
+
 /**
- * Precompute confirmed pivots and running extrema once. The previous version
- * rebuilt every candle prefix and rescanned its pivots for every snapshot.
- * Confirmation indices and the "untapped since pivot" rule remain unchanged.
+ * Precompute confirmed pivots and range extrema once. This avoids rebuilding
+ * every candle prefix and rescanning its pivots for every context snapshot.
+ * Pivot confirmation and "untapped since pivot" semantics are preserved.
  */
 function buildICTHTFContextSnapshots(input={}) {
   const {candles,lookback,liquidityTolerance}=input;
@@ -59,13 +79,7 @@ function buildICTHTFContextSnapshots(input={}) {
   if(error) return {ok:false,reason:error,snapshots:[]};
 
   const {highs,lows}=findConfirmedPivots(candles,lookback,candles.length-1);
-  const highPrefixMax=new Array(candles.length);
-  const lowPrefixMin=new Array(candles.length);
-  for(let i=0;i<candles.length;i++) {
-    highPrefixMax[i]=Math.max(i?highPrefixMax[i-1]:-Infinity,candles[i].high);
-    lowPrefixMin[i]=Math.min(i?lowPrefixMin[i-1]:Infinity,candles[i].low);
-  }
-
+  const extrema=buildRangeExtrema(candles);
   const snapshots=[];
   let highCursor=0,lowCursor=0;
   const availableHighs=[],availableLows=[];
@@ -87,10 +101,8 @@ function buildICTHTFContextSnapshots(input={}) {
       direction="BUY";
       let best=Infinity;
       for(const p of availableHighs) {
-        if(p.price<=current.close+liquidityTolerance) continue;
-        // Original condition: every bar after the pivot through now stays
-        // strictly below pivot.price - tolerance.
-        if(highPrefixMax[i] >= p.price-liquidityTolerance) continue;
+        if(p.price<=current.close+liquidityTolerance || p.index>=i) continue;
+        if(extrema.rangeMax(p.index+1,i)>=p.price-liquidityTolerance) continue;
         if(p.price<best) best=p.price;
       }
       if(Number.isFinite(best)) { target=best;targetType="BUY_SIDE_LIQUIDITY"; }
@@ -98,10 +110,8 @@ function buildICTHTFContextSnapshots(input={}) {
       direction="SELL";
       let best=-Infinity;
       for(const p of availableLows) {
-        if(p.price>=current.close-liquidityTolerance) continue;
-        // Original condition: every bar after the pivot through now stays
-        // strictly above pivot.price + tolerance.
-        if(lowPrefixMin[i] <= p.price+liquidityTolerance) continue;
+        if(p.price>=current.close-liquidityTolerance || p.index>=i) continue;
+        if(extrema.rangeMin(p.index+1,i)<=p.price+liquidityTolerance) continue;
         if(p.price>best) best=p.price;
       }
       if(Number.isFinite(best)) { target=best;targetType="SELL_SIDE_LIQUIDITY"; }

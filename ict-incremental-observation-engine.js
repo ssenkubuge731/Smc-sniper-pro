@@ -100,7 +100,8 @@ class IncrementalICTObservationEngine {
     const directions = [...new Set(hits.map(hit => hit.direction))];
     // Several pools on the same side can be raided by one candle. Keep each
     // pool as its own candidate; ambiguity is reserved for opposing-side hits.
-    const candidateSweeps = hits.length && directions.length === 1 ? hits : [];
+    const candidateSweeps = hits.length && directions.length === 1
+      ? hits.map(({ pool, ...sweep }) => sweep) : [];
     for (const sweep of candidateSweeps) {
       const oppositeType = sweep.direction === "BUY" ? "HIGH" : "LOW";
       let structuralPivot = null;

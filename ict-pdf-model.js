@@ -99,8 +99,9 @@ function evaluateICTPdfModel(input = {}) {
     { observations: observed.observations || null });
 
   const direction = context.structureBias;
-  const contextAvailabilityError = input.contextAvailabilityError ||
-    validateContextAvailability(candles, context, activeLength);
+  const contextAvailabilityError = Object.prototype.hasOwnProperty.call(input, "contextAvailabilityError")
+    ? input.contextAvailabilityError
+    : validateContextAvailability(candles, context, activeLength);
   if (contextAvailabilityError) return wait(contextAvailabilityError);
   if (sequence.sweep.direction !== direction || context.draw.direction !== direction) {
     return wait("DRAW_AND_SWEEP_DIRECTION_CONFLICT");

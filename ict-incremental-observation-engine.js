@@ -282,7 +282,7 @@ class IncrementalICTObservationEngine {
     // liquidity map, but do not let them participate in that candle's sweep.
     const displayPools = this.poolState.map(p => ({ ...p, timestamps:[...p.timestamps] }));
     for (const pivot of this.pendingPoolPivots) {
-      const match = displayPools.find(p => p.type === pivot.type &&
+      const match = displayPools.find(p => p.type === pivot.type && !p.consumed &&
         Math.abs(p.price - pivot.price) <= this.config.liquidityTolerance);
       if (match) {
         match.members += 1;

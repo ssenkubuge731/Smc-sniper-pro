@@ -76,12 +76,12 @@ function evaluateICTPdfModel(input = {}) {
   const required = ["swingLookback", "liquidityTolerance", "displacementBodyRatio",
     "minimumDisplacementRange", "fvgInvalidationRule", "setupInvalidationRule",
     "maximumSetupAgeBars", "sessionTimezone", "killZoneWindows",
-    "minimumRiskReward", "orderBlockBounds", "stopBuffer"];
+    "minimumRiskReward", "stopBuffer"];
   const missing = required.filter(k => config[k] === undefined || config[k] === null);
   if (missing.length) return wait("PDF_MODEL_CONFIGURATION_REQUIRED", { missingConfig: missing });
   if (!Array.isArray(config.killZoneWindows) || !config.killZoneWindows.length ||
       !Number.isFinite(config.minimumRiskReward) || config.minimumRiskReward <= 0 ||
-      !["BODY", "FULL_CANDLE"].includes(config.orderBlockBounds) ||
+      (config.orderBlockBounds !== undefined && !["BODY", "FULL_CANDLE"].includes(config.orderBlockBounds)) ||
       !Number.isFinite(config.stopBuffer) || config.stopBuffer < 0) {
     return wait("INVALID_PDF_MODEL_CONFIGURATION");
   }
@@ -120,20 +120,26 @@ function evaluateICTPdfModel(input = {}) {
     return wait("ENTRY_NOT_IN_CORRECT_PREMIUM_DISCOUNT_HALF", { premiumDiscount: pd });
   }
 
-  // detectOrderBlock reads only the displacement candle and earlier bars, so
-  // the full backing array is safe here and avoids copying a growing prefix.
-  const ob = detectOrderBlock(candles, sequence.displacement.index, direction, config.orderBlockBounds);
-  if (!ob) return wait("VALIDATING_ORDER_BLOCK_FAILED");
-  const confluence = {
-    lower: Math.max(sequence.fvg.lower, ob.lower),
-    upper: Math.min(sequence.fvg.upper, ob.upper)
-  };
-  if (!intersects(sequence.fvg, ob) || confluence.lower >= confluence.upper) {
-    return wait("FVG_ORDER_BLOCK_NOT_OVERLAPPING");
+  // The owner's first supplied model is sweep + MSS + displacement + FVG.
+  // An order block is an optional confluence, never a mandatory gate for this
+  // model. If a valid OB overlaps the FVG, use the overlap as a tighter zone;
+  // otherwise retain the FVG as the entry zone rather than rejecting the setup.
+  const ob = config.orderBlockBounds
+    ? detectOrderBlock(candles, sequence.displacement.index, direction, config.orderBlockBounds)
+    : null;
+  let entryZone = { lower: sequence.fvg.lower, upper: sequence.fvg.upper };
+  let orderBlockConfluence = false;
+  if (ob && intersects(sequence.fvg, ob)) {
+    const overlap = { lower: Math.max(sequence.fvg.lower, ob.lower),
+      upper: Math.min(sequence.fvg.upper, ob.upper) };
+    if (overlap.lower < overlap.upper) {
+      entryZone = overlap;
+      orderBlockConfluence = true;
+    }
   }
-  if (last.close < confluence.lower || last.close > confluence.upper) {
-    return wait("WAITING_FOR_FVG_ORDER_BLOCK_RETRACE", {
-      fvg: sequence.fvg, orderBlock: ob, entryZone: confluence
+  if (last.close < entryZone.lower || last.close > entryZone.upper) {
+    return wait("WAITING_FOR_FVG_RETRACE", {
+      fvg: sequence.fvg, orderBlock: ob, orderBlockConfluence, entryZone
     });
   }
 
@@ -148,9 +154,11 @@ function evaluateICTPdfModel(input = {}) {
 
   const sweepCandle = candles[sequence.sweep.index];
   if (!sweepCandle) return wait("SWEEP_CANDLE_MISSING");
+  // Structural stop is anchored to the originating sweep extreme as specified
+  // by the supplied model; OB bounds do not silently widen or redefine risk.
   const stop = direction === "BUY"
-    ? Math.min(sweepCandle.low, ob.lower) - config.stopBuffer
-    : Math.max(sweepCandle.high, ob.upper) + config.stopBuffer;
+    ? sweepCandle.low - config.stopBuffer
+    : sweepCandle.high + config.stopBuffer;
   const risk = direction === "BUY" ? last.close - stop : stop - last.close;
   const reward = direction === "BUY"
     ? context.draw.targetPrice - last.close
@@ -167,10 +175,11 @@ function evaluateICTPdfModel(input = {}) {
     stopPrice: stop, targetPrice: context.draw.targetPrice, targetType: context.draw.type || "DRAW_ON_LIQUIDITY",
     riskReward, premiumDiscount: pd.zone,
     confirmations: ["HTF_STRUCTURE_BIAS", "UNTAPPED_DRAW_ON_LIQUIDITY", "KILL_ZONE",
-      "LIQUIDITY_SWEEP", "MSS", "DISPLACEMENT", "FVG", "ORDER_BLOCK_CONFLUENCE",
-      "PREMIUM_DISCOUNT", "FVG_OB_RETRACE"],
+      "LIQUIDITY_SWEEP", "MSS", "DISPLACEMENT", "FVG", "PREMIUM_DISCOUNT",
+      "FVG_RETRACE", ...(orderBlockConfluence ? ["ORDER_BLOCK_CONFLUENCE"] : [])],
+    entryModel: "SWEEP_MSS_FVG",
     levels: { sweepLevel: sequence.sweep.level, sweepExtreme: direction === "BUY" ? sweepCandle.low : sweepCandle.high,
-      mssLevel: sequence.mss.level, fvg: sequence.fvg, orderBlock: ob, entryZone: confluence },
+      mssLevel: sequence.mss.level, fvg: sequence.fvg, orderBlock: ob, orderBlockConfluence, entryZone },
     eventTimestamps: { sweep: sequence.sweep.timestamp, mss: sequence.mss.timestamp,
       displacement: sequence.displacement.timestamp, fvg: sequence.fvg.timestamp,
       entry: last.timestamp },

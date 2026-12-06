@@ -47,7 +47,7 @@ function buildLiquidityPools(pivots, tolerance) {
   const pools = [];
   for (const pivot of pivots) {
     if (!pivot || !["HIGH", "LOW"].includes(pivot.type) || !Number.isFinite(pivot.price)) continue;
-    const match = pools.find((pool) => pool.type === pivot.type &&
+    const match = pools.find((pool) => pool.type === pivot.type && !pool.consumed &&
       Math.abs(pool.price - pivot.price) <= tolerance);
     if (match) {
       match.members += 1;
@@ -57,7 +57,7 @@ function buildLiquidityPools(pivots, tolerance) {
         pivot.confirmedAtIndex ?? pivot.index ?? -1);
     } else {
       pools.push({ type: pivot.type, price: pivot.price, members: 1,
-        timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1 });
+        timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1, consumed:false });
     }
   }
   return pools.filter((pool) => pool.members >= 2).map((pool) => ({
@@ -219,17 +219,19 @@ function deriveICTSequence(candles, config) {
 
   for (let i = 0; i < candles.length; i += 1) {
     // Only pivots confirmed strictly before this candle are available.
-    const availablePools = poolsAt(i);
+    const availablePools = poolsAt(i).filter(pool => !pool.consumed);
     const hits = [];
     for (const pool of availablePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
       if (detectLiquiditySweep(candles[i], pool.price, direction)) {
         hits.push({ direction, level: pool.price, type: pool.label,
-          timestamp: candles[i].timestamp, index: i });
+          timestamp: candles[i].timestamp, index: i, pool });
       }
     }
+    // Consume each swept pool once. New confirmed pivots start a fresh pool generation.
+    for (const hit of hits) hit.pool.consumed = true;
     const directions = [...new Set(hits.map(hit => hit.direction))];
-    if (hits.length && directions.length === 1) sweeps.push(...hits);
+    if (hits.length && directions.length === 1) sweeps.push(...hits.map(({pool, ...sweep}) => sweep));
     else if (directions.length > 1) sweeps.push({ ambiguous: true, timestamp: candles[i].timestamp, index: i });
   }
 

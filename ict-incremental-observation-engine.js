@@ -118,7 +118,7 @@ class IncrementalICTObservationEngine {
   }
 
   _advanceSequence(s, candle, index) {
-    if (s.status === "AMBIGUOUS" || s.fvgLifecycle?.status === "INVALIDATED") return;
+    if (s.status === "AMBIGUOUS") return;
     const sweepCandle = this.candles[s.sweep.index];
     if (index > s.sweep.index) {
       const breached = s.sweep.direction === "BUY"
@@ -131,6 +131,16 @@ class IncrementalICTObservationEngine {
         s.status = "INVALIDATED"; s.reason = "CLOSE_BEYOND_SWEEP_EXTREME";
         s.setupLifecycle = s.setupInvalidation;
       }
+    }
+    if (s.fvgLifecycle?.status === "INVALIDATED") {
+      if (s.setupInvalidation) {
+        s.setupLifecycle = s.setupInvalidation;
+        s.reason = s.setupInvalidation.reason;
+      } else {
+        const ageBars = index - s.fvg.index;
+        s.setupLifecycle = { status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars };
+      }
+      return;
     }
     if (!s.structuralPivot) return;
     if (!s.mss && index > s.sweep.index && this.candles[index - 1] &&

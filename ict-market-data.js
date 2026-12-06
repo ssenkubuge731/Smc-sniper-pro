@@ -197,7 +197,7 @@ function deriveICTSequence(candles, config) {
       confirmedPivots[nextPivot].confirmedAtIndex < currentIndex) {
       const pivot = confirmedPivots[nextPivot++];
       if (!pivot || !["HIGH", "LOW"].includes(pivot.type) || !Number.isFinite(pivot.price)) continue;
-      const match = poolState.find(pool => pool.type === pivot.type &&
+      const match = poolState.find(pool => pool.type === pivot.type && !pool.consumed &&
         Math.abs(pool.price - pivot.price) <= config.liquidityTolerance);
       if (match) {
         match.members += 1;
@@ -211,10 +211,7 @@ function deriveICTSequence(candles, config) {
           confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1, consumed:false });
       }
     }
-    return poolState.filter(pool => pool.members >= 2 && !pool.consumed).map(pool => ({
-      ...pool, timestamps: [...pool.timestamps],
-      label: pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
-    }));
+    return poolState.filter(pool => pool.members >= 2 && !pool.consumed);
   };
 
   for (let i = 0; i < candles.length; i += 1) {

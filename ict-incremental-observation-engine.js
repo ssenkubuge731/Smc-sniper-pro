@@ -216,8 +216,10 @@ class IncrementalICTObservationEngine {
         s.fvgLifecycle = { status:"INVALIDATED", reason:"FVG_CLOSE_BEYOND_FAR_EDGE",
           invalidatedAtIndex:index, invalidatedAt:candle.timestamp, inversion };
         const ageBars = index - s.fvg.index;
+        const stale = ageBars > this.config.maximumSetupAgeBars;
         s.setupLifecycle = s.setupInvalidation || {
-          status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars
+          status:stale ? "STALE" : "ACTIVE",
+          ...(stale ? { reason:"MAXIMUM_SETUP_AGE_EXCEEDED" } : {}), ageBars
         };
         s.status = "INVALIDATED";
         s.reason = s.setupInvalidation ? s.setupInvalidation.reason : "FVG_CLOSE_BEYOND_FAR_EDGE";

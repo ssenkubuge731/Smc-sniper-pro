@@ -7,6 +7,7 @@
 const { evaluateICTPdfModel } = require("./ict-pdf-model");
 const { simulateICTTrades } = require("./ict-trade-simulator");
 const { buildICTHTFContextSnapshots } = require("./ict-htf-context-builder");
+const { IncrementalICTObservationEngine } = require("./ict-incremental-observation-engine");
 
 const TIMEFRAME_MINUTES = Object.freeze({ M1: 1, M5: 5, M15: 15, M30: 30, H1: 60 });
 function evaluationStepBars(timeframe, intervalMinutes) {
@@ -129,14 +130,41 @@ function runICTPdfHistoricalReplay(input={}) {
   const contextSnapshots=resolved.snapshots;
   const stepBars=evaluationStepBars(timeframe,input.evaluationInterval);
   const signals=[], observations=[];
-  let contextCursor=0, lastSetupKey=null;
+  let contextCursor=0, lastSetupKey=null, processed=0;
+  let activeSnapshotIndex=-1, contextTapped=false, tapScanIndex=0;
+  const engine = new IncrementalICTObservationEngine(config);
+
   for(let end=9;end<=candles.length;end+=stepBars) {
-    const prefix=candles.slice(0,end), now=prefix[prefix.length-1].timestamp;
+    // Feed only newly closed bars; no historical prefix is rescanned by the
+    // observation engine and no future candle is exposed to the model gate.
+    while(processed < end) {
+      engine.append(candles[processed]);
+      processed += 1;
+    }
+    const now=candles[end-1].timestamp;
     while(contextCursor+1<contextSnapshots.length &&
       Date.parse(contextSnapshots[contextCursor+1].asOfTimestamp)<=now) contextCursor++;
     const snapshot=contextSnapshots[contextCursor];
     if(Date.parse(snapshot.asOfTimestamp)>now) continue;
-    const result=evaluateICTPdfModel({instrument,mode,timeframe,candles:prefix,context:snapshot.context,config});
+
+    if(activeSnapshotIndex !== contextCursor) {
+      activeSnapshotIndex = contextCursor;
+      contextTapped = false;
+      const asOf = Date.parse(snapshot.asOfTimestamp);
+      while(tapScanIndex < end && candles[tapScanIndex].timestamp <= asOf) tapScanIndex++;
+    }
+    const target=snapshot.context.draw.targetPrice;
+    const direction=snapshot.context.structureBias;
+    while(tapScanIndex < end) {
+      const candle=candles[tapScanIndex++];
+      if(direction === "BUY" ? candle.high >= target : candle.low <= target) contextTapped=true;
+    }
+    const contextAvailabilityError=contextTapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null;
+    const result=evaluateICTPdfModel({
+      instrument,mode,timeframe,candles,endIndex:end,context:snapshot.context,config,
+      prevalidated:true,precomputedObservations:engine.snapshot(),
+      contextAvailabilityError
+    });
     observations.push({candleIndex:end-1,timestamp:now,contextAsOf:snapshot.asOfTimestamp,
       signal:result.signal,reason:result.reason});
     if(result.signal!=="BUY" && result.signal!=="SELL") continue;
@@ -156,7 +184,8 @@ function runICTPdfHistoricalReplay(input={}) {
       contextSnapshots:contextSnapshots.length,contextSource:resolved.source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
     evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
-    signalCount:signals.length,diagnostics,observations,signals,simulation};
+    signalCount:signals.length,diagnostics,observations,signals,simulation,
+    processing:{mode:"INCREMENTAL_CANDLE_BY_CANDLE",...engine.snapshot().work}};
 }
 
 module.exports={TIMEFRAME_MINUTES,evaluationStepBars,resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,runICTPdfHistoricalReplay};

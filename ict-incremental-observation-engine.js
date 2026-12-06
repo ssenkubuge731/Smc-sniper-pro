@@ -19,6 +19,7 @@ class IncrementalICTObservationEngine {
     this.poolState = [];
     this.pendingPoolPivots = [];
     this.sequences = [];
+    this.activeSequences = [];
     this.previousCandle = null;
     this.lastError = null;
     this.work = { candlesProcessed: 0, pivotWindowsChecked: 0, activeSetupsUpdated: 0 };
@@ -40,9 +41,19 @@ class IncrementalICTObservationEngine {
       this._addPivotToPools(this.pendingPoolPivots.shift());
     }
 
-    // Existing setups are updated only with this newly closed candle.
-    for (const sequence of this.sequences) this._advanceSequence(sequence, candle, index);
-    this.work.activeSetupsUpdated += this.sequences.length;
+    // Only setups with a confirmed pre-sweep structural pivot can progress.
+    // Ambiguous and structure-less sweeps remain in the audit history but are
+    // not revisited on every later candle.
+    const nextActive = [];
+    for (const sequence of this.activeSequences) {
+      this._advanceSequence(sequence, candle, index);
+      if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
+          ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
+        nextActive.push(sequence);
+      }
+    }
+    this.activeSequences = nextActive;
+    this.work.activeSetupsUpdated += nextActive.length;
 
     // A pivot at p is not knowable until p + lookback closes.
     const lookback = this.config.swingLookback;
@@ -88,11 +99,15 @@ class IncrementalICTObservationEngine {
           structuralPivot = pivot;
         }
       }
-      this.sequences.push(structuralPivot
-        ? { status:"WAITING_FOR_MSS", reason:"WAITING_FOR_MSS", sweep,
-            structuralPivot, mss:null, displacement:null, fvg:null }
-        : { status:"WAITING_FOR_MSS", reason:"NO_PRE_SWEEP_STRUCTURE", sweep,
-            structuralPivot:null, mss:null, displacement:null, fvg:null });
+      if (structuralPivot) {
+        const sequence = { status:"WAITING_FOR_MSS", reason:"WAITING_FOR_MSS", sweep,
+          structuralPivot, mss:null, displacement:null, fvg:null };
+        this.sequences.push(sequence);
+        this.activeSequences.push(sequence);
+      } else {
+        this.sequences.push({ status:"WAITING_FOR_MSS", reason:"NO_PRE_SWEEP_STRUCTURE", sweep,
+          structuralPivot:null, mss:null, displacement:null, fvg:null });
+      }
     } else if (hits.length > 1) {
       this.sequences.push({ status:"AMBIGUOUS", reason:"AMBIGUOUS_MULTIPLE_SWEEPS",
         sweep:null, mss:null, displacement:null, fvg:null });

@@ -204,7 +204,7 @@ class IncrementalICTObservationEngine {
       confirmedAtIndex:p.confirmedAtIndex,
       label:p.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW" }));
     const sequences = this.sequences.map(s => {
-      const { structuralPivot, ...publicSequence } = s;
+      const { structuralPivot, setupInvalidation, ...publicSequence } = s;
       return { ...publicSequence };
     });
     return {

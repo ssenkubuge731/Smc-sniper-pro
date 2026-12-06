@@ -5,6 +5,7 @@ on:
       - review/ict-online-tester-render-20261205
       - review/ict-january-replay-optimization-20261206
       - review/ict-incremental-replay-engine-20261206
+      - review/ict-model-gates-fix-20261206
   workflow_dispatch:
 jobs:
   replay:

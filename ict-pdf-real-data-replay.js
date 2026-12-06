@@ -103,7 +103,9 @@ function runICTJanuaryRealDataReplay(csvText,config){
       instrument:"XAUUSD",mode:config.mode,timeframe:plan.entry,candles:entryCandles,
       contextSnapshots:snapshots.snapshots,
       htfTimeframe:plan.context,
-      config:config.model,costs:config.costs,evaluationInterval:config.evaluationInterval
+      config:config.model,costs:config.costs,evaluationInterval:config.evaluationInterval,
+      // Keep the full per-sweep audit focused on the blocked M5/H1 combination.
+      includeSetupTrace:plan.entry==="M5" && plan.context==="H1"
     });
     reports.push({entryTimeframe:plan.entry,contextTimeframe:plan.context,...replay});
   }

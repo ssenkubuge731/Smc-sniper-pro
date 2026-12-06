@@ -31,6 +31,11 @@
         "name": "London",
         "start": "02:00",
         "end": "05:00"
+      },
+      {
+        "name": "New York",
+        "start": "07:00",
+        "end": "10:00"
       }
     ],
     "minimumRiskReward": 2,

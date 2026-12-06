@@ -50,8 +50,11 @@ class IncrementalICTObservationEngine {
     for (const sequence of this.activeSequences) {
       this._advanceSequence(sequence, candle, index);
       this._syncEligibleSequence(sequence);
+      // Keep FVG-invalidated but merely stale setups in the lifecycle list so
+      // their ageBars audit stays equal to full-prefix recomputation. A setup
+      // invalidated by its sweep extreme is terminal and can be retired.
       if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
-          ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
+          sequence.setupLifecycle?.status === "INVALIDATED")) {
         nextActive.push(sequence);
       }
     }
@@ -92,8 +95,11 @@ class IncrementalICTObservationEngine {
           timestamp:candle.timestamp, index });
       }
     }
-    if (hits.length === 1) {
-      const sweep = hits[0];
+    const directions = [...new Set(hits.map(hit => hit.direction))];
+    // Several pools on the same side can be raided by one candle. Keep each
+    // pool as its own candidate; ambiguity is reserved for opposing-side hits.
+    const candidateSweeps = hits.length && directions.length === 1 ? hits : [];
+    for (const sweep of candidateSweeps) {
       const oppositeType = sweep.direction === "BUY" ? "HIGH" : "LOW";
       let structuralPivot = null;
       for (const pivot of this.pivots) {
@@ -111,7 +117,8 @@ class IncrementalICTObservationEngine {
         this.sequences.push({ status:"WAITING_FOR_MSS", reason:"NO_PRE_SWEEP_STRUCTURE", sweep,
           structuralPivot:null, mss:null, displacement:null, fvg:null });
       }
-    } else if (hits.length > 1) {
+    }
+    if (directions.length > 1) {
       this.sequences.push({ status:"AMBIGUOUS", reason:"AMBIGUOUS_MULTIPLE_SWEEPS",
         sweep:null, mss:null, displacement:null, fvg:null });
     }
@@ -170,7 +177,9 @@ class IncrementalICTObservationEngine {
         s.reason = s.setupInvalidation.reason;
       } else {
         const ageBars = index - s.fvg.index;
-        s.setupLifecycle = { status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars };
+        const stale = ageBars > this.config.maximumSetupAgeBars;
+        s.setupLifecycle = { status:stale ? "STALE" : "ACTIVE",
+          ...(stale ? { reason:"MAXIMUM_SETUP_AGE_EXCEEDED" } : {}), ageBars };
       }
       return;
     }
@@ -210,8 +219,10 @@ class IncrementalICTObservationEngine {
         s.fvgLifecycle = { status:"INVALIDATED", reason:"FVG_CLOSE_BEYOND_FAR_EDGE",
           invalidatedAtIndex:index, invalidatedAt:candle.timestamp, inversion };
         const ageBars = index - s.fvg.index;
+        const stale = ageBars > this.config.maximumSetupAgeBars;
         s.setupLifecycle = s.setupInvalidation || {
-          status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars
+          status:stale ? "STALE" : "ACTIVE",
+          ...(stale ? { reason:"MAXIMUM_SETUP_AGE_EXCEEDED" } : {}), ageBars
         };
         s.status = "INVALIDATED";
         s.reason = s.setupInvalidation ? s.setupInvalidation.reason : "FVG_CLOSE_BEYOND_FAR_EDGE";
@@ -233,7 +244,9 @@ class IncrementalICTObservationEngine {
         return;
       }
       const ageBars = index - s.fvg.index;
-      s.setupLifecycle = { status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars };
+      const stale = ageBars > this.config.maximumSetupAgeBars;
+      s.setupLifecycle = { status:stale ? "STALE" : "ACTIVE",
+        ...(stale ? { reason:"MAXIMUM_SETUP_AGE_EXCEEDED" } : {}), ageBars };
       if (s.setupLifecycle.status === "STALE") {
         s.status = "STALE"; s.reason = "MAXIMUM_SETUP_AGE_EXCEEDED";
       } else if (s.fvgLifecycle.status === "FULLY_MITIGATED") {

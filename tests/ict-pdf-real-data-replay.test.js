@@ -1,6 +1,8 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
 const {aggregateM1Candles,auditICTRawData,validateResearchConfig,REPLAY_PLAN}=require("../ict-pdf-real-data-replay");
 
 function m1(count,start=Date.UTC(2025,0,1)){
@@ -44,4 +46,12 @@ test("audits real-data timeframe coverage without removing flat candles",()=>{
  assert.equal(audit.raw.flatCandles,0);
  assert.equal(audit.raw.flatCandlesRetained,true);
  assert.deepEqual(audit.resampled.map(x=>x.completeCandles),[60,12,4,2,1,0,0]);
+});
+
+
+test("January ICT research replay includes Asia, London, and New York kill zones",()=>{
+ const config=JSON.parse(fs.readFileSync(path.join(__dirname,"../ict-pdf-january-2025-research-config.json"),"utf8"));
+ assert.equal(config.model.sessionTimezone,"America/New_York");
+ assert.deepEqual(config.model.killZoneWindows.map(x=>x.name),["Asia","London","New York"]);
+ assert.deepEqual(config.model.killZoneWindows[2],{name:"New York",start:"07:00",end:"10:00"});
 });

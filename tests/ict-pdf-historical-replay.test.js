@@ -131,3 +131,21 @@ test("compact incremental snapshot exposes only the newest eligible setup", () =
  assert.deepEqual(compact.sequences,eligible.length?[eligible[eligible.length-1]]:[]);
  assert.deepEqual(compact.latestSequence,full.latestSequence);
 });
+
+
+test("replay records evaluations before the first causal HTF snapshot instead of silently skipping them",()=>{
+ const future="2025-01-01T00:20:00.000Z";
+ const input={...base,contextSnapshots:[{asOfTimestamp:future,context:{asOfTimestamp:future}}]};
+ const replay=runICTPdfHistoricalReplay(input);
+ assert.equal(replay.ok,true);
+ assert.equal(replay.data.unavailableContextEvaluations,replay.observationCount);
+ assert.ok(replay.observations.every(x=>x.reason==="NO_CAUSAL_HTF_CONTEXT_AVAILABLE"));
+ assert.equal(replay.diagnostics.stageCounts.context,replay.observationCount);
+});
+
+test("optional setup trace is explicit and omitted by default",()=>{
+ const ordinary=runICTPdfHistoricalReplay(base);
+ const traced=runICTPdfHistoricalReplay({...base,includeSetupTrace:true});
+ assert.equal(Object.hasOwn(ordinary,"setupTrace"),false);
+ assert.ok(Array.isArray(traced.setupTrace));
+});

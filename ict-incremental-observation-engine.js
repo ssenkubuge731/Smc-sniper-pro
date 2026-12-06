@@ -1,0 +1,209 @@
+/**
+ * Incremental ICT observation engine.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
+ *
+ * Processes each closed candle once. Pivots become visible only at their
+ * confirmation bar; sweeps use only pools already available before that bar.
+ */
+"use strict";
+const {
+  validCandle, detectLiquiditySweep, detectMSS, detectDisplacement,
+  detectFVG, detectIFVG, classifyFVGInteraction
+} = require("./ict-engine");
+
+class IncrementalICTObservationEngine {
+  constructor(config = {}) {
+    this.config = config;
+    this.candles = [];
+    this.pivots = [];
+    this.poolState = [];
+    this.sequences = [];
+    this.previousCandle = null;
+    this.lastError = null;
+    this.work = { candlesProcessed: 0, pivotWindowsChecked: 0, activeSetupsUpdated: 0 };
+  }
+
+  append(candle) {
+    if (!validCandle(candle) || !Number.isFinite(candle.timestamp)) {
+      this.lastError = "INVALID_CANDLE_SERIES";
+      return this.snapshot();
+    }
+    const index = this.candles.length;
+    if (this.previousCandle && candle.timestamp <= this.previousCandle.timestamp) {
+      this.lastError = "CANDLES_NOT_CHRONOLOGICAL";
+      return this.snapshot();
+    }
+    this.candles.push(candle);
+    this.work.candlesProcessed += 1;
+
+    // Existing setups are updated only with this newly closed candle.
+    for (const sequence of this.sequences) this._advanceSequence(sequence, candle, index);
+    this.work.activeSetupsUpdated += this.sequences.length;
+
+    // A pivot at p is not knowable until p + lookback closes.
+    const lookback = this.config.swingLookback;
+    if (Number.isInteger(lookback) && lookback >= 1 && index >= 2 * lookback) {
+      const pivotIndex = index - lookback;
+      const candidate = this.candles[pivotIndex];
+      let isHigh = true, isLow = true;
+      for (let j = pivotIndex - lookback; j <= pivotIndex + lookback; j += 1) {
+        if (j === pivotIndex) continue;
+        if (candidate.high <= this.candles[j].high) isHigh = false;
+        if (candidate.low >= this.candles[j].low) isLow = false;
+      }
+      this.work.pivotWindowsChecked += 1;
+      if (isHigh) this._addPivot({ type:"HIGH", price:candidate.high,
+        timestamp:candidate.timestamp, index:pivotIndex, confirmedAtIndex:index });
+      if (isLow) this._addPivot({ type:"LOW", price:candidate.low,
+        timestamp:candidate.timestamp, index:pivotIndex, confirmedAtIndex:index });
+    }
+
+    // Strictly earlier confirmations only: a pivot confirmed on this candle
+    // cannot be swept by this same candle.
+    const pools = this.poolState.filter(p => p.members >= 2);
+    const hits = [];
+    for (const pool of pools) {
+      const direction = pool.type === "LOW" ? "BUY" : "SELL";
+      if (detectLiquiditySweep(candle, pool.price, direction)) {
+        hits.push({ direction, level:pool.price, type:pool.type === "HIGH"
+          ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY",
+          timestamp:candle.timestamp, index });
+      }
+    }
+    if (hits.length === 1) {
+      const sweep = hits[0];
+      const oppositeType = sweep.direction === "BUY" ? "HIGH" : "LOW";
+      let structuralPivot = null;
+      for (const pivot of this.pivots) {
+        if (pivot.type === oppositeType && pivot.confirmedAtIndex < index &&
+            (!structuralPivot || pivot.confirmedAtIndex > structuralPivot.confirmedAtIndex)) {
+          structuralPivot = pivot;
+        }
+      }
+      this.sequences.push(structuralPivot
+        ? { status:"WAITING_FOR_MSS", reason:"WAITING_FOR_MSS", sweep,
+            structuralPivot, mss:null, displacement:null, fvg:null }
+        : { status:"WAITING_FOR_MSS", reason:"NO_PRE_SWEEP_STRUCTURE", sweep,
+            structuralPivot:null, mss:null, displacement:null, fvg:null });
+    } else if (hits.length > 1) {
+      this.sequences.push({ status:"AMBIGUOUS", reason:"AMBIGUOUS_MULTIPLE_SWEEPS",
+        sweep:null, mss:null, displacement:null, fvg:null });
+    }
+    this.previousCandle = candle;
+    this.lastError = null;
+    return this.snapshot();
+  }
+
+  _addPivot(pivot) {
+    this.pivots.push(pivot);
+    const tolerance = this.config.liquidityTolerance;
+    const match = this.poolState.find(p => p.type === pivot.type &&
+      Math.abs(p.price - pivot.price) <= tolerance);
+    if (match) {
+      match.members += 1;
+      match.price = (match.price * (match.members - 1) + pivot.price) / match.members;
+      match.timestamps.push(pivot.timestamp);
+      match.confirmedAtIndex = Math.max(match.confirmedAtIndex, pivot.confirmedAtIndex);
+    } else {
+      this.poolState.push({ type:pivot.type, price:pivot.price, members:1,
+        timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex });
+    }
+  }
+
+  _advanceSequence(s, candle, index) {
+    if (s.status === "AMBIGUOUS" || s.status === "INVALIDATED" || s.status === "STALE" ||
+        s.status === "FULLY_MITIGATED") return;
+    const sweepCandle = this.candles[s.sweep.index];
+    if (index > s.sweep.index) {
+      const breached = s.sweep.direction === "BUY"
+        ? candle.close < sweepCandle.low : candle.close > sweepCandle.high;
+      if (breached) {
+        s.status = "INVALIDATED"; s.reason = "CLOSE_BEYOND_SWEEP_EXTREME";
+        s.setupLifecycle = { status:"INVALIDATED", reason:s.reason,
+          invalidatedAtIndex:index, invalidatedAt:candle.timestamp };
+        return;
+      }
+    }
+    if (!s.structuralPivot) return;
+    if (!s.mss && index > s.sweep.index && this.candles[index - 1] &&
+        detectMSS(this.candles[index - 1], candle, s.structuralPivot.price, s.sweep.direction)) {
+      s.mss = { direction:s.sweep.direction, level:s.structuralPivot.price,
+        timestamp:candle.timestamp, index };
+      s.status = "WAITING_FOR_DISPLACEMENT"; s.reason = "WAITING_FOR_DISPLACEMENT";
+      return;
+    }
+    if (s.mss && !s.displacement && index > s.mss.index &&
+        detectDisplacement(candle, s.sweep.direction, this.config.displacementBodyRatio,
+          this.config.minimumDisplacementRange)) {
+      s.displacement = { direction:s.sweep.direction, timestamp:candle.timestamp, index };
+      s.status = "WAITING_FOR_FVG"; s.reason = "WAITING_FOR_DIRECTIONAL_FVG";
+      return;
+    }
+    if (s.displacement && !s.fvg && index > s.displacement.index && index >= 2) {
+      const gap = detectFVG(this.candles.slice(index - 2, index + 1));
+      if (gap && gap.direction === s.sweep.direction) {
+        s.fvg = { ...gap, timestamp:candle.timestamp, index };
+        s.fvgLifecycle = { status:"FRESH", lastTouchedIndex:null, lastTouchedAt:null };
+        s.setupLifecycle = { status:"ACTIVE", ageBars:0 };
+        s.status = "FVG_FRESH"; s.reason = "FVG_FRESH_UNMITIGATED";
+      }
+      return;
+    }
+    if (s.fvg && index > s.fvg.index) {
+      const inversion = detectIFVG(s.fvg, candle);
+      if (inversion) {
+        s.status = "INVALIDATED"; s.reason = "FVG_CLOSE_BEYOND_FAR_EDGE";
+        s.fvgLifecycle = { status:"INVALIDATED", reason:s.reason,
+          invalidatedAtIndex:index, invalidatedAt:candle.timestamp, inversion };
+        return;
+      }
+      const interaction = classifyFVGInteraction(s.fvg, candle);
+      if (interaction === "FULLY_FILLED") {
+        s.fvgLifecycle.status = "FULLY_MITIGATED";
+        s.fvgLifecycle.lastTouchedIndex = index;
+        s.fvgLifecycle.lastTouchedAt = candle.timestamp;
+      } else if (interaction === "PARTIALLY_MITIGATED" && s.fvgLifecycle.status === "FRESH") {
+        s.fvgLifecycle.status = "PARTIALLY_MITIGATED";
+        s.fvgLifecycle.lastTouchedIndex = index;
+        s.fvgLifecycle.lastTouchedAt = candle.timestamp;
+      }
+      const ageBars = index - s.fvg.index;
+      s.setupLifecycle = { status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars };
+      if (s.setupLifecycle.status === "STALE") {
+        s.status = "STALE"; s.reason = "MAXIMUM_SETUP_AGE_EXCEEDED";
+      } else if (s.fvgLifecycle.status === "FULLY_MITIGATED") {
+        s.status = "FULLY_MITIGATED"; s.reason = "FVG_FULLY_MITIGATED";
+      } else if (s.fvgLifecycle.status === "PARTIALLY_MITIGATED") {
+        s.status = "PARTIALLY_MITIGATED"; s.reason = "FVG_PARTIALLY_MITIGATED";
+      }
+    }
+  }
+
+  snapshot() {
+    const pools = this.poolState.filter(p => p.members >= 2).map(p => ({
+      ...p, timestamps:[...p.timestamps],
+      label:p.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
+    }));
+    const clustered = pools;
+    const singles = this.pivots.filter(p => !clustered.some(pool =>
+      pool.type === p.type && Math.abs(pool.price - p.price) <= this.config.liquidityTolerance
+    )).map(p => ({ type:p.type, price:p.price, members:1, timestamps:[p.timestamp],
+      confirmedAtIndex:p.confirmedAtIndex,
+      label:p.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW" }));
+    const sequences = this.sequences.map(s => {
+      const { structuralPivot, ...publicSequence } = s;
+      return { ...publicSequence };
+    });
+    return {
+      confirmedPivots:this.pivots.map(p => ({...p})),
+      liquidityPools:clustered,
+      liquidityLevels:[...clustered, ...singles],
+      sequences,
+      latestSequence:sequences[sequences.length - 1] || null,
+      work:{...this.work},
+      error:this.lastError
+    };
+  }
+}
+
+module.exports = { IncrementalICTObservationEngine };

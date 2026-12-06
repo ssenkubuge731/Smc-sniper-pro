@@ -311,9 +311,24 @@ function deriveICTSequence(candles, config) {
   }
 
   const latestSequence = sequences[sequences.length - 1] || null;
-  const liquidityPools = poolState.filter(pool => pool.members >= 2).map(pool => ({
-    ...pool, timestamps:[...pool.timestamps],
-    label:pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
+  // The final closed candle may confirm pivots for display, but those pivots
+  // were deliberately unavailable to that candle's own sweep detection.
+  const displayPools = poolState.map(pool => ({ ...pool, timestamps:[...pool.timestamps] }));
+  for (const pivot of confirmedPivots.filter(p => p.confirmedAtIndex === candles.length - 1)) {
+    const match = displayPools.find(pool => pool.type === pivot.type && !pool.consumed &&
+      Math.abs(pool.price - pivot.price) <= config.liquidityTolerance);
+    if (match) {
+      match.members += 1;
+      match.price = (match.price * (match.members - 1) + pivot.price) / match.members;
+      match.timestamps.push(pivot.timestamp);
+      match.confirmedAtIndex = Math.max(match.confirmedAtIndex, pivot.confirmedAtIndex);
+    } else {
+      displayPools.push({ type:pivot.type, price:pivot.price, members:1,
+        timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex, consumed:false });
+    }
+  }
+  const liquidityPools = displayPools.filter(pool => pool.members >= 2).map(pool => ({
+    ...pool, label:pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
   }));
   const availablePivots = confirmedPivots.filter(pivot => pivot.confirmedAtIndex < candles.length);
   const singles = availablePivots.filter(pivot => !liquidityPools.some(pool =>

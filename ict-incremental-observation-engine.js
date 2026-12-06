@@ -92,8 +92,11 @@ class IncrementalICTObservationEngine {
           timestamp:candle.timestamp, index });
       }
     }
-    if (hits.length === 1) {
-      const sweep = hits[0];
+    const directions = [...new Set(hits.map(hit => hit.direction))];
+    // Several pools on the same side can be raided by one candle. Keep each
+    // pool as its own candidate; ambiguity is reserved for opposing-side hits.
+    const candidateSweeps = hits.length && directions.length === 1 ? hits : [];
+    for (const sweep of candidateSweeps) {
       const oppositeType = sweep.direction === "BUY" ? "HIGH" : "LOW";
       let structuralPivot = null;
       for (const pivot of this.pivots) {
@@ -111,7 +114,8 @@ class IncrementalICTObservationEngine {
         this.sequences.push({ status:"WAITING_FOR_MSS", reason:"NO_PRE_SWEEP_STRUCTURE", sweep,
           structuralPivot:null, mss:null, displacement:null, fvg:null });
       }
-    } else if (hits.length > 1) {
+    }
+    if (directions.length > 1) {
       this.sequences.push({ status:"AMBIGUOUS", reason:"AMBIGUOUS_MULTIPLE_SWEEPS",
         sweep:null, mss:null, displacement:null, fvg:null });
     }

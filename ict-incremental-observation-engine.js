@@ -198,7 +198,8 @@ class IncrementalICTObservationEngine {
       label:p.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
     }));
     const clustered = pools;
-    const singles = this.pivots.filter(p => !clustered.some(pool =>
+    const availablePivots = this.pivots.filter(p => p.confirmedAtIndex < this.candles.length);
+    const singles = availablePivots.filter(p => !clustered.some(pool =>
       pool.type === p.type && Math.abs(pool.price - p.price) <= this.config.liquidityTolerance
     )).map(p => ({ type:p.type, price:p.price, members:1, timestamps:[p.timestamp],
       confirmedAtIndex:p.confirmedAtIndex,

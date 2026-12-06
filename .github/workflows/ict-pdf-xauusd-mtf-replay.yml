@@ -3,11 +3,12 @@ on:
   push:
     branches:
       - review/ict-online-tester-render-20261205
+      - review/ict-january-replay-optimization-20261206
   workflow_dispatch:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

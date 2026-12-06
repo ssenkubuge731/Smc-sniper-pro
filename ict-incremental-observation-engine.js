@@ -229,19 +229,30 @@ class IncrementalICTObservationEngine {
 
   snapshot(options = {}) {
     if (options.compact === true) {
-      const sequences = this.sequences
-        .filter(s => s.sweep && s.mss && s.displacement && s.fvg &&
-          ["FVG_FRESH", "PARTIALLY_MITIGATED"].includes(s.status))
-        .map(s => {
-          const { structuralPivot, setupInvalidation, ...publicSequence } = s;
-          return { ...publicSequence };
-        });
-      const last = this.sequences[this.sequences.length - 1] || null;
-      if (last) {
-        const { structuralPivot, setupInvalidation, ...publicLast } = last;
-        return { sequences, latestSequence:{...publicLast}, work:{...this.work}, error:this.lastError };
+      // The PDF model only needs the newest eligible complete sequence.
+      // Returning every historical sequence here made each replay checkpoint
+      // copy/filter the full setup history (quadratic work across the replay).
+      let latestEligible = null;
+      for (let i = this.sequences.length - 1; i >= 0; i -= 1) {
+        const s = this.sequences[i];
+        if (s.sweep && s.mss && s.displacement && s.fvg &&
+            ["FVG_FRESH", "PARTIALLY_MITIGATED"].includes(s.status)) {
+          latestEligible = s;
+          break;
+        }
       }
-      return { sequences, latestSequence:null, work:{...this.work}, error:this.lastError };
+      const last = this.sequences[this.sequences.length - 1] || null;
+      const expose = (sequence) => {
+        if (!sequence) return null;
+        const { structuralPivot, setupInvalidation, ...publicSequence } = sequence;
+        return { ...publicSequence };
+      };
+      return {
+        sequences: latestEligible ? [expose(latestEligible)] : [],
+        latestSequence: expose(last),
+        work:{...this.work},
+        error:this.lastError
+      };
     }
     // Include pivots confirmed by the latest closed candle in the displayed
     // liquidity map, but do not let them participate in that candle's sweep.

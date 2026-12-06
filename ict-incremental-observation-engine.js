@@ -123,10 +123,13 @@ class IncrementalICTObservationEngine {
     if (index > s.sweep.index) {
       const breached = s.sweep.direction === "BUY"
         ? candle.close < sweepCandle.low : candle.close > sweepCandle.high;
-      if (breached) {
-        s.status = "INVALIDATED"; s.reason = "CLOSE_BEYOND_SWEEP_EXTREME";
-        s.setupLifecycle = { status:"INVALIDATED", reason:s.reason,
+      if (breached && !s.setupInvalidation) {
+        s.setupInvalidation = { status:"INVALIDATED", reason:"CLOSE_BEYOND_SWEEP_EXTREME",
           invalidatedAtIndex:index, invalidatedAt:candle.timestamp };
+      }
+      if (breached && s.fvg) {
+        s.status = "INVALIDATED"; s.reason = "CLOSE_BEYOND_SWEEP_EXTREME";
+        s.setupLifecycle = s.setupInvalidation;
         return;
       }
     }
@@ -150,8 +153,12 @@ class IncrementalICTObservationEngine {
       if (gap && gap.direction === s.sweep.direction) {
         s.fvg = { ...gap, timestamp:candle.timestamp, index };
         s.fvgLifecycle = { status:"FRESH", lastTouchedIndex:null, lastTouchedAt:null };
-        s.setupLifecycle = { status:"ACTIVE", ageBars:0 };
-        s.status = "FVG_FRESH"; s.reason = "FVG_FRESH_UNMITIGATED";
+        s.setupLifecycle = s.setupInvalidation || { status:"ACTIVE", ageBars:0 };
+        if (s.setupInvalidation) {
+          s.status = "INVALIDATED"; s.reason = s.setupInvalidation.reason;
+        } else {
+          s.status = "FVG_FRESH"; s.reason = "FVG_FRESH_UNMITIGATED";
+        }
       }
       return;
     }

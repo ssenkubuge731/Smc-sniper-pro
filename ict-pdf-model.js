@@ -39,17 +39,20 @@ function validateContextAvailability(candles, context, endIndex = candles?.lengt
   if (!Array.isArray(candles) || !candles.length || !validContext(context)) {
     return "CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED";
   }
+  const activeLength = Math.min(candles.length, Number.isInteger(endIndex) ? endIndex : candles.length);
+  if (activeLength < 1) return "CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED";
   const asOf = normalizeTimestamp(context.asOfTimestamp);
-  const activeLength = Math.min(candles.length, Number.isInteger(endIndex) ? endIndex : candles.length);\n  if (activeLength < 1) return "CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED";\n  const lastTime = normalizeTimestamp(candles[activeLength - 1].timestamp);
+  const lastTime = normalizeTimestamp(candles[activeLength - 1].timestamp);
   if (asOf > lastTime) return "HTF_CONTEXT_FROM_FUTURE";
   const direction = context.structureBias;
-  const tapped = candles.some(c => {
-    if (normalizeTimestamp(c.timestamp) <= asOf) return false;
-    return direction === "BUY"
-      ? c.high >= context.draw.targetPrice
-      : c.low <= context.draw.targetPrice;
-  });
-  return tapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null;
+  for (let i = 0; i < activeLength; i += 1) {
+    const candle = candles[i];
+    if (normalizeTimestamp(candle.timestamp) <= asOf) continue;
+    if (direction === "BUY" ? candle.high >= context.draw.targetPrice : candle.low <= context.draw.targetPrice) {
+      return "DRAW_ON_LIQUIDITY_ALREADY_TAPPED";
+    }
+  }
+  return null;
 }
 
 function evaluateICTPdfModel(input = {}) {
@@ -58,12 +61,15 @@ function evaluateICTPdfModel(input = {}) {
   const allowedTimeframes = { scalping: ["M1", "M5"], intraday: ["M1", "M5", "M15", "M30", "H1"] };
   if (!allowedTimeframes[mode]) return wait("UNSUPPORTED_MODE");
   if (!allowedTimeframes[mode].includes(timeframe)) return wait("TIMEFRAME_NOT_ALLOWED");
-  if (!Array.isArray(candles) || candles.length < 8 ||
-      !candles.every(c => validCandle(c) && Number.isFinite(c.timestamp))) {
+  const activeLength = Number.isInteger(input.endIndex) ? input.endIndex : candles?.length;
+  if (!Array.isArray(candles) || !Number.isInteger(activeLength) || activeLength < 8 || activeLength > candles.length) {
     return wait("INVALID_CANDLE_SERIES");
   }
-  for (let i = 1; i < candles.length; i++) {
-    if (candles[i].timestamp <= candles[i - 1].timestamp) return wait("CANDLES_NOT_CHRONOLOGICAL");
+  if (input.prevalidated !== true) {
+    for (let i = 0; i < activeLength; i += 1) {
+      if (!validCandle(candles[i]) || !Number.isFinite(candles[i].timestamp)) return wait("INVALID_CANDLE_SERIES");
+      if (i && candles[i].timestamp <= candles[i - 1].timestamp) return wait("CANDLES_NOT_CHRONOLOGICAL");
+    }
   }
   if (!validContext(context)) return wait("CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED");
 
@@ -80,7 +86,9 @@ function evaluateICTPdfModel(input = {}) {
     return wait("INVALID_PDF_MODEL_CONFIGURATION");
   }
 
-  const observed = input.precomputedObservations\n    ? { signal:"WAIT", observations:input.precomputedObservations, reason:input.precomputedObservations.latestSequence?.reason || "NO_CONFIRMED_LIQUIDITY_SWEEP" }\n    : analyzeICTCandles({ instrument, mode, timeframe, candles:activeLength === candles.length ? candles : candles.slice(0, activeLength), config });
+  const observed = input.precomputedObservations
+    ? { signal:"WAIT", observations:input.precomputedObservations, reason:input.precomputedObservations.latestSequence?.reason || "NO_CONFIRMED_LIQUIDITY_SWEEP" }
+    : analyzeICTCandles({ instrument, mode, timeframe, candles:activeLength === candles.length ? candles : candles.slice(0, activeLength), config });
   if (observed.signal !== "WAIT" || observed.reason === "UNSUPPORTED_MODE" ||
       observed.reason === "TIMEFRAME_NOT_ALLOWED") return wait(observed.reason);
   const sequences = observed.observations?.sequences || [];
@@ -91,13 +99,14 @@ function evaluateICTPdfModel(input = {}) {
     { observations: observed.observations || null });
 
   const direction = context.structureBias;
-  const contextAvailabilityError = input.contextAvailabilityError ||\n    validateContextAvailability(candles, context, activeLength);
+  const contextAvailabilityError = input.contextAvailabilityError ||
+    validateContextAvailability(candles, context, activeLength);
   if (contextAvailabilityError) return wait(contextAvailabilityError);
   if (sequence.sweep.direction !== direction || context.draw.direction !== direction) {
     return wait("DRAW_AND_SWEEP_DIRECTION_CONFLICT");
   }
-  if (direction === "BUY" && context.draw.targetPrice <= candles[candles.length - 1].close ||
-      direction === "SELL" && context.draw.targetPrice >= candles[candles.length - 1].close) {
+  if (direction === "BUY" && context.draw.targetPrice <= candles[activeLength - 1].close ||
+      direction === "SELL" && context.draw.targetPrice >= candles[activeLength - 1].close) {
     return wait("DRAW_TARGET_NOT_IN_DIRECTION");
   }
 

@@ -138,7 +138,7 @@ function runICTPdfHistoricalReplay(input={}) {
     // Feed only newly closed bars; no historical prefix is rescanned by the
     // observation engine and no future candle is exposed to the model gate.
     while(processed < end) {
-      engine.append(candles[processed]);
+      engine.append(candles[processed], { snapshot:false });
       processed += 1;
     }
     const now=candles[end-1].timestamp;
@@ -169,7 +169,7 @@ function runICTPdfHistoricalReplay(input={}) {
     const contextAvailabilityError=contextTapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null;
     const result=evaluateICTPdfModel({
       instrument,mode,timeframe,candles,endIndex:end,context:snapshot.context,config,
-      prevalidated:true,precomputedObservations:engine.snapshot(),
+      prevalidated:true,precomputedObservations:engine.snapshot({ compact:true }),
       contextAvailabilityError
     });
     observations.push({candleIndex:end-1,timestamp:now,contextAsOf:snapshot.asOfTimestamp,
@@ -192,7 +192,7 @@ function runICTPdfHistoricalReplay(input={}) {
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
     evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
     signalCount:signals.length,diagnostics,observations,signals,simulation,
-    processing:{mode:"INCREMENTAL_CANDLE_BY_CANDLE",...engine.snapshot().work}};
+    processing:{mode:"INCREMENTAL_CANDLE_BY_CANDLE",...engine.snapshot({ compact:true }).work}};
 }
 
 module.exports={TIMEFRAME_MINUTES,evaluationStepBars,resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,runICTPdfHistoricalReplay};

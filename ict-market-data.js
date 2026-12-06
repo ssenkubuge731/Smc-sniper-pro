@@ -208,10 +208,10 @@ function deriveICTSequence(candles, config) {
       } else {
         poolState.push({ type: pivot.type, price: pivot.price, members: 1,
           timestamps: [pivot.timestamp],
-          confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1 });
+          confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1, consumed:false });
       }
     }
-    return poolState.filter(pool => pool.members >= 2).map(pool => ({
+    return poolState.filter(pool => pool.members >= 2 && !pool.consumed).map(pool => ({
       ...pool, timestamps: [...pool.timestamps],
       label: pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
     }));
@@ -219,7 +219,7 @@ function deriveICTSequence(candles, config) {
 
   for (let i = 0; i < candles.length; i += 1) {
     // Only pivots confirmed strictly before this candle are available.
-    const availablePools = poolsAt(i).filter(pool => !pool.consumed);
+    const availablePools = poolsAt(i);
     const hits = [];
     for (const pool of availablePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
@@ -314,12 +314,17 @@ function deriveICTSequence(candles, config) {
   }
 
   const latestSequence = sequences[sequences.length - 1] || null;
-  const liquidityPools = buildAvailableLiquidityPools(
-    confirmedPivots, candles.length, config.liquidityTolerance
-  );
-  const liquidityLevels = buildAvailableLiquidityLevels(
-    confirmedPivots, candles.length, config.liquidityTolerance
-  );
+  const liquidityPools = poolState.filter(pool => pool.members >= 2).map(pool => ({
+    ...pool, timestamps:[...pool.timestamps],
+    label:pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
+  }));
+  const availablePivots = confirmedPivots.filter(pivot => pivot.confirmedAtIndex < candles.length);
+  const singles = availablePivots.filter(pivot => !liquidityPools.some(pool =>
+    pool.type === pivot.type && Math.abs(pool.price - pivot.price) <= config.liquidityTolerance
+  )).map(pivot => ({ type:pivot.type, price:pivot.price, members:1,
+    timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex,
+    label:pivot.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW" }));
+  const liquidityLevels = [...liquidityPools, ...singles];
   return { confirmedPivots, liquidityPools, liquidityLevels, sequences, latestSequence };
 }
 

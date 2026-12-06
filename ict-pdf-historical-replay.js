@@ -145,7 +145,13 @@ function runICTPdfHistoricalReplay(input={}) {
     while(contextCursor+1<contextSnapshots.length &&
       Date.parse(contextSnapshots[contextCursor+1].asOfTimestamp)<=now) contextCursor++;
     const snapshot=contextSnapshots[contextCursor];
-    if(Date.parse(snapshot.asOfTimestamp)>now) continue;
+    if(Date.parse(snapshot.asOfTimestamp)>now) {
+      // Do not silently omit early replay bars before the first causal HTF
+      // snapshot. Record them as unavailable context, not as a strategy setup.
+      observations.push({candleIndex:end-1,timestamp:now,contextAsOf:null,
+        signal:"WAIT",reason:"NO_CAUSAL_HTF_CONTEXT_AVAILABLE"});
+      continue;
+    }
 
     if(activeSnapshotIndex !== contextCursor) {
       activeSnapshotIndex = contextCursor;
@@ -172,8 +178,20 @@ function runICTPdfHistoricalReplay(input={}) {
       prevalidated:true,precomputedObservations:engine.snapshot({ compact:true }),
       contextAvailabilityError
     });
+    const latestSequence=engine.sequences[engine.sequences.length-1] || null;
     observations.push({candleIndex:end-1,timestamp:now,contextAsOf:snapshot.asOfTimestamp,
-      signal:result.signal,reason:result.reason});
+      signal:result.signal,reason:result.reason,
+      latestSequence:latestSequence ? {
+        sweep:latestSequence.sweep ? {direction:latestSequence.sweep.direction,
+          level:latestSequence.sweep.level,timestamp:latestSequence.sweep.timestamp,
+          index:latestSequence.sweep.index} : null,
+        structuralPivot:latestSequence.structuralPivot ? {
+          type:latestSequence.structuralPivot.type,price:latestSequence.structuralPivot.price,
+          timestamp:latestSequence.structuralPivot.timestamp,
+          confirmedAtIndex:latestSequence.structuralPivot.confirmedAtIndex} : null,
+        mss:latestSequence.mss,displacement:latestSequence.displacement,fvg:latestSequence.fvg,
+        status:latestSequence.status,setupReason:latestSequence.reason
+      } : null});
     if(result.signal!=="BUY" && result.signal!=="SELL") continue;
     const e=result.eventTimestamps||{};
     const key=[result.signal,e.sweep,e.mss,e.fvg].join("|");
@@ -185,13 +203,31 @@ function runICTPdfHistoricalReplay(input={}) {
   const diagnostics = summarizeReplayDiagnostics(observations, signals);
   const simulation=simulateICTTrades({candles,signals,config:costs});
   if(!simulation.ok) return {ok:false,reason:simulation.reason,signal:"WAIT",observations,signals};
+  const setupTrace = input.includeSetupTrace === true
+    ? engine.sequences.map(sequence => ({
+        sweep:sequence.sweep ? {direction:sequence.sweep.direction,level:sequence.sweep.level,
+          timestamp:sequence.sweep.timestamp,index:sequence.sweep.index} : null,
+        structuralPivot:sequence.structuralPivot ? {
+          type:sequence.structuralPivot.type,price:sequence.structuralPivot.price,
+          timestamp:sequence.structuralPivot.timestamp,
+          confirmedAtIndex:sequence.structuralPivot.confirmedAtIndex} : null,
+        mss:sequence.mss,displacement:sequence.displacement,fvg:sequence.fvg,
+        status:sequence.status,reason:sequence.reason,
+        setupLifecycle:sequence.setupLifecycle || null,
+        fvgLifecycle:sequence.fvgLifecycle || null
+      }))
+    : undefined;
+  const unavailableContextEvaluations=observations.filter(x =>
+    x.reason === "NO_CAUSAL_HTF_CONTEXT_AVAILABLE").length;
   return {ok:true,signal:"WAIT",reason:"PDF_MODEL_HISTORICAL_REPLAY_COMPLETE",
     instrument,mode,timeframe,data:{candles:candles.length,startTimestamp:candles[0].timestamp,
       endTimestamp:candles[candles.length-1].timestamp,
       contextSnapshots:contextSnapshots.length,contextSource:resolved.source,contextCoverageStart:contextSnapshots[0].asOfTimestamp,
-      contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp},
+      contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp,
+      unavailableContextEvaluations},
     evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
     signalCount:signals.length,diagnostics,observations,signals,simulation,
+    ...(setupTrace ? {setupTrace} : {}),
     processing:{mode:"INCREMENTAL_CANDLE_BY_CANDLE",...engine.snapshot({ compact:true }).work}};
 }
 

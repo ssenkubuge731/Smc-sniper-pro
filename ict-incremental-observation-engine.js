@@ -60,7 +60,7 @@ class IncrementalICTObservationEngine {
 
     // Strictly earlier confirmations only: a pivot confirmed on this candle
     // cannot be swept by this same candle.
-    const pools = this.poolState.filter(p => p.members >= 2);
+    const pools = this.poolState.filter(p => p.members >= 2 && p.confirmedAtIndex < index);
     const hits = [];
     for (const pool of pools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
@@ -112,7 +112,7 @@ class IncrementalICTObservationEngine {
 
   _advanceSequence(s, candle, index) {
     if (s.status === "AMBIGUOUS" || s.status === "INVALIDATED" || s.status === "STALE" ||
-        s.status === "FULLY_MITIGATED") return;
+        false) return;
     const sweepCandle = this.candles[s.sweep.index];
     if (index > s.sweep.index) {
       const breached = s.sweep.direction === "BUY"

@@ -35,12 +35,12 @@ function intersects(a, b) {
     Math.max(a.lower, b.lower) <= Math.min(a.upper, b.upper);
 }
 
-function validateContextAvailability(candles, context) {
+function validateContextAvailability(candles, context, endIndex = candles?.length) {
   if (!Array.isArray(candles) || !candles.length || !validContext(context)) {
     return "CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED";
   }
   const asOf = normalizeTimestamp(context.asOfTimestamp);
-  const lastTime = normalizeTimestamp(candles[candles.length - 1].timestamp);
+  const activeLength = Math.min(candles.length, Number.isInteger(endIndex) ? endIndex : candles.length);\n  if (activeLength < 1) return "CLEAR_HTF_BIAS_AND_UNTAPPED_DRAW_REQUIRED";\n  const lastTime = normalizeTimestamp(candles[activeLength - 1].timestamp);
   if (asOf > lastTime) return "HTF_CONTEXT_FROM_FUTURE";
   const direction = context.structureBias;
   const tapped = candles.some(c => {
@@ -80,7 +80,7 @@ function evaluateICTPdfModel(input = {}) {
     return wait("INVALID_PDF_MODEL_CONFIGURATION");
   }
 
-  const observed = analyzeICTCandles({ instrument, mode, timeframe, candles, config });
+  const observed = input.precomputedObservations\n    ? { signal:"WAIT", observations:input.precomputedObservations, reason:input.precomputedObservations.latestSequence?.reason || "NO_CONFIRMED_LIQUIDITY_SWEEP" }\n    : analyzeICTCandles({ instrument, mode, timeframe, candles:activeLength === candles.length ? candles : candles.slice(0, activeLength), config });
   if (observed.signal !== "WAIT" || observed.reason === "UNSUPPORTED_MODE" ||
       observed.reason === "TIMEFRAME_NOT_ALLOWED") return wait(observed.reason);
   const sequences = observed.observations?.sequences || [];
@@ -91,7 +91,7 @@ function evaluateICTPdfModel(input = {}) {
     { observations: observed.observations || null });
 
   const direction = context.structureBias;
-  const contextAvailabilityError = validateContextAvailability(candles, context);
+  const contextAvailabilityError = input.contextAvailabilityError ||\n    validateContextAvailability(candles, context, activeLength);
   if (contextAvailabilityError) return wait(contextAvailabilityError);
   if (sequence.sweep.direction !== direction || context.draw.direction !== direction) {
     return wait("DRAW_AND_SWEEP_DIRECTION_CONFLICT");
@@ -102,7 +102,7 @@ function evaluateICTPdfModel(input = {}) {
   }
 
   const range = context.dealingRange;
-  const last = candles[candles.length - 1];
+  const last = candles[activeLength - 1];
   const pd = classifyPremiumDiscount(last.close, range.low, range.high);
   if (!pd || pd.zone === "EQUILIBRIUM" ||
       (direction === "BUY" && pd.zone !== "DISCOUNT") ||
@@ -110,7 +110,7 @@ function evaluateICTPdfModel(input = {}) {
     return wait("ENTRY_NOT_IN_CORRECT_PREMIUM_DISCOUNT_HALF", { premiumDiscount: pd });
   }
 
-  const ob = detectOrderBlock(candles, sequence.displacement.index, direction, config.orderBlockBounds);
+  const ob = detectOrderBlock(candles.slice(0, activeLength), sequence.displacement.index, direction, config.orderBlockBounds);
   if (!ob) return wait("VALIDATING_ORDER_BLOCK_FAILED");
   const confluence = {
     lower: Math.max(sequence.fvg.lower, ob.lower),

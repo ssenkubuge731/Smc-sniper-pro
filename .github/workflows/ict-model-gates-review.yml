@@ -1,0 +1,21 @@
+name: ICT model-gate review
+# Review-only validation. No deployment, broker connection, or order execution.
+on:
+  push:
+    branches:
+      - review/ict-model-gates-fix-20261206
+  pull_request:
+    branches:
+      - main
+jobs:
+  ict-model-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check ict-incremental-observation-engine.js
+      - run: node --check ict-market-data.js
+      - run: node --check ict-pdf-model.js
+      - run: node --test tests/ict-incremental-observation-engine.test.js tests/ict-pdf-model.test.js tests/ict-market-data.test.js tests/ict-synthetic.test.js tests/ict-pdf-historical-replay.test.js tests/ict-pdf-real-data-replay.test.js

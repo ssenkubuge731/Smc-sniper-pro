@@ -8,7 +8,7 @@ on:
 jobs:
   full-year-replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,14 +42,14 @@ jobs:
           sha256sum "$output"
       - name: Audit full-year raw data and timeframe coverage
         run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_full_year.csv --audit ict-2025-full-year-data-audit.json
-      - name: Run PDF-aligned full-year ICT MTF replay
-        timeout-minutes: 105
-        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_full_year.csv ict-2025-full-year-research-config.json ict-2025-full-year-replay.json
+      - name: Run PDF-aligned full-year ICT MTF replay (M1 every closed candle)
+        timeout-minutes: 225
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_full_year.csv ict-2025-full-year-m1-every-bar-config.json ict-2025-full-year-m1-every-bar-replay.json
       - uses: actions/upload-artifact@v4
         with:
-          name: ict-xauusd-full-year-2025-mtf-replay
+          name: ict-xauusd-full-year-2025-m1-every-bar-replay
           path: |
             ict-2025-full-year-data-audit.json
-            ict-2025-full-year-replay.json
+            ict-2025-full-year-m1-every-bar-replay.json
           if-no-files-found: error
 

@@ -176,7 +176,7 @@ test("HTF contexts are rejected after their structural invalidation timestamp",(
  const asOf="2024-12-31T23:59:00.000Z";
  const context={...base.contextSnapshots[0].context,asOfTimestamp:asOf};
  const snapshot={asOfTimestamp:asOf,context,lifecycle:{invalidatedAtTimestamp:invalidated}};
- const replay=runICTPdfHistoricalReplay({...base,contextSnapshots:[snapshot]});
+ const replay=runICTPdfHistoricalReplay({...base,includeObservations:true,contextSnapshots:[snapshot]});
  assert.equal(replay.ok,true);
  assert.ok(replay.observations.some(x=>x.reason==="HTF_CONTEXT_STRUCTURALLY_INVALIDATED"));
 });

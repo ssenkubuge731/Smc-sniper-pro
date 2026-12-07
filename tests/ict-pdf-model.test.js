@@ -83,3 +83,53 @@ test("a draw-on-liquidity target becomes invalid after price has already reached
 test("a future target remains available only while untouched after the context timestamp",()=>{
   assert.equal(validateContextAvailability(flat,context),null);
 });
+
+test("core sweep-MSS-FVG model does not require an order block", () => {
+  const candles = Array.from({length:12},(_,i)=>({
+    timestamp:Date.UTC(2025,0,2,14,i),
+    open:95, high:96, low:94, close:95
+  }));
+  candles[2] = {...candles[2], low:90};
+  const sequence = {
+    status:"FVG_FRESH",
+    sweep:{direction:"BUY",level:91,timestamp:candles[2].timestamp,index:2},
+    mss:{direction:"BUY",level:99,timestamp:candles[4].timestamp,index:4},
+    displacement:{direction:"BUY",timestamp:candles[6].timestamp,index:6},
+    fvg:{direction:"BUY",lower:94,upper:96,timestamp:candles[8].timestamp,index:8}
+  };
+  const result = evaluateICTPdfModel({
+    instrument:"XAUUSD", mode:"intraday", timeframe:"M5", candles, context,
+    config:{...config, orderBlockBounds:undefined},
+    precomputedObservations:{sequences:[sequence],latestSequence:sequence}
+  });
+  assert.equal(result.signal,"BUY");
+  assert.equal(result.entryModel,"SWEEP_MSS_FVG");
+  assert.equal(result.stopPrice,89.9);
+  assert.equal(result.levels.orderBlock,null);
+  assert.equal(result.levels.orderBlockConfluence,false);
+  assert.ok(result.confirmations.includes("FVG_RETRACE"));
+  assert.ok(!result.confirmations.includes("ORDER_BLOCK_CONFLUENCE"));
+});
+
+test("core model waits for an FVG retrace without requiring OB overlap", () => {
+  const candles = Array.from({length:12},(_,i)=>({
+    timestamp:Date.UTC(2025,0,2,14,i),
+    open:98, high:99, low:97, close:98
+  }));
+  candles[2] = {...candles[2], low:90};
+  const sequence = {
+    status:"FVG_FRESH",
+    sweep:{direction:"BUY",level:91,timestamp:candles[2].timestamp,index:2},
+    mss:{direction:"BUY",level:99,timestamp:candles[4].timestamp,index:4},
+    displacement:{direction:"BUY",timestamp:candles[6].timestamp,index:6},
+    fvg:{direction:"BUY",lower:94,upper:96,timestamp:candles[8].timestamp,index:8}
+  };
+  const result = evaluateICTPdfModel({
+    instrument:"XAUUSD", mode:"intraday", timeframe:"M5", candles, context,
+    config:{...config, orderBlockBounds:undefined},
+    precomputedObservations:{sequences:[sequence],latestSequence:sequence}
+  });
+  assert.equal(result.signal,"WAIT");
+  assert.equal(result.reason,"WAITING_FOR_FVG_RETRACE");
+  assert.deepEqual(result.entryZone,{lower:94,upper:96});
+});

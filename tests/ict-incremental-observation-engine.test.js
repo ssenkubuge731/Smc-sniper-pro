@@ -71,3 +71,50 @@ test("each input candle is processed once and pivot windows are checked once", (
   assert.equal(result.work.candlesProcessed, candles.length);
   assert.equal(result.work.pivotWindowsChecked, candles.length - config.swingLookback * 2);
 });
+
+test("same-direction raids of multiple liquidity pools create separate candidates", () => {
+  const engine = new IncrementalICTObservationEngine(config);
+  engine.poolState = [
+    { type:"LOW", price:98, members:2, timestamps:[1,2], confirmedAtIndex:-1 },
+    { type:"LOW", price:97, members:2, timestamps:[1,2], confirmedAtIndex:-1 }
+  ];
+  engine.pivots = [
+    { type:"HIGH", price:105, timestamp:1, index:0, confirmedAtIndex:-1 }
+  ];
+  engine.append({ timestamp:10, open:100, high:101, low:96, close:100 });
+  assert.equal(engine.sequences.length, 2);
+  assert.deepEqual(engine.sequences.map(s => s.sweep.level), [98,97]);
+  assert.ok(engine.sequences.every(s => s.sweep.direction === "BUY"));
+  assert.ok(engine.sequences.every(s => s.reason === "WAITING_FOR_MSS"));
+});
+
+test("opposing-side raids in one candle remain explicitly ambiguous", () => {
+  const engine = new IncrementalICTObservationEngine(config);
+  engine.poolState = [
+    { type:"LOW", price:98, members:2, timestamps:[1,2], confirmedAtIndex:-1 },
+    { type:"HIGH", price:103, members:2, timestamps:[1,2], confirmedAtIndex:-1 }
+  ];
+  engine.pivots = [
+    { type:"HIGH", price:105, timestamp:1, index:0, confirmedAtIndex:-1 },
+    { type:"LOW", price:95, timestamp:1, index:0, confirmedAtIndex:-1 }
+  ];
+  engine.append({ timestamp:10, open:100, high:104, low:97, close:100 });
+  assert.equal(engine.sequences.length, 1);
+  assert.equal(engine.sequences[0].reason, "AMBIGUOUS_MULTIPLE_SWEEPS");
+});
+
+
+test("a liquidity pool is consumed after its first confirmed sweep", () => {
+  const engine = new IncrementalICTObservationEngine(config);
+  engine.poolState = [
+    { type:"LOW", price:98, members:2, timestamps:[1,2], confirmedAtIndex:-1, consumed:false }
+  ];
+  engine.pivots = [
+    { type:"HIGH", price:105, timestamp:1, index:0, confirmedAtIndex:-1 }
+  ];
+  engine.append({ timestamp:10, open:100, high:101, low:97, close:99 });
+  assert.equal(engine.sequences.length, 1);
+  assert.equal(engine.poolState[0].consumed, true);
+  engine.append({ timestamp:11, open:100, high:101, low:97, close:99 });
+  assert.equal(engine.sequences.length, 1, "the same old pool must not create a second sweep");
+});

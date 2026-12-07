@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - review/ict-replay-incremental-liquidity-20261205
+      - review/ict-model-gates-fix-20261206
   pull_request:
     branches:
       - review/ict-independent-engine-20261128
@@ -16,6 +17,7 @@ jobs:
           node-version: 22
       - run: node --check ict-market-data.js
       - run: node --test tests/ict-market-data.test.js
+      - run: node --test tests/ict-incremental-observation-engine.test.js
       - run: node --test tests/ict-no-lookahead-liquidity.test.js
       - run: node --test tests/ict-pdf-model.test.js
       - run: node --test tests/ict-pdf-historical-replay.test.js

@@ -47,7 +47,7 @@ function buildLiquidityPools(pivots, tolerance) {
   const pools = [];
   for (const pivot of pivots) {
     if (!pivot || !["HIGH", "LOW"].includes(pivot.type) || !Number.isFinite(pivot.price)) continue;
-    const match = pools.find((pool) => pool.type === pivot.type &&
+    const match = pools.find((pool) => pool.type === pivot.type && !pool.consumed &&
       Math.abs(pool.price - pivot.price) <= tolerance);
     if (match) {
       match.members += 1;
@@ -57,7 +57,7 @@ function buildLiquidityPools(pivots, tolerance) {
         pivot.confirmedAtIndex ?? pivot.index ?? -1);
     } else {
       pools.push({ type: pivot.type, price: pivot.price, members: 1,
-        timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1 });
+        timestamps: [pivot.timestamp], confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1, consumed:false });
     }
   }
   return pools.filter((pool) => pool.members >= 2).map((pool) => ({
@@ -197,7 +197,7 @@ function deriveICTSequence(candles, config) {
       confirmedPivots[nextPivot].confirmedAtIndex < currentIndex) {
       const pivot = confirmedPivots[nextPivot++];
       if (!pivot || !["HIGH", "LOW"].includes(pivot.type) || !Number.isFinite(pivot.price)) continue;
-      const match = poolState.find(pool => pool.type === pivot.type &&
+      const match = poolState.find(pool => pool.type === pivot.type && !pool.consumed &&
         Math.abs(pool.price - pivot.price) <= config.liquidityTolerance);
       if (match) {
         match.members += 1;
@@ -208,13 +208,10 @@ function deriveICTSequence(candles, config) {
       } else {
         poolState.push({ type: pivot.type, price: pivot.price, members: 1,
           timestamps: [pivot.timestamp],
-          confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1 });
+          confirmedAtIndex: pivot.confirmedAtIndex ?? pivot.index ?? -1, consumed:false });
       }
     }
-    return poolState.filter(pool => pool.members >= 2).map(pool => ({
-      ...pool, timestamps: [...pool.timestamps],
-      label: pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
-    }));
+    return poolState.filter(pool => pool.members >= 2 && !pool.consumed);
   };
 
   for (let i = 0; i < candles.length; i += 1) {
@@ -224,12 +221,15 @@ function deriveICTSequence(candles, config) {
     for (const pool of availablePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
       if (detectLiquiditySweep(candles[i], pool.price, direction)) {
-        hits.push({ direction, level: pool.price, type: pool.label,
-          timestamp: candles[i].timestamp, index: i });
+        hits.push({ direction, level: pool.price, type: pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY",
+          timestamp: candles[i].timestamp, index: i, pool });
       }
     }
-    if (hits.length === 1) sweeps.push(hits[0]);
-    else if (hits.length > 1) sweeps.push({ ambiguous: true, timestamp: candles[i].timestamp, index: i });
+    // Consume each swept pool once. New confirmed pivots start a fresh pool generation.
+    for (const hit of hits) hit.pool.consumed = true;
+    const directions = [...new Set(hits.map(hit => hit.direction))];
+    if (hits.length && directions.length === 1) sweeps.push(...hits.map(({pool, ...sweep}) => sweep));
+    else if (directions.length > 1) sweeps.push({ ambiguous: true, timestamp: candles[i].timestamp, index: i });
   }
 
   const sequences = [];
@@ -311,12 +311,32 @@ function deriveICTSequence(candles, config) {
   }
 
   const latestSequence = sequences[sequences.length - 1] || null;
-  const liquidityPools = buildAvailableLiquidityPools(
-    confirmedPivots, candles.length, config.liquidityTolerance
-  );
-  const liquidityLevels = buildAvailableLiquidityLevels(
-    confirmedPivots, candles.length, config.liquidityTolerance
-  );
+  // The final closed candle may confirm pivots for display, but those pivots
+  // were deliberately unavailable to that candle's own sweep detection.
+  const displayPools = poolState.map(pool => ({ ...pool, timestamps:[...pool.timestamps] }));
+  for (const pivot of confirmedPivots.filter(p => p.confirmedAtIndex === candles.length - 1)) {
+    const match = displayPools.find(pool => pool.type === pivot.type && !pool.consumed &&
+      Math.abs(pool.price - pivot.price) <= config.liquidityTolerance);
+    if (match) {
+      match.members += 1;
+      match.price = (match.price * (match.members - 1) + pivot.price) / match.members;
+      match.timestamps.push(pivot.timestamp);
+      match.confirmedAtIndex = Math.max(match.confirmedAtIndex, pivot.confirmedAtIndex);
+    } else {
+      displayPools.push({ type:pivot.type, price:pivot.price, members:1,
+        timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex, consumed:false });
+    }
+  }
+  const liquidityPools = displayPools.filter(pool => pool.members >= 2).map(pool => ({
+    ...pool, label:pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY"
+  }));
+  const availablePivots = confirmedPivots.filter(pivot => pivot.confirmedAtIndex < candles.length);
+  const singles = availablePivots.filter(pivot => !liquidityPools.some(pool =>
+    pool.type === pivot.type && Math.abs(pool.price - pivot.price) <= config.liquidityTolerance
+  )).map(pivot => ({ type:pivot.type, price:pivot.price, members:1,
+    timestamps:[pivot.timestamp], confirmedAtIndex:pivot.confirmedAtIndex,
+    label:pivot.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW" }));
+  const liquidityLevels = [...liquidityPools, ...singles];
   return { confirmedPivots, liquidityPools, liquidityLevels, sequences, latestSequence };
 }
 

@@ -241,3 +241,64 @@ test("Deriv active_symbols schema maps underlying symbol fields into synthetic m
 // Review-only live replay trigger marker; no production execution.
 
 // Retry-gated live replay marker after Deriv rate-limit backoff update.
+
+
+test("BUY sweep invalidation ignores a wick through the low when the close returns inside", () => {
+  const buySweep = { direction: "BUY", index: 1 };
+  const data = [
+    { timestamp: 1, open: 10, high: 11, low: 9.5, close: 10 },
+    { timestamp: 2, open: 10, high: 11, low: 9, close: 10 },
+    { timestamp: 3, open: 9.5, high: 10, low: 8.5, close: 9.2 }
+  ];
+  assert.equal(trackSetupLifecycle(data, buySweep, bullishGap, config).status, "ACTIVE");
+});
+
+test("BUY sweep invalidation does not trigger on a close exactly at the sweep low", () => {
+  const buySweep = { direction: "BUY", index: 1 };
+  const data = [
+    { timestamp: 1, open: 10, high: 11, low: 9.5, close: 10 },
+    { timestamp: 2, open: 10, high: 11, low: 9, close: 10 },
+    { timestamp: 3, open: 9.5, high: 10, low: 8.8, close: 9 }
+  ];
+  assert.equal(trackSetupLifecycle(data, buySweep, bullishGap, config).status, "ACTIVE");
+});
+
+test("BUY sweep invalidation triggers only when a later candle closes below the sweep low", () => {
+  const buySweep = { direction: "BUY", index: 1 };
+  const data = [
+    { timestamp: 1, open: 10, high: 11, low: 9.5, close: 10 },
+    { timestamp: 2, open: 10, high: 11, low: 9, close: 10 },
+    { timestamp: 3, open: 9.5, high: 10, low: 8.8, close: 8.99 }
+  ];
+  assert.equal(trackSetupLifecycle(data, buySweep, bullishGap, config).status, "INVALIDATED");
+});
+
+test("SELL sweep invalidation ignores a wick through the high when the close returns inside", () => {
+  const sellSweep = { direction: "SELL", index: 1 };
+  const data = [
+    { timestamp: 1, open: 10, high: 11, low: 9.5, close: 10 },
+    { timestamp: 2, open: 10, high: 12, low: 9.5, close: 11 },
+    { timestamp: 3, open: 11.5, high: 12.5, low: 11, close: 11.8 }
+  ];
+  assert.equal(trackSetupLifecycle(data, sellSweep, bearishGap, config).status, "ACTIVE");
+});
+
+test("SELL sweep invalidation does not trigger on a close exactly at the sweep high", () => {
+  const sellSweep = { direction: "SELL", index: 1 };
+  const data = [
+    { timestamp: 1, open: 10, high: 11, low: 9.5, close: 10 },
+    { timestamp: 2, open: 10, high: 12, low: 9.5, close: 11 },
+    { timestamp: 3, open: 11.5, high: 12.5, low: 11, close: 12 }
+  ];
+  assert.equal(trackSetupLifecycle(data, sellSweep, bearishGap, config).status, "ACTIVE");
+});
+
+test("SELL sweep invalidation triggers only when a later candle closes above the sweep high", () => {
+  const sellSweep = { direction: "SELL", index: 1 };
+  const data = [
+    { timestamp: 1, open: 10, high: 11, low: 9.5, close: 10 },
+    { timestamp: 2, open: 10, high: 12, low: 9.5, close: 11 },
+    { timestamp: 3, open: 11.5, high: 12.5, low: 11, close: 12.01 }
+  ];
+  assert.equal(trackSetupLifecycle(data, sellSweep, bearishGap, config).status, "INVALIDATED");
+});

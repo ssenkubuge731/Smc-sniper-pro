@@ -302,3 +302,21 @@ test("SELL sweep invalidation triggers only when a later candle closes above the
   ];
   assert.equal(trackSetupLifecycle(data, sellSweep, bearishGap, config).status, "INVALIDATED");
 });
+
+
+test("full-history tracker stops at sweep invalidation before later MSS, displacement and FVG", () => {
+  const breachedBeforeMSS = [
+    ...sequenceCandles.slice(0, 6),
+    { timestamp: 7, open: 8, high: 8.2, low: 7, close: 7.4 },
+    ...sequenceCandles.slice(7)
+  ];
+  const result = analyzeICTCandles({ instrument:"TEST", mode:"intraday", timeframe:"M5",
+    candles:breachedBeforeMSS, config });
+  const sequence = result.observations.latestSequence;
+  assert.equal(sequence.status,"INVALIDATED");
+  assert.equal(sequence.reason,"CLOSE_BEYOND_SWEEP_EXTREME");
+  assert.equal(sequence.setupLifecycle.invalidationStage,"BEFORE_MSS");
+  assert.equal(sequence.mss,null);
+  assert.equal(sequence.displacement,null);
+  assert.equal(sequence.fvg,null);
+});

@@ -18,6 +18,8 @@ jobs:
         run: |
           node --check ict-incremental-observation-engine.js
           node --check ict-market-data.js
+          node --check ict-htf-context-builder.js
+          node --check ict-pdf-historical-replay.js
           node --check ict-pdf-real-data-replay.js
           node --test tests/ict-incremental-observation-engine.test.js tests/ict-pdf-model.test.js tests/ict-market-data.test.js tests/ict-synthetic.test.js tests/ict-pdf-historical-replay.test.js tests/ict-pdf-real-data-replay.test.js
           node --test tests/ict-no-lookahead-liquidity.test.js

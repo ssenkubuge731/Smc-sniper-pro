@@ -334,6 +334,6 @@ test("FVG lifecycle does not process candles after terminal sweep invalidation",
   assert.equal(sequence.status,"INVALIDATED");
   assert.ok(sequence.setupLifecycle.invalidatedAtIndex < terminal.length - 1);
   if (sequence.fvgLifecycle.lastTouchedIndex !== null) {
-    assert.ok(sequence.fvgLifecycle.lastTouchedIndex <= sequence.setupLifecycle.invalidatedAtIndex);
+    assert.ok(sequence.fvgLifecycle.lastTouchedIndex <= sequence.setupLifecycle.invalidatedAtIndex, JSON.stringify(sequence));
   }
 });

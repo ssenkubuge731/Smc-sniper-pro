@@ -242,9 +242,8 @@ function runICTPdfHistoricalReplay(input={}) {
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp,
       unavailableContextEvaluations},
     evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
-    signalCount:signals.length,diagnostics,observations,signals,simulation,
+    signalCount:signals.length,diagnostics,signals,simulation,
     ...(input.includeObservations === true ? {observations} : {}),
-    ...(input.includeSignals === false ? {} : {signals}),
     ...(setupTrace ? {setupTrace, setupInvalidationStageCounts} : {}),
     processing:{mode:"INCREMENTAL_CANDLE_BY_CANDLE",...engine.snapshot({ compact:true }).work}};
 }

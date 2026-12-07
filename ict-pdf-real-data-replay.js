@@ -71,7 +71,8 @@ function validateResearchConfig(config){
   if(required.some(k=>config.model[k]===undefined||config.model[k]===null))return "MODEL_CONFIGURATION_INCOMPLETE";
   if(!Number.isInteger(config.evaluationInterval)||config.evaluationInterval<1)return "EVALUATION_INTERVAL_REQUIRED";
   if(!Number.isInteger(config.htfContext.lookback)||config.htfContext.lookback<1||
-    !Number.isFinite(config.htfContext.liquidityTolerance)||config.htfContext.liquidityTolerance<0)return "HTF_CONTEXT_CONFIGURATION_INVALID";
+    !Number.isFinite(config.htfContext.liquidityTolerance)||config.htfContext.liquidityTolerance<0||
+    !Number.isInteger(config.htfContext.maximumContextAgeBars)||config.htfContext.maximumContextAgeBars<1)return "HTF_CONTEXT_CONFIGURATION_INVALID";
   if(["spreadPrice","slippagePrice","commissionPrice"].some(k=>!Number.isFinite(config.costs[k])||config.costs[k]<0))return "EXPLICIT_NONNEGATIVE_COSTS_REQUIRED";
   return null;
 }
@@ -91,7 +92,8 @@ function runICTJanuaryRealDataReplay(csvText,config){
     if(entryCandles.length<9){reports.push({entryTimeframe:plan.entry,contextTimeframe:plan.context,ok:false,reason:"INSUFFICIENT_ENTRY_CANDLES",count:entryCandles.length});continue;}
     const snapshots=buildICTHTFContextSnapshots({
       candles:htfCandles,lookback:config.htfContext.lookback,
-      liquidityTolerance:config.htfContext.liquidityTolerance,timeframe:plan.context
+      liquidityTolerance:config.htfContext.liquidityTolerance,
+      maximumContextAgeBars:config.htfContext.maximumContextAgeBars,timeframe:plan.context
     });
     if(!snapshots.ok||!snapshots.snapshots.length){
       reports.push({entryTimeframe:plan.entry,contextTimeframe:plan.context,ok:false,

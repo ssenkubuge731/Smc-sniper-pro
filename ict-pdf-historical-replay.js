@@ -181,11 +181,13 @@ function runICTPdfHistoricalReplay(input={}) {
       ? "HTF_CONTEXT_STRUCTURALLY_INVALIDATED"
       : Number.isFinite(expiresAt) && now >= expiresAt ? "HTF_CONTEXT_EXPIRED" : null;
     const contextAvailabilityError=contextLifecycleError || (contextTapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null);
-    const result=evaluateICTPdfModel({
-      instrument,mode,timeframe,candles,endIndex:end,context:snapshot.context,config,
-      prevalidated:true,precomputedObservations:engine.snapshot({ compact:true }),
-      contextAvailabilityError
-    });
+    const result=contextLifecycleError
+      ? { signal:"WAIT", reason:contextLifecycleError }
+      : evaluateICTPdfModel({
+          instrument,mode,timeframe,candles,endIndex:end,context:snapshot.context,config,
+          prevalidated:true,precomputedObservations:engine.snapshot({ compact:true }),
+          contextAvailabilityError
+        });
     const latestSequence=engine.sequences[engine.sequences.length-1] || null;
     observations.push({candleIndex:end-1,timestamp:now,contextAsOf:snapshot.asOfTimestamp,
       signal:result.signal,reason:result.reason,

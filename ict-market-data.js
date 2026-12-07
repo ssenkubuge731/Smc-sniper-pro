@@ -254,8 +254,21 @@ function deriveICTSequence(candles, config) {
       continue;
     }
 
+    // Find the first close-through of the originating sweep extreme.
+    // Later sequence stages must be searched only before this terminal bar.
+    let sweepInvalidationIndex = null;
+    const sweepCandle = candles[sweep.index];
+    for (let q = sweep.index + 1; q < candles.length; q += 1) {
+      const breached = sweep.direction === "BUY"
+        ? candles[q].close < sweepCandle.low
+        : candles[q].close > sweepCandle.high;
+      if (breached) { sweepInvalidationIndex = q; break; }
+    }
+    const sequenceEndIndex = sweepInvalidationIndex === null
+      ? candles.length : sweepInvalidationIndex;
+
     let mss = null;
-    for (let j = sweep.index + 1; j < candles.length; j += 1) {
+    for (let j = sweep.index + 1; j < sequenceEndIndex; j += 1) {
       if (detectMSS(candles[j - 1], candles[j], structuralPivot.price, sweep.direction)) {
         mss = { direction: sweep.direction, level: structuralPivot.price,
           timestamp: candles[j].timestamp, index: j };
@@ -263,13 +276,21 @@ function deriveICTSequence(candles, config) {
       }
     }
     if (!mss) {
-      sequences.push({ status: "WAITING_FOR_MSS", reason: "WAITING_FOR_MSS",
-        sweep, mss: null, displacement: null, fvg: null });
+      if (sweepInvalidationIndex !== null) {
+        const invalidation = { status:"INVALIDATED", reason:"CLOSE_BEYOND_SWEEP_EXTREME",
+          invalidationStage:"BEFORE_MSS", invalidatedAtIndex:sweepInvalidationIndex,
+          invalidatedAt:candles[sweepInvalidationIndex].timestamp };
+        sequences.push({ status:"INVALIDATED", reason:invalidation.reason, sweep,
+          mss:null, displacement:null, fvg:null, setupLifecycle:invalidation });
+      } else {
+        sequences.push({ status: "WAITING_FOR_MSS", reason: "WAITING_FOR_MSS",
+          sweep, mss: null, displacement: null, fvg: null });
+      }
       continue;
     }
 
     let displacement = null;
-    for (let k = mss.index + 1; k < candles.length; k += 1) {
+    for (let k = mss.index + 1; k < sequenceEndIndex; k += 1) {
       if (detectDisplacement(candles[k], sweep.direction,
         config.displacementBodyRatio, config.minimumDisplacementRange)) {
         displacement = { direction: sweep.direction, timestamp: candles[k].timestamp, index: k };
@@ -277,13 +298,21 @@ function deriveICTSequence(candles, config) {
       }
     }
     if (!displacement) {
-      sequences.push({ status: "WAITING_FOR_DISPLACEMENT", reason: "WAITING_FOR_DISPLACEMENT",
-        sweep, mss, displacement: null, fvg: null });
+      if (sweepInvalidationIndex !== null) {
+        const invalidation = { status:"INVALIDATED", reason:"CLOSE_BEYOND_SWEEP_EXTREME",
+          invalidationStage:"AFTER_MSS_BEFORE_DISPLACEMENT", invalidatedAtIndex:sweepInvalidationIndex,
+          invalidatedAt:candles[sweepInvalidationIndex].timestamp };
+        sequences.push({ status:"INVALIDATED", reason:invalidation.reason, sweep,
+          mss, displacement:null, fvg:null, setupLifecycle:invalidation });
+      } else {
+        sequences.push({ status: "WAITING_FOR_DISPLACEMENT", reason: "WAITING_FOR_DISPLACEMENT",
+          sweep, mss, displacement: null, fvg: null });
+      }
       continue;
     }
 
     let fvg = null;
-    for (let n = displacement.index + 1; n < candles.length; n += 1) {
+    for (let n = displacement.index + 1; n < sequenceEndIndex; n += 1) {
       const gap = detectFVG(candles.slice(n - 2, n + 1));
       if (gap && gap.direction === sweep.direction) {
         fvg = { ...gap, timestamp: candles[n].timestamp, index: n };
@@ -291,8 +320,16 @@ function deriveICTSequence(candles, config) {
       }
     }
     if (!fvg) {
-      sequences.push({ status: "WAITING_FOR_FVG", reason: "WAITING_FOR_DIRECTIONAL_FVG",
-        sweep, mss, displacement, fvg: null });
+      if (sweepInvalidationIndex !== null) {
+        const invalidation = { status:"INVALIDATED", reason:"CLOSE_BEYOND_SWEEP_EXTREME",
+          invalidationStage:"AFTER_DISPLACEMENT_BEFORE_FVG", invalidatedAtIndex:sweepInvalidationIndex,
+          invalidatedAt:candles[sweepInvalidationIndex].timestamp };
+        sequences.push({ status:"INVALIDATED", reason:invalidation.reason, sweep,
+          mss, displacement, fvg:null, setupLifecycle:invalidation });
+      } else {
+        sequences.push({ status: "WAITING_FOR_FVG", reason: "WAITING_FOR_DIRECTIONAL_FVG",
+          sweep, mss, displacement, fvg: null });
+      }
       continue;
     }
     const fvgLifecycle = trackFVGLifecycle(candles, fvg, config);

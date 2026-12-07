@@ -221,7 +221,7 @@ function deriveICTSequence(candles, config) {
     for (const pool of availablePools) {
       const direction = pool.type === "LOW" ? "BUY" : "SELL";
       if (detectLiquiditySweep(candles[i], pool.price, direction)) {
-        hits.push({ direction, level: pool.price, type: pool.label,
+        hits.push({ direction, level: pool.price, type: pool.type === "HIGH" ? "BUY_SIDE_LIQUIDITY" : "SELL_SIDE_LIQUIDITY",
           timestamp: candles[i].timestamp, index: i, pool });
       }
     }

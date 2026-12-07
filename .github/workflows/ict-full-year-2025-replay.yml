@@ -1,0 +1,51 @@
+name: ICT PDF-aligned XAUUSD full-year 2025 replay
+on:
+  push:
+    branches:
+      - review/ict-full-year-replay-20261207
+  workflow_dispatch:
+jobs:
+  full-year-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run ICT model and replay regression tests
+        run: |
+          node --check ict-incremental-observation-engine.js
+          node --check ict-market-data.js
+          node --check ict-pdf-real-data-replay.js
+          node --test tests/ict-incremental-observation-engine.test.js tests/ict-pdf-model.test.js tests/ict-market-data.test.js tests/ict-synthetic.test.js tests/ict-pdf-historical-replay.test.js tests/ict-pdf-real-data-replay.test.js
+          node --test tests/ict-no-lookahead-liquidity.test.js
+      - name: Download and assemble all 12 months of 2025 XAUUSD BID M1 data
+        run: |
+          mkdir -p data/raw
+          output=data/raw/xauusd_bid_m1_2025_full_year.csv
+          : > "$output"
+          for month in $(seq -w 1 12); do
+            file="data/raw/xauusd_bid_m1_2025_${month}.csv"
+            url="https://raw.githubusercontent.com/kevingtlin/Market-Data-Lab/main/xauusd/bid/m1/xauusd_bid_m1_2025_${month}.csv"
+            curl --fail --location --retry 3 --retry-delay 2 "$url" --output "$file"
+            test -s "$file"
+            if [ "$month" = "01" ]; then
+              head -n 1 "$file" > "$output"
+            fi
+            tail -n +2 "$file" >> "$output"
+          done
+          test "$(wc -l < "$output")" -gt 100000
+          sha256sum "$output"
+      - name: Audit full-year raw data and timeframe coverage
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_full_year.csv --audit ict-2025-full-year-data-audit.json
+      - name: Run PDF-aligned full-year ICT MTF replay
+        timeout-minutes: 105
+        run: node ict-pdf-real-data-replay.js data/raw/xauusd_bid_m1_2025_full_year.csv ict-2025-full-year-research-config.json ict-2025-full-year-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ict-xauusd-full-year-2025-mtf-replay
+          path: |
+            ict-2025-full-year-data-audit.json
+            ict-2025-full-year-replay.json
+          if-no-files-found: error

@@ -332,7 +332,11 @@ function deriveICTSequence(candles, config) {
       }
       continue;
     }
-    const fvgLifecycle = trackFVGLifecycle(candles, fvg, config);
+    // Do not let FVG mitigation/inversion observations continue beyond a
+    // terminal sweep-extreme invalidation.
+    const fvgLifecycleCandles = sweepInvalidationIndex === null
+      ? candles : candles.slice(0, sweepInvalidationIndex + 1);
+    const fvgLifecycle = trackFVGLifecycle(fvgLifecycleCandles, fvg, config);
     const setupLifecycle = trackSetupLifecycle(candles, sweep, fvg, config, mss, displacement);
     let status = "FVG_FRESH";
     let reason = "FVG_FRESH_UNMITIGATED";

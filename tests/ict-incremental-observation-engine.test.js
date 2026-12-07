@@ -118,3 +118,18 @@ test("a liquidity pool is consumed after its first confirmed sweep", () => {
   engine.append({ timestamp:11, open:100, high:101, low:97, close:99 });
   assert.equal(engine.sequences.length, 1, "the same old pool must not create a second sweep");
 });
+
+
+test("sweep-extreme invalidation records the sequence stage without changing invalidation policy",()=>{
+ const config={swingLookback:1,liquidityTolerance:0.1,displacementBodyRatio:0.6,
+  minimumDisplacementRange:0.5,fvgInvalidationRule:"CLOSE_BEYOND_FAR_EDGE",
+  setupInvalidationRule:"CLOSE_BEYOND_SWEEP_EXTREME",maximumSetupAgeBars:12};
+ const engine=new IncrementalICTObservationEngine(config);
+ const sequence={status:"WAITING_FOR_MSS",reason:"WAITING_FOR_MSS",
+  sweep:{direction:"BUY",index:0},structuralPivot:{price:101},mss:null,displacement:null,fvg:null};
+ engine.candles.push({timestamp:1,open:100,high:101,low:99,close:100});
+ engine.sequences.push(sequence); engine.activeSequences.push(sequence);
+ engine.append({timestamp:2,open:100,high:100.5,low:98,close:98.5});
+ assert.equal(sequence.setupInvalidation.reason,"CLOSE_BEYOND_SWEEP_EXTREME");
+ assert.equal(sequence.setupInvalidation.invalidationStage,"BEFORE_MSS");
+});

@@ -166,8 +166,11 @@ class IncrementalICTObservationEngine {
       const breached = s.sweep.direction === "BUY"
         ? candle.close < sweepCandle.low : candle.close > sweepCandle.high;
       if (breached && !s.setupInvalidation) {
+        const invalidationStage = !s.mss ? "BEFORE_MSS"
+          : !s.displacement ? "AFTER_MSS_BEFORE_DISPLACEMENT"
+            : !s.fvg ? "AFTER_DISPLACEMENT_BEFORE_FVG" : "AFTER_FVG";
         s.setupInvalidation = { status:"INVALIDATED", reason:"CLOSE_BEYOND_SWEEP_EXTREME",
-          invalidatedAtIndex:index, invalidatedAt:candle.timestamp };
+          invalidationStage, invalidatedAtIndex:index, invalidatedAt:candle.timestamp };
       }
       if (breached && s.fvg) {
         s.status = "INVALIDATED"; s.reason = "CLOSE_BEYOND_SWEEP_EXTREME";

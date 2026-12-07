@@ -135,7 +135,7 @@ test("compact incremental snapshot exposes only the newest eligible setup", () =
 
 test("replay records evaluations before the first causal HTF snapshot instead of silently skipping them",()=>{
  const future="2025-01-01T00:20:00.000Z";
- const input={...base,contextSnapshots:[{asOfTimestamp:future,context:{asOfTimestamp:future}}]};
+ const input={...base,includeObservations:true,contextSnapshots:[{asOfTimestamp:future,context:{asOfTimestamp:future}}]};
  const replay=runICTPdfHistoricalReplay(input);
  assert.equal(replay.ok,true);
  assert.equal(replay.data.unavailableContextEvaluations,replay.observationCount);
@@ -166,7 +166,7 @@ test("HTF contexts expire at their explicit lifecycle timestamp",()=>{
  const asOf="2024-12-31T23:59:00.000Z";
  const context={...base.contextSnapshots[0].context,asOfTimestamp:asOf};
  const snapshot={asOfTimestamp:asOf,context,lifecycle:{expiresAtTimestamp:expiry}};
- const replay=runICTPdfHistoricalReplay({...base,contextSnapshots:[snapshot]});
+ const replay=runICTPdfHistoricalReplay({...base,includeObservations:true,contextSnapshots:[snapshot]});
  assert.equal(replay.ok,true);
  assert.ok(replay.observations.some(x=>x.reason==="HTF_CONTEXT_EXPIRED"));
 });

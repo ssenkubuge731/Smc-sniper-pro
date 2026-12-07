@@ -320,3 +320,5 @@ test("full-history tracker stops at sweep invalidation before later MSS, displac
   assert.equal(sequence.displacement,null);
   assert.equal(sequence.fvg,null);
 });
+
+// Regression guard: invalidated sweep sequences are terminal in full-history analysis.

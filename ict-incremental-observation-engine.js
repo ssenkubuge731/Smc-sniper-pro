@@ -53,8 +53,7 @@ class IncrementalICTObservationEngine {
       // Keep FVG-invalidated but merely stale setups in the lifecycle list so
       // their ageBars audit stays equal to full-prefix recomputation. A setup
       // invalidated by its sweep extreme is terminal and can be retired.
-      if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
-          sequence.setupLifecycle?.status === "INVALIDATED")) {
+      if (sequence.setupLifecycle?.status !== "INVALIDATED") {
         nextActive.push(sequence);
       }
     }
@@ -171,10 +170,18 @@ class IncrementalICTObservationEngine {
             : !s.fvg ? "AFTER_DISPLACEMENT_BEFORE_FVG" : "AFTER_FVG";
         s.setupInvalidation = { status:"INVALIDATED", reason:"CLOSE_BEYOND_SWEEP_EXTREME",
           invalidationStage, invalidatedAtIndex:index, invalidatedAt:candle.timestamp };
+        // Sweep-extreme invalidation is terminal at the first violating close.
+        // Never allow later MSS, displacement, FVG, or mitigation events.
+        s.status = "INVALIDATED";
+        s.reason = s.setupInvalidation.reason;
+        s.setupLifecycle = { ...s.setupInvalidation };
+        return;
       }
-      if (breached && s.fvg) {
-        s.status = "INVALIDATED"; s.reason = "CLOSE_BEYOND_SWEEP_EXTREME";
-        s.setupLifecycle = s.setupInvalidation;
+      if (s.setupInvalidation) {
+        s.status = "INVALIDATED";
+        s.reason = s.setupInvalidation.reason;
+        s.setupLifecycle = { ...s.setupInvalidation };
+        return;
       }
     }
     if (s.fvgLifecycle?.status === "INVALIDATED") {

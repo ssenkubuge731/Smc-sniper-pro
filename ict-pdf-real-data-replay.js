@@ -61,6 +61,11 @@ function auditICTRawData(csvText){
       completeCandles:aggregateM1Candles(raw,TIMEFRAME_MINUTES[timeframe]).length}))};
 }
 
+function resolveEvaluationInterval(config,timeframe){
+  const override=config?.evaluationIntervalByTimeframe?.[timeframe];
+  return override===undefined ? config?.evaluationInterval : override;
+}
+
 function validateResearchConfig(config){
   if(!config||config.approvalStatus!=="PROVISIONAL_RESEARCH_ONLY")return "CONFIG_MUST_BE_MARKED_PROVISIONAL_RESEARCH_ONLY";
   if(config.mode!=="intraday")return "INTRADAY_MODE_REQUIRED";
@@ -70,6 +75,13 @@ function validateResearchConfig(config){
     "killZoneWindows","minimumRiskReward","orderBlockBounds","stopBuffer"];
   if(required.some(k=>config.model[k]===undefined||config.model[k]===null))return "MODEL_CONFIGURATION_INCOMPLETE";
   if(!Number.isInteger(config.evaluationInterval)||config.evaluationInterval<1)return "EVALUATION_INTERVAL_REQUIRED";
+  if(config.evaluationIntervalByTimeframe!==undefined){
+    const overrides=config.evaluationIntervalByTimeframe;
+    if(!overrides||typeof overrides!=="object"||Array.isArray(overrides)||
+      Object.entries(overrides).some(([timeframe,value])=>
+        !["M1","M5","M15","M30","H1"].includes(timeframe)||!Number.isInteger(value)||value<1))
+      return "TIMEFRAME_EVALUATION_INTERVALS_INVALID";
+  }
   if(!Number.isInteger(config.htfContext.lookback)||config.htfContext.lookback<1||
     !Number.isFinite(config.htfContext.liquidityTolerance)||config.htfContext.liquidityTolerance<0||
     !Number.isInteger(config.htfContext.maximumContextAgeBars)||config.htfContext.maximumContextAgeBars<1)return "HTF_CONTEXT_CONFIGURATION_INVALID";
@@ -105,7 +117,7 @@ function runICTJanuaryRealDataReplay(csvText,config){
       instrument:"XAUUSD",mode:config.mode,timeframe:plan.entry,candles:entryCandles,
       contextSnapshots:snapshots.snapshots,
       htfTimeframe:plan.context,
-      config:config.model,costs:config.costs,evaluationInterval:config.evaluationInterval,
+      config:config.model,costs:config.costs,evaluationInterval:resolveEvaluationInterval(config,plan.entry),
       // Keep the full per-sweep audit focused on the blocked M5/H1 combination.
       includeSetupTrace:plan.entry==="M5" && plan.context==="H1"
     });
@@ -119,7 +131,7 @@ function runICTJanuaryRealDataReplay(csvText,config){
     dataQuality:{rawM1Candles:raw.length,flatCandles:raw.filter(c=>c.open===c.high&&c.high===c.low&&c.low===c.close).length,
       flatCandlesRetained:true,rawStartTimestamp:raw[0].timestamp,rawEndTimestamp:raw[raw.length-1].timestamp},
     configuration:{approvalStatus:config.approvalStatus,performanceStatus:"PROVISIONAL_RESEARCH_ONLY",
-      costs:config.costs,evaluationInterval:config.evaluationInterval},
+      costs:config.costs,evaluationInterval:config.evaluationInterval,evaluationIntervalByTimeframe:config.evaluationIntervalByTimeframe||{}},
     replayPlan:REPLAY_PLAN,reports
   };
 }
@@ -147,4 +159,4 @@ if(require.main===module){
   }
 }
 
-module.exports={TIMEFRAME_MINUTES,REPLAY_PLAN,aggregateM1Candles,auditICTRawData,validateResearchConfig,runICTJanuaryRealDataReplay};
+module.exports={TIMEFRAME_MINUTES,REPLAY_PLAN,aggregateM1Candles,auditICTRawData,resolveEvaluationInterval,validateResearchConfig,runICTJanuaryRealDataReplay};

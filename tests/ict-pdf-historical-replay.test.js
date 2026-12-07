@@ -149,3 +149,34 @@ test("optional setup trace is explicit and omitted by default",()=>{
  assert.equal(Object.hasOwn(ordinary,"setupTrace"),false);
  assert.ok(Array.isArray(traced.setupTrace));
 });
+
+
+test("direction and draw conflicts are classified in the correct diagnostic stage",()=>{
+ const d=summarizeReplayDiagnostics([
+  {signal:"WAIT",reason:"DRAW_AND_SWEEP_DIRECTION_CONFLICT"},
+  {signal:"WAIT",reason:"DRAW_TARGET_NOT_IN_DIRECTION"},
+  {signal:"WAIT",reason:"DRAW_ON_LIQUIDITY_ALREADY_TAPPED"}
+ ],[]);
+ assert.equal(d.stageCounts.directionAndDraw,2);
+ assert.equal(d.stageCounts.context,1);
+});
+
+test("HTF contexts expire at their explicit lifecycle timestamp",()=>{
+ const expiry="2025-01-01T00:04:00.000Z";
+ const asOf="2024-12-31T23:59:00.000Z";
+ const context={...base.contextSnapshots[0].context,asOfTimestamp:asOf};
+ const snapshot={asOfTimestamp:asOf,context,lifecycle:{expiresAtTimestamp:expiry}};
+ const replay=runICTPdfHistoricalReplay({...base,contextSnapshots:[snapshot]});
+ assert.equal(replay.ok,true);
+ assert.ok(replay.observations.some(x=>x.reason==="HTF_CONTEXT_EXPIRED"));
+});
+
+test("HTF contexts are rejected after their structural invalidation timestamp",()=>{
+ const invalidated="2025-01-01T00:04:00.000Z";
+ const asOf="2024-12-31T23:59:00.000Z";
+ const context={...base.contextSnapshots[0].context,asOfTimestamp:asOf};
+ const snapshot={asOfTimestamp:asOf,context,lifecycle:{invalidatedAtTimestamp:invalidated}};
+ const replay=runICTPdfHistoricalReplay({...base,contextSnapshots:[snapshot]});
+ assert.equal(replay.ok,true);
+ assert.ok(replay.observations.some(x=>x.reason==="HTF_CONTEXT_STRUCTURALLY_INVALIDATED"));
+});

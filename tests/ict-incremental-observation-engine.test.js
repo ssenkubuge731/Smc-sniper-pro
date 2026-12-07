@@ -133,3 +133,25 @@ test("sweep-extreme invalidation records the sequence stage without changing inv
  assert.equal(sequence.setupInvalidation.reason,"CLOSE_BEYOND_SWEEP_EXTREME");
  assert.equal(sequence.setupInvalidation.invalidationStage,"BEFORE_MSS");
 });
+
+
+test("sweep-extreme invalidation is terminal and blocks all later sequence events", () => {
+  const engine = new IncrementalICTObservationEngine(config);
+  const sequence = { status:"WAITING_FOR_MSS", reason:"WAITING_FOR_MSS",
+    sweep:{direction:"BUY",index:0}, structuralPivot:{price:101},
+    mss:null, displacement:null, fvg:null };
+  engine.candles.push({timestamp:1,open:100,high:101,low:99,close:100});
+  engine.sequences.push(sequence); engine.activeSequences.push(sequence);
+  engine.append({timestamp:2,open:100,high:100.5,low:98,close:98.5});
+  assert.equal(sequence.status,"INVALIDATED");
+  assert.equal(sequence.setupLifecycle.invalidationStage,"BEFORE_MSS");
+  assert.equal(sequence.mss,null);
+  assert.equal(sequence.displacement,null);
+  assert.equal(sequence.fvg,null);
+  assert.equal(engine.activeSequences.includes(sequence),false);
+  engine.append({timestamp:3,open:98.5,high:103,low:98,close:102.5});
+  engine.append({timestamp:4,open:102.5,high:105,low:102,close:104.5});
+  assert.equal(sequence.mss,null);
+  assert.equal(sequence.displacement,null);
+  assert.equal(sequence.fvg,null);
+});

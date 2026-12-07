@@ -25,6 +25,7 @@ function resolveContextSnapshots(input) {
       candles:input.htfCandles,
       lookback:input.htfContextConfig.lookback,
       liquidityTolerance:input.htfContextConfig.liquidityTolerance,
+      maximumContextAgeBars:input.htfContextConfig.maximumContextAgeBars,
       timeframe:input.htfTimeframe || "HTF"
     });
     if (!built.ok) return {ok:false,reason:built.reason};

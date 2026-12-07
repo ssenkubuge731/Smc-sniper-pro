@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {aggregateM1Candles,auditICTRawData,validateResearchConfig,REPLAY_PLAN}=require("../ict-pdf-real-data-replay");
+const {aggregateM1Candles,auditICTRawData,resolveEvaluationInterval,validateResearchConfig,REPLAY_PLAN}=require("../ict-pdf-real-data-replay");
 
 function m1(count,start=Date.UTC(2025,0,1)){
  return Array.from({length:count},(_,i)=>({timestamp:start+i*60000,open:100+i,high:102+i,low:99+i,close:101+i}));
@@ -54,4 +54,21 @@ test("January ICT research replay includes Asia, London, and New York kill zones
  assert.equal(config.model.sessionTimezone,"America/New_York");
  assert.deepEqual(config.model.killZoneWindows.map(x=>x.name),["Asia","London","New York"]);
  assert.deepEqual(config.model.killZoneWindows[2],{name:"New York",start:"07:00",end:"10:00"});
+});
+
+test("M1 can evaluate every closed candle while higher timeframes retain the five-minute baseline",()=>{
+ const config={evaluationInterval:5,evaluationIntervalByTimeframe:{M1:1}};
+ assert.equal(resolveEvaluationInterval(config,"M1"),1);
+ for(const timeframe of ["M5","M15","M30","H1"])assert.equal(resolveEvaluationInterval(config,timeframe),5);
+});
+test("rejects invalid timeframe-specific evaluation intervals",()=>{
+ const config={approvalStatus:"PROVISIONAL_RESEARCH_ONLY",mode:"intraday",
+  model:{swingLookback:2,liquidityTolerance:0.2,displacementBodyRatio:0.6,minimumDisplacementRange:0.5,
+   fvgInvalidationRule:"CLOSE_BEYOND_FAR_EDGE",setupInvalidationRule:"CLOSE_BEYOND_SWEEP_EXTREME",
+   maximumSetupAgeBars:30,sessionTimezone:"America/New_York",killZoneWindows:[],minimumRiskReward:2,
+   orderBlockBounds:"FULL_CANDLE",stopBuffer:0.1},
+  htfContext:{lookback:2,liquidityTolerance:0.2,maximumContextAgeBars:20},
+  costs:{spreadPrice:0,slippagePrice:0,commissionPrice:0},evaluationInterval:5,
+  evaluationIntervalByTimeframe:{M1:0}};
+ assert.equal(validateResearchConfig(config),"TIMEFRAME_EVALUATION_INTERVALS_INVALID");
 });

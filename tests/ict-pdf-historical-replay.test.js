@@ -180,3 +180,26 @@ test("HTF contexts are rejected after their structural invalidation timestamp",(
  assert.equal(replay.ok,true);
  assert.ok(replay.observations.some(x=>x.reason==="HTF_CONTEXT_STRUCTURALLY_INVALIDATED"));
 });
+
+const {buildTradeDiagnostics}=require("../ict-pdf-historical-replay");
+test("trade diagnostics calculate MFE and MAE in price and R without guessing intrabar order",()=>{
+ const candles=[
+  {timestamp:0,open:100,high:101,low:99,close:100},
+  {timestamp:60000,open:100,high:103,low:98,close:102},
+  {timestamp:120000,open:102,high:104,low:97,close:99}
+ ];
+ const trades=[{direction:"BUY",signalIndex:0,signalTimestamp:0,entryIndex:1,
+  entryTimestamp:60000,entryFill:100,exitIndex:2,exitTimestamp:120000,exitFill:98,
+  outcome:"STOP",initialRisk:2,targetPrice:104,stopPrice:98,plannedRR:2,netR:-1}];
+ const signals=[{candleIndex:0,setupKey:"test",eventTimestamps:{sweep:"s",mss:"m",fvg:"f"}}];
+ const out=buildTradeDiagnostics(candles,trades,signals,[]);
+ assert.equal(out.length,1);
+ assert.equal(out[0].mfePrice,4);
+ assert.equal(out[0].mfeR,2);
+ assert.equal(out[0].maePrice,3);
+ assert.equal(out[0].maeR,1.5);
+ assert.equal(out[0].minutesHeld,1);
+ assert.equal(out[0].exitBarAlsoTouchedBothStopAndTarget,true);
+ assert.equal(out[0].intrabarPathOrderingKnown,false);
+ assert.deepEqual(out[0].eventTimestamps,{sweep:"s",mss:"m",fvg:"f"});
+});

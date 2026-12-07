@@ -68,6 +68,7 @@ function summarizeReplayDiagnostics(observations, signals = []) {
   };
   const episodeStageCounts = { ...stageCounts };
   const stageForReason = (reason) => {
+    if (reason === "DRAW_AND_SWEEP_DIRECTION_CONFLICT" || reason === "DRAW_TARGET_NOT_IN_DIRECTION") return "directionAndDraw";
     if (/HTF_CONTEXT|HTF_BIAS|CONTEXT|DRAW_ON_LIQUIDITY/.test(reason)) return "context";
     if (/LIQUIDITY_SWEEP|SWEEP|NO_CONFIRMED_LIQUIDITY/.test(reason)) return "liquiditySweep";
     if (/MSS|STRUCTURE/.test(reason)) return "mss";
@@ -172,7 +173,13 @@ function runICTPdfHistoricalReplay(input={}) {
       tapScanIndex = end;
       contextTapped = false;
     }
-    const contextAvailabilityError=contextTapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null;
+    const lifecycle = snapshot.lifecycle || {};
+    const invalidatedAt = lifecycle.invalidatedAtTimestamp ? Date.parse(lifecycle.invalidatedAtTimestamp) : null;
+    const expiresAt = lifecycle.expiresAtTimestamp ? Date.parse(lifecycle.expiresAtTimestamp) : null;
+    const contextLifecycleError = Number.isFinite(invalidatedAt) && now >= invalidatedAt
+      ? "HTF_CONTEXT_STRUCTURALLY_INVALIDATED"
+      : Number.isFinite(expiresAt) && now >= expiresAt ? "HTF_CONTEXT_EXPIRED" : null;
+    const contextAvailabilityError=contextLifecycleError || (contextTapped ? "DRAW_ON_LIQUIDITY_ALREADY_TAPPED" : null);
     const result=evaluateICTPdfModel({
       instrument,mode,timeframe,candles,endIndex:end,context:snapshot.context,config,
       prevalidated:true,precomputedObservations:engine.snapshot({ compact:true }),

@@ -222,9 +222,15 @@ function runICTPdfHistoricalReplay(input={}) {
         mss:sequence.mss,displacement:sequence.displacement,fvg:sequence.fvg,
         status:sequence.status,reason:sequence.reason,
         setupLifecycle:sequence.setupLifecycle || null,
+        setupInvalidation:sequence.setupInvalidation || null,
         fvgLifecycle:sequence.fvgLifecycle || null
       }))
     : undefined;
+  const setupInvalidationStageCounts = (setupTrace || []).reduce((counts, setup) => {
+    const stage = setup.setupInvalidation?.invalidationStage;
+    if (stage) counts[stage] = (counts[stage] || 0) + 1;
+    return counts;
+  }, {});
   const unavailableContextEvaluations=observations.filter(x =>
     x.reason === "NO_CAUSAL_HTF_CONTEXT_AVAILABLE").length;
   return {ok:true,signal:"WAIT",reason:"PDF_MODEL_HISTORICAL_REPLAY_COMPLETE",
@@ -235,7 +241,7 @@ function runICTPdfHistoricalReplay(input={}) {
       unavailableContextEvaluations},
     evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
     signalCount:signals.length,diagnostics,observations,signals,simulation,
-    ...(setupTrace ? {setupTrace} : {}),
+    ...(setupTrace ? {setupTrace, setupInvalidationStageCounts} : {}),
     processing:{mode:"INCREMENTAL_CANDLE_BY_CANDLE",...engine.snapshot({ compact:true }).work}};
 }
 

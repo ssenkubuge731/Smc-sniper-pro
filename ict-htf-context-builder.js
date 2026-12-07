@@ -75,7 +75,11 @@ function buildRangeExtrema(candles) {
  */
 function buildICTHTFContextSnapshots(input={}) {
   const {candles,lookback,liquidityTolerance}=input;
+  const maximumContextAgeBars = input.maximumContextAgeBars ?? 20;
   const error=validateHTFInput(input);
+  if (!Number.isInteger(maximumContextAgeBars) || maximumContextAgeBars < 1) {
+    return {ok:false,reason:"INVALID_MAXIMUM_CONTEXT_AGE_BARS",snapshots:[]};
+  }
   if(error) return {ok:false,reason:error,snapshots:[]};
 
   const {highs,lows}=findConfirmedPivots(candles,lookback,candles.length-1);
@@ -118,8 +122,22 @@ function buildICTHTFContextSnapshots(input={}) {
     }
     if(!direction || !Number.isFinite(target)) continue;
     const asOfTimestamp=new Date(timestampMs(current.closeTimestamp)).toISOString();
+    const invalidationIndex = (() => {
+      for (let j=i+1;j<candles.length;j++) {
+        if (direction === "BUY" ? candles[j].close < latestLow.price : candles[j].close > latestHigh.price) return j;
+      }
+      return null;
+    })();
+    const expiryIndex = i + maximumContextAgeBars < candles.length
+      ? i + maximumContextAgeBars : null;
+    const invalidatedAtTimestamp = invalidationIndex === null ? null
+      : new Date(timestampMs(candles[invalidationIndex].closeTimestamp)).toISOString();
+    const expiresAtTimestamp = expiryIndex === null ? null
+      : new Date(timestampMs(candles[expiryIndex].closeTimestamp)).toISOString();
     snapshots.push({
       asOfTimestamp,
+      lifecycle: { sourceIndex:i, maximumAgeBars:maximumContextAgeBars,
+        invalidatedAtTimestamp, expiresAtTimestamp },
       context:{
         asOfTimestamp,
         structureBias:direction,
@@ -130,7 +148,7 @@ function buildICTHTFContextSnapshots(input={}) {
     });
   }
   return {ok:true,snapshots,snapshotCount:snapshots.length,
-    method:"CAUSAL_CONFIRMED_SWING_BREAK_AND_NEXT_CONFIRMED_SWING_LIQUIDITY",lookback,liquidityTolerance};
+    method:"CAUSAL_CONFIRMED_SWING_BREAK_AND_NEXT_CONFIRMED_SWING_LIQUIDITY",lookback,liquidityTolerance,maximumContextAgeBars};
 }
 
 module.exports={timestampMs,validateHTFInput,buildICTHTFContextSnapshots};

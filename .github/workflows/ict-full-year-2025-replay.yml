@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - review/ict-full-year-replay-20261207
+      - review/ict-replay-diagnostics-context-fix-20261207
   workflow_dispatch:
 jobs:
   full-year-replay:

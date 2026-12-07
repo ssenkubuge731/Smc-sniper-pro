@@ -158,7 +158,7 @@ function trackFVGLifecycle(candles, fvg, config) {
 }
 
 /** A setup is invalid if price closes through the originating sweep extreme. */
-function trackSetupLifecycle(candles, sweep, fvg, config) {
+function trackSetupLifecycle(candles, sweep, fvg, config, mss = null, displacement = null) {
   if (!Array.isArray(candles) || !sweep || !fvg || !config ||
       config.setupInvalidationRule !== "CLOSE_BEYOND_SWEEP_EXTREME" ||
       !Number.isInteger(config.maximumSetupAgeBars) || config.maximumSetupAgeBars < 1) {
@@ -170,8 +170,13 @@ function trackSetupLifecycle(candles, sweep, fvg, config) {
     const invalid = sweep.direction === "BUY"
       ? candles[i].close < sweepCandle.low
       : candles[i].close > sweepCandle.high;
-    if (invalid) return { status: "INVALIDATED", reason: "CLOSE_BEYOND_SWEEP_EXTREME",
-      invalidatedAtIndex: i, invalidatedAt: candles[i].timestamp };
+    if (invalid) {
+      const invalidationStage = !mss || i < mss.index ? "BEFORE_MSS"
+        : !displacement || i < displacement.index ? "AFTER_MSS_BEFORE_DISPLACEMENT"
+          : i < fvg.index ? "AFTER_DISPLACEMENT_BEFORE_FVG" : "AFTER_FVG";
+      return { status: "INVALIDATED", reason: "CLOSE_BEYOND_SWEEP_EXTREME",
+        invalidationStage, invalidatedAtIndex: i, invalidatedAt: candles[i].timestamp };
+    }
   }
   const ageBars = candles.length - 1 - fvg.index;
   if (ageBars > config.maximumSetupAgeBars) {
@@ -291,7 +296,7 @@ function deriveICTSequence(candles, config) {
       continue;
     }
     const fvgLifecycle = trackFVGLifecycle(candles, fvg, config);
-    const setupLifecycle = trackSetupLifecycle(candles, sweep, fvg, config);
+    const setupLifecycle = trackSetupLifecycle(candles, sweep, fvg, config, mss, displacement);
     let status = "FVG_FRESH";
     let reason = "FVG_FRESH_UNMITIGATED";
     if (setupLifecycle.status === "INVALIDATED" || fvgLifecycle.status === "INVALIDATED") {

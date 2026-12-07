@@ -322,3 +322,18 @@ test("full-history tracker stops at sweep invalidation before later MSS, displac
 });
 
 // Regression guard: invalidated sweep sequences are terminal in full-history analysis.
+
+
+test("FVG lifecycle does not process candles after terminal sweep invalidation", () => {
+  const terminal = [...sequenceCandles,
+    { timestamp:10, open:8, high:8.2, low:7, close:7.4 },
+    { timestamp:11, open:11, high:11.5, low:10.1, close:11 }];
+  const result = analyzeICTCandles({ instrument:"TEST", mode:"intraday", timeframe:"M5",
+    candles:terminal, config });
+  const sequence = result.observations.latestSequence;
+  assert.equal(sequence.status,"INVALIDATED");
+  assert.ok(sequence.setupLifecycle.invalidatedAtIndex < terminal.length - 1);
+  if (sequence.fvgLifecycle.lastTouchedIndex !== null) {
+    assert.ok(sequence.fvgLifecycle.lastTouchedIndex <= sequence.setupLifecycle.invalidatedAtIndex);
+  }
+});

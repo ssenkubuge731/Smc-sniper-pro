@@ -18,15 +18,22 @@ function evaluateVideoAlignedCRT(input = {}) {
     ? input.entryModel.trim().toUpperCase().replace(/[ -]+/g, "_")
     : "";
 
-  // The PDF's TBS + Model #1 is a complete LTF trigger of its own. Do not
-  // route it through the generic MSS + FVG/OB retest gate, which would replace
-  // the source-defined Model #1 breakout-close trigger with a different model.
+  // Model #1 owns its TBS -> dominant-body candle -> close-break entry sequence.
+  // The independent HTF context gates still apply; they are not the generic
+  // post-TBS LTF MSS/displacement/FVG-or-OB entry method.
   if (requestedEntryModel === "MODEL_1" || requestedEntryModel === "TBS_MODEL_1") {
-    return evaluateCRTTbsModel1({
-      ...input,
-      direction: input.direction || input.higherTimeframeDirection,
-      options
-    });
+    const side = input.direction || input.higherTimeframeDirection;
+    const requiredContext = [
+      ["CRT_TBS_REFERENCE_NOT_SELECTED", input.referenceCandleSelected === true],
+      ["CRT_TBS_HTF_DIRECTION_MISMATCH", input.higherTimeframeDirection === side && ["BUY", "SELL"].includes(side)],
+      ["CRT_TBS_PULLBACK_NOT_CONFIRMED", input.pullbackConfirmed === true],
+      ["CRT_TBS_KEYLEVEL_POI_NOT_CONFIRMED", input.pointOfInterestConfirmed === true],
+      ["CRT_TBS_VIDEO_MSS_NOT_CONFIRMED", input.mssConfirmed === true]
+    ];
+    for (const [reason, passed] of requiredContext) {
+      if (!passed) return { signal: "WAIT", reason, direction: side };
+    }
+    return evaluateCRTTbsModel1({ ...input, direction: side, options });
   }
 
   const swept = classifySweep(reference, sweep);

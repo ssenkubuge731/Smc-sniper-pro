@@ -95,7 +95,7 @@ function summarize(trades){
     netCostAdjustedTrades:netResolved.length,
     netWinRatePct:netResolved.length?Number((netWins/netResolved.length*100).toFixed(2)):null,
     netExpectancyR:netResolved.length?Number((netR/netResolved.length).toFixed(4)):null,
-    netProfitFactor:netGrossLoss?Number((netGrossWin/netGrossLoss).toFixed(4)):netGrossWin?null:0,
+    netProfitFactor:netResolved.length?(netGrossLoss?Number((netGrossWin/netGrossLoss).toFixed(4)):netGrossWin?null:0):null,
     netR:netResolved.length?Number(netR.toFixed(3)):null};
 }
 function runPair({mode,htf,ltf,htfBars,ltfBars}){
@@ -137,6 +137,8 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       pullbackConfirmed:ltfEvidence.ltf.retestTimestamp!==undefined,
       pointOfInterestConfirmed:ltfEvidence.ltf.entryZone?.retested===true,
       mssConfirmed:ltfEvidence.ltf.mss!==undefined&&ltfEvidence.ltf.displacement===true,
+      requireOrderedLtfEvidence:true,mssTimestamp:ltfEvidence.ltf.mssTimestamp,
+      displacementTimestamp:ltfEvidence.ltf.displacementTimestamp,poiRetestTimestamp:ltfEvidence.ltf.retestTimestamp,
       keyLevelType:ltfEvidence.ltf.entryZone.type,
       mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:after,
       options:{minimumRR:2.0}});
@@ -145,7 +147,12 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     const triggerSpreadPrice=HAS_VERIFIED_SPREAD_CONVERSION&&Number.isFinite(trigger.spreadPoints)?trigger.spreadPoints*SPREAD_PRICE_PER_POINT:null;
     const entry=side==="BUY"&&triggerSpreadPrice!==null?chartEntry+triggerSpreadPrice:chartEntry;
     const risk=Math.abs(entry-stop);
-    if(!(risk>0)||Math.abs(target-entry)/risk<2){waits.CRT_EXECUTABLE_RISK_OR_RR_INVALID=(waits.CRT_EXECUTABLE_RISK_OR_RR_INVALID||0)+1;continue;}
+    if(!(risk>0)||Math.abs(target-entry)/risk<2||(side==="BUY"?tp1<=entry:tp1>=entry)){
+      waits.CRT_EXECUTABLE_RISK_OR_RR_INVALID=(waits.CRT_EXECUTABLE_RISK_OR_RR_INVALID||0)+1;continue;
+    }
+    if(HAS_VERIFIED_SPREAD_CONVERSION&&side==="BUY"&&!Number.isFinite(trigger.spreadPoints)){
+      waits.CRT_ENTRY_SPREAD_MISSING=(waits.CRT_ENTRY_SPREAD_MISSING||0)+1;continue;
+    }
     let outcome="OPEN",resultR=null,exit=null,exitTime=null,tp1Hit=false;
     const tp1R=0.5*Math.abs(tp1-entry)/risk, tp2R=0.5*Math.abs(tp2-entry)/risk;
     const futureStart=lowerBound(ltfBars,closeTime(trigger,ltf));
@@ -153,6 +160,9 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     const periodLastOpen=TO-TF[ltf];
     const futureEnd=lowerBound(ltfBars,Math.min(holdWindowEnd,periodLastOpen+1));
     const future=ltfBars.slice(futureStart,futureEnd).filter(c=>closeTime(c,ltf)<=TO);
+    if(HAS_VERIFIED_SPREAD_CONVERSION&&side==="SELL"&&future.some(c=>!Number.isFinite(c.spreadPoints))){
+      waits.CRT_EXIT_SPREAD_MISSING=(waits.CRT_EXIT_SPREAD_MISSING||0)+1;continue;
+    }
     for(const c of future){
       const askOffset=HAS_VERIFIED_SPREAD_CONVERSION&&Number.isFinite(c.spreadPoints)?c.spreadPoints*SPREAD_PRICE_PER_POINT:null;
       const high=side==="SELL"&&askOffset!==null?c.high+askOffset:c.high;
@@ -182,7 +192,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     const spreadWindow=[trigger,...future.filter(c=>exitTime===null||c.timestamp<=exitTime)].map(c=>c.spreadPoints).filter(Number.isFinite);
     const maxSpreadPoints=spreadWindow.length?Math.max(...spreadWindow):null;
     const spreadCostPrice=HAS_VERIFIED_SPREAD_CONVERSION&&maxSpreadPoints!==null?maxSpreadPoints*SPREAD_PRICE_PER_POINT:null;
-    const spreadCostR=spreadCostPrice!==null&&risk>0?spreadCostPrice/risk:null;
+    const spreadCostR=HAS_VERIFIED_SPREAD_CONVERSION?0:null;
     // An open runner is NOT a completed trade. Record the TP1 partial separately,
     // leave resultR null, and exclude it from resolved-trade win-rate/expectancy.
     const partialRealizedR=tp1Hit?Number(tp1R.toFixed(3)):0;
@@ -244,7 +254,7 @@ try{
     dataset:"sepaulresearch XAUUSD raw-spread multi-timeframe archive",source:ARCHIVE_URL,
     caveats:["External OTC history, not user's broker feed.","Bid OHLC is the source chart. BUY entries are adjusted to ask and SELL exits to ask only with an explicit verified spread conversion. Without it, outcomes are provisional bid-chart results and net performance is withheld. Commission, slippage and swap remain unmodeled.",
       "Every confirmation and exit candle must close within the requested test period; post-period bars cannot resolve trades.",
-      "Historical MSS, displacement, and FVG/OB retest evidence is now required from the existing LTF detector before a replay trade can be counted. Its pivot and displacement thresholds must be supplied explicitly; unset thresholds cause WAIT, not assumed confirmation. The detector is a heuristic and still requires source/video rule validation.","A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","The LTF detector uses explicit pivot and displacement heuristics; its parameter values must be validated against the source videos before performance results can be treated as strategy validation.","No live trading or broker execution."],
+      "Historical MSS, displacement, and FVG/OB retest evidence must occur after the LTF TBS candle and in MSS -> displacement -> retest order; the completed POI retest must be strictly before the entry candle. The detector remains heuristic and requires source/video validation.","A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","The LTF detector uses explicit pivot and displacement heuristics; its parameter values must be validated against the source videos before performance results can be treated as strategy validation.","No live trading or broker execution."],
     ltfDetector:{options:LTF_DETECTOR_OPTIONS,configured:Object.values(LTF_DETECTOR_OPTIONS).every(Number.isFinite),
       requirement:"Explicit pivotLeft, pivotRight and minimumDisplacementBodyRatio are required; missing settings produce WAIT, never an assumed pass."},
     assumptions:{tbs:"First lower-timeframe candle after HTF sweep close that trades through CRT boundary and closes back inside.",model1:"First later directional candle whose body exceeds each wick.",entry:"First later completed candle close beyond Model #1 high/low.",stop:"TBS extreme.",tp1:"Close 50% at CRT equilibrium.",tp2:"Close remaining 50% at opposite CRT boundary after moving runner stop to breakeven.",outcomeModel:"TP1 partial then breakeven runner; conservative stop-first for same-candle ambiguity.",minimumRR:"2.0R minimum to TP2.",maxHold:"24h for SCALPING, 5 days for INTRADAY."},

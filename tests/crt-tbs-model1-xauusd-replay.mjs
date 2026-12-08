@@ -217,7 +217,8 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     const netPartialRealizedR=spreadCostR!==null?Number((partialRealizedR-spreadCostR).toFixed(4)):null;
     if(outcome==="OPEN"&&tp1Hit){outcome="TP1_RUNNER_OPEN";resultR=null;}
     if(!used.has(key))continue;
-    const auditNeeded=rr>10||risk<0.25;
+    const plannedRR=Math.abs(target-entry)/risk;
+    const auditNeeded=plannedRR>10||risk<0.25;
     const candleSnapshot=c=>({timestamp:c.timestamp,open:c.open,high:c.high,low:c.low,close:c.close,spreadPoints:c.spreadPoints});
     const auditStart=Math.max(0,lowerBound(ltfBars,tbs.timestamp)-15);
     const auditEnd=exitTime===null
@@ -234,7 +235,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       mssTimestamp:ltfEvidence.ltf.mssTimestamp,displacementTimestamp:ltfEvidence.ltf.displacementTimestamp,
       poiRetestTimestamp:ltfEvidence.ltf.retestTimestamp,poiType:ltfEvidence.ltf.entryZone.type,entry,stopLoss:stop,target,
       chartEntry,executionEntry:entry,executionModel:HAS_VERIFIED_SPREAD_CONVERSION?"BID_ASK_SPREAD_AWARE_APPROXIMATION":"BID_CHART_ONLY_PROVISIONAL",
-      riskPriceUnits:Number(risk.toFixed(6)),rr:Number((Math.abs(target-entry)/risk).toFixed(3)),
+      riskPriceUnits:Number(risk.toFixed(6)),rr:Number(plannedRR.toFixed(3)),
       inferredPricePoint,maxSpreadPoints,spreadCostPrice,spreadCostR,
       outcome,resultR:resultR===null?null:Number(resultR.toFixed(3)),netResultR,partialRealizedR,netPartialRealizedR,exit,exitTime,audit});
   }

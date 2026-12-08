@@ -27,6 +27,17 @@ assert.equal(buy.targets.tp1,100);
 assert.equal(buy.targets.tp2,110);
 assert.equal(buy.management.tp1ClosePercent,50);
 assert.equal(buy.execution,"SIGNAL_ONLY_DEMO");
+const orderedEvidence={
+  ...base,requireOrderedLtfEvidence:true,
+  mssTimestamp:t(2)+1,displacementTimestamp:t(2)+2,poiRetestTimestamp:t(3)+1
+};
+assert.equal(evaluateCRTTbsModel1(orderedEvidence).signal,"BUY");
+assert.equal(evaluateCRTTbsModel1({...orderedEvidence,poiRetestTimestamp:t(4)}).reason,
+  "CRT_TBS_LTF_EVIDENCE_ORDER_INVALID",
+  "POI retest on the entry candle must not count as a prior completed confirmation");
+assert.equal(evaluateCRTTbsModel1({...orderedEvidence,mssTimestamp:t(1)}).reason,
+  "CRT_TBS_LTF_EVIDENCE_ORDER_INVALID",
+  "MSS must form after the LTF TBS candle");
 
 assert.equal(evaluateCRTTbsModel1({...base,higherTimeframeDirection:"SELL"}).reason,"CRT_TBS_HTF_DIRECTION_MISMATCH");
 assert.equal(evaluateCRTTbsModel1({...base,pullbackConfirmed:false}).reason,"CRT_TBS_PULLBACK_NOT_CONFIRMED");

@@ -183,6 +183,20 @@ function evaluateICTPdfModel(input = {}) {
     eventTimestamps: { sweep: sequence.sweep.timestamp, mss: sequence.mss.timestamp,
       displacement: sequence.displacement.timestamp, fvg: sequence.fvg.timestamp,
       entry: last.timestamp },
+    // Preserve the exact sequence selected by the model gate. Diagnostics
+    // must never substitute a later "latest" sequence from the replay engine.
+    setupSnapshot: {
+      sweep: sequence.sweep,
+      structuralPivot: sequence.structuralPivot || null,
+      mss: sequence.mss,
+      displacement: sequence.displacement,
+      fvg: sequence.fvg,
+      status: sequence.status,
+      setupReason: sequence.reason,
+      setupLifecycle: sequence.setupLifecycle || null,
+      setupInvalidation: sequence.setupInvalidation || null,
+      fvgLifecycle: sequence.fvgLifecycle || null
+    },
     notes: { silverBullet: "NOT_REQUIRED", ote: config.requireOTE === true ? "REQUIRED_BY_CONFIG" : "OPTIONAL",
       execution: "SIGNAL_ONLY_NO_ORDER_EXECUTION" }
   };

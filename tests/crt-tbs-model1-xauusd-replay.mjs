@@ -139,8 +139,8 @@ try{
     {mode:"INTRADAY",htf:"D1",ltf:"H4",htfBars:d1,ltfBars:h4},
     {mode:"INTRADAY",htf:"H4",ltf:"M15",htfBars:h4,ltfBars:m15},
     {mode:"INTRADAY",htf:"H4",ltf:"H1",htfBars:h4,ltfBars:h1},
-    // CRT timeframe map: H1→M5 is intraday; M15→M1 is scalping.
-    {mode:"INTRADAY",htf:"H1",ltf:"M5",htfBars:h1,ltfBars:m5},
+    // Match the current CRT engine validator: H1→M5 is SCALPING; M15→M1 is SCALPING.
+    {mode:"SCALPING",htf:"H1",ltf:"M5",htfBars:h1,ltfBars:m5},
     {mode:"SCALPING",htf:"M15",ltf:"M1",htfBars:m15,ltfBars:m1}
   ];
   const results=pairs.map(runPair);

@@ -12,7 +12,8 @@ const base={
  direction:"BUY",higherTimeframeDirection:"BUY",
  referenceCandleSelected:true,pullbackConfirmed:true,
  pointOfInterestConfirmed:true,mssConfirmed:true,keyLevelType:"FVG",
- options:{minimumRR:0.5}
+ options:{minimumRR:0.5},
+ ltfCandles:[bar(2,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
 };
 assert.equal(candleBodyDominant(base.reference),true);
 const buy=evaluateCRTTbsModel1(base);
@@ -30,6 +31,10 @@ assert.equal(evaluateCRTTbsModel1({...base,pointOfInterestConfirmed:false}).reas
 assert.equal(evaluateCRTTbsModel1({...base,mssConfirmed:false}).reason,"CRT_TBS_VIDEO_MSS_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,keyLevelType:"EMA"}).reason,"CRT_TBS_VALID_KEYLEVEL_REQUIRED");
 assert.equal(evaluateCRTTbsModel1({...base,keyLevelType:"OHP"}).reason,"CRT_TBS_KEYLEVEL_DIRECTION_MISMATCH");
+assert.equal(evaluateCRTTbsModel1({...base,ltfCandles:undefined}).reason,"CRT_TBS_LTF_SEQUENCE_REQUIRED");
+assert.equal(evaluateCRTTbsModel1({...base,ltfCandles:[
+ bar(15/10,95,103,87,98),bar(2,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)
+]}).reason,"CRT_TBS_NOT_FIRST_QUALIFYING_MANIPULATION");
 assert.equal(evaluateCRTTbsModel1({...base,triggerCandle:bar(4,97,100,96,97)}).reason,"CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,model1:bar(3,97,98,93,94)}).reason,"CRT_MODEL1_DIRECTION_INVALID");
 assert.equal(evaluateCRTTbsModel1({...base,sweep:bar(1,92,104,88,88)}).reason,"CRT_TBS_SWEEP_RECLAIM_INVALID");
@@ -44,7 +49,8 @@ const sell={
  model1:bar(3,106,107,103,104),
  triggerCandle:bar(4,104,105,101,102),
  direction:"SELL",higherTimeframeDirection:"SELL",
- keyLevelType:"OB"
+ keyLevelType:"OB",
+ ltfCandles:[bar(2,105,113,97,102),bar(3,106,107,103,104),bar(4,104,105,101,102)]
 };
 const sellResult=evaluateCRTTbsModel1(sell);
 assert.equal(sellResult.signal,"SELL",sellResult.reason);

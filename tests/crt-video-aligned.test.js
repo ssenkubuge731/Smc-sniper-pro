@@ -70,7 +70,8 @@ const model1Base = {
   mssConfirmed: true,
   keyLevelType: "FVG",
   entryModel: "MODEL_1",
-  options: { minimumRR: 0.5 }
+  options: { minimumRR: 0.5 },
+  ltfCandles: [bar(2,95,103,88,96),bar(3,95,98,94,97),bar(4,97,100,96,99)]
 };
 const model1Buy = evaluateVideoAlignedCRT(model1Base);
 assert.equal(model1Buy.signal, "BUY", model1Buy.reason);
@@ -83,7 +84,7 @@ assert.equal(model1Buy.management.tp1ClosePercent, 50);
 
 assert.equal(evaluateVideoAlignedCRT({
   ...model1Base, triggerCandle: bar(4, 97, 100, 96, 97)
-}).reason, "CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED");
+}).reason, "CRT_MODEL1_FIRST_BREAK_CLOSE_NOT_CONFIRMED");
 assert.equal(evaluateVideoAlignedCRT({
   ...model1Base, mssConfirmed: false
 }).reason, "CRT_TBS_VIDEO_MSS_NOT_CONFIRMED");

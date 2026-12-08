@@ -59,6 +59,15 @@ function evaluateCRTTbsModel1(input={}) {
   const mt=timestamp(model1), ct=timestamp(triggerCandle);
   if (!Array.isArray(input.ltfCandles) || input.ltfCandles.length===0)
     return wait("CRT_TBS_LTF_SEQUENCE_REQUIRED",{direction:side});
+  if (input.requireOrderedLtfEvidence===true) {
+    const mss=timestamp({timestamp:input.mssTimestamp});
+    const displacement=timestamp({timestamp:input.displacementTimestamp});
+    const retest=timestamp({timestamp:input.poiRetestTimestamp});
+    const triggerOpen=timestamp(triggerCandle);
+    if ([mss,displacement,retest].some(v=>v===null) ||
+        !(mss>tt && displacement>mss && retest>displacement && retest<triggerOpen))
+      return wait("CRT_TBS_LTF_EVIDENCE_ORDER_INVALID",{direction:side});
+  }
   const orderedLtf=input.ltfCandles.filter(c=>validCandle(c)&&timestamp(c)!==null)
     .slice().sort((a,b)=>timestamp(a)-timestamp(b));
   if ([rt,st,tt,mt,ct].some(v=>v===null) || !(rt<st && st<=tt && tt<mt && mt<ct))

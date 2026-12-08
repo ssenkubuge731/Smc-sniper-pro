@@ -156,7 +156,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       requireOrderedLtfEvidence:true,mssTimestamp:ltfEvidence.ltf.mssTimestamp,
       displacementTimestamp:ltfEvidence.ltf.displacementTimestamp,poiRetestTimestamp:ltfEvidence.ltf.retestTimestamp,
       keyLevelType:ltfEvidence.ltf.entryZone.type,
-      mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:ltfHistory,
+      mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:after,atrCandles:ltfHistory,
       options:{minimumRR:2.0,stopBufferAtrPeriod:14,
         stopBufferAtrMultiplier:STOP_BUFFER_ATR_MULTIPLIER}});
     if(!["BUY","SELL"].includes(result.signal)){waits[result.reason]=(waits[result.reason]||0)+1;continue;}

@@ -123,6 +123,67 @@ function summarizeReplayDiagnostics(observations, signals = []) {
   };
 }
 
+
+function buildTradeDiagnostics(candles, trades, signals, observations = []) {
+  if (!Array.isArray(candles) || !Array.isArray(trades) || !Array.isArray(signals)) {
+    throw new TypeError("CANDLES_TRADES_AND_SIGNALS_ARRAYS_REQUIRED");
+  }
+  const signalByIndex = new Map(signals.map(signal => [signal.candleIndex, signal]));
+  const observationByIndex = new Map(observations.map(item => [item.candleIndex, item]));
+  return trades.map(trade => {
+    const signal = signalByIndex.get(trade.signalIndex) || {};
+    const start = Math.max(0, trade.entryIndex);
+    const end = Math.min(candles.length - 1, trade.exitIndex);
+    const path = candles.slice(start, end + 1);
+    const long = trade.direction === "BUY";
+    const entry = trade.entryFill;
+    const favourable = path.length ? (long
+      ? Math.max(...path.map(bar => bar.high)) - entry
+      : entry - Math.min(...path.map(bar => bar.low))) : 0;
+    const adverse = path.length ? (long
+      ? entry - Math.min(...path.map(bar => bar.low))
+      : Math.max(...path.map(bar => bar.high)) - entry) : 0;
+    const stopTargetBothBars = path.filter(bar =>
+      long
+        ? bar.low <= trade.stopPrice && bar.high >= trade.targetPrice
+        : bar.high >= trade.stopPrice && bar.low <= trade.targetPrice
+    );
+    const exitBar = Number.isInteger(trade.exitIndex) ? candles[trade.exitIndex] : null;
+    const exitBarAlsoTouchedBothStopAndTarget = !!exitBar && (long
+      ? exitBar.low <= trade.stopPrice && exitBar.high >= trade.targetPrice
+      : exitBar.high >= trade.stopPrice && exitBar.low <= trade.targetPrice);
+    const observation = observationByIndex.get(trade.signalIndex);
+    const setupSnapshot = signal.setupSnapshot || observation?.latestSequence || null;
+    const risk = Number.isFinite(trade.initialRisk) && trade.initialRisk > 0 ? trade.initialRisk : null;
+    return {
+      direction: trade.direction,
+      outcome: trade.outcome,
+      signalIndex: trade.signalIndex,
+      signalTimestamp: trade.signalTimestamp,
+      entryIndex: trade.entryIndex,
+      entryTimestamp: trade.entryTimestamp,
+      entryFill: trade.entryFill,
+      exitIndex: trade.exitIndex,
+      exitTimestamp: trade.exitTimestamp,
+      exitFill: trade.exitFill,
+      minutesHeld: Number.isFinite(trade.entryTimestamp) && Number.isFinite(trade.exitTimestamp)
+        ? (trade.exitTimestamp - trade.entryTimestamp) / 60000 : null,
+      initialRisk: trade.initialRisk,
+      plannedRR: trade.plannedRR,
+      realizedR: trade.netR,
+      mfePrice: favourable,
+      mfeR: risk ? favourable / risk : null,
+      maePrice: adverse,
+      maeR: risk ? adverse / risk : null,
+      bothStopAndTargetTouchedBarCount: stopTargetBothBars.length,
+      exitBarAlsoTouchedBothStopAndTarget,
+      intrabarPathOrderingKnown: false,
+      eventTimestamps: signal.eventTimestamps || null,
+      setupSnapshot
+    };
+  });
+}
+
 function runICTPdfHistoricalReplay(input={}) {
   const resolved=resolveContextSnapshots(input);
   if (!resolved.ok) return {ok:false,reason:resolved.reason,signal:"WAIT"};
@@ -213,6 +274,7 @@ function runICTPdfHistoricalReplay(input={}) {
   const diagnostics = summarizeReplayDiagnostics(observations, signals);
   const simulation=simulateICTTrades({candles,signals,config:costs});
   if(!simulation.ok) return {ok:false,reason:simulation.reason,signal:"WAIT",observations,signals};
+  const tradeDiagnostics = buildTradeDiagnostics(candles, simulation.trades, signals, observations);
   const setupTrace = input.includeSetupTrace === true
     ? engine.sequences.map(sequence => ({
         sweep:sequence.sweep ? {direction:sequence.sweep.direction,level:sequence.sweep.level,
@@ -242,10 +304,10 @@ function runICTPdfHistoricalReplay(input={}) {
       contextCoverageEnd:contextSnapshots[contextSnapshots.length-1].asOfTimestamp,
       unavailableContextEvaluations},
     evaluationIntervalMinutes:input.evaluationInterval,evaluationIntervalBars:stepBars,observationCount:observations.length,
-    signalCount:signals.length,diagnostics,signals,simulation,
+    signalCount:signals.length,diagnostics,signals,simulation,tradeDiagnostics,
     ...(input.includeObservations === true ? {observations} : {}),
     ...(setupTrace ? {setupTrace, setupInvalidationStageCounts} : {}),
     processing:{mode:"INCREMENTAL_CANDLE_BY_CANDLE",...engine.snapshot({ compact:true }).work}};
 }
 
-module.exports={TIMEFRAME_MINUTES,evaluationStepBars,resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,runICTPdfHistoricalReplay};
+module.exports={TIMEFRAME_MINUTES,evaluationStepBars,resolveContextSnapshots,validateInput,summarizeReplayDiagnostics,buildTradeDiagnostics,runICTPdfHistoricalReplay};

@@ -55,6 +55,7 @@ function summarize(trades){
   const grossWin=rs.filter(x=>x>0).reduce((a,b)=>a+b,0),grossLoss=Math.abs(rs.filter(x=>x<0).reduce((a,b)=>a+b,0));
   const openTrades=trades.filter(t=>t.resultR===null);
   const openPartialR=openTrades.reduce((a,t)=>a+(t.partialRealizedR||0),0);
+  const netOpenPartialR=openTrades.reduce((a,t)=>a+(Number.isFinite(t.netPartialRealizedR)?t.netPartialRealizedR:0),0);
   const netResolved=resolved.filter(t=>Number.isFinite(t.netResultR));
   const netR=netResolved.reduce((a,t)=>a+t.netResultR,0);
   const netWins=netResolved.filter(t=>t.netResultR>0).length;
@@ -75,6 +76,7 @@ function summarize(trades){
     profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0,
     netR:Number(net.toFixed(3)),openTradePartialRealizedR:Number(openPartialR.toFixed(3)),
     totalBookedRIncludingOpenPartials:Number((net+openPartialR).toFixed(3)),
+    netOpenPartialR:Number(netOpenPartialR.toFixed(3)),
     maxDrawdownR:Number(dd.toFixed(3)),
     spreadCostMode:"maximum observed spread per trade, converted with inferred OHLC price point; not broker-verified",
     netCostAdjustedTrades:netResolved.length,
@@ -148,7 +150,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     // leave resultR null, and exclude it from resolved-trade win-rate/expectancy.
     const partialRealizedR=tp1Hit?Number(tp1R.toFixed(3)):0;
     const netResultR=resultR!==null&&spreadCostR!==null?Number((resultR-spreadCostR).toFixed(4)):null;
-    const netPartialRealizedR=spreadCostR!==null?Number((Math.max(0,partialRealizedR-spreadCostR)).toFixed(4)):null;
+    const netPartialRealizedR=spreadCostR!==null?Number((partialRealizedR-spreadCostR).toFixed(4)):null;
     if(outcome==="OPEN"&&tp1Hit){outcome="TP1_RUNNER_OPEN";resultR=null;}
     if(!used.has(key))continue;
     trades.push({side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,

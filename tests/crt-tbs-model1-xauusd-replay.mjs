@@ -11,6 +11,9 @@ const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-dat
 const FROM = Date.parse(process.env.CRT_BACKTEST_FROM || "2025-01-01T00:00:00Z");
 const TO = Date.parse(process.env.CRT_BACKTEST_TO || "2026-01-01T00:00:00Z");
 assert.ok(Number.isFinite(FROM) && Number.isFinite(TO) && TO > FROM);
+let observedPriceDecimals=0;
+const TF={M1:60000,M5:300000,M15:900000,H1:3600000,H4:14400000,D1:86400000};
+function closeTime(c,tf){return c.timestamp+TF[tf];}
 
 function parseCsv(csv) {
   const lines=csv.trim().split(/\r?\n/), h=lines.shift().split(",").map(x=>x.trim().toLowerCase());
@@ -19,10 +22,14 @@ function parseCsv(csv) {
   const out=lines.map((line,i)=>{
     const c=line.split(","), raw=c[ix.time].trim();
     const timestamp=Date.parse(raw.includes("T")?raw:raw.replace(" ","T")+"Z");
+    const rawPrices=[c[ix.open],c[ix.high],c[ix.low],c[ix.close]];
+    for(const value of rawPrices){const m=String(value).trim().match(/\.(\d+)/);if(m)observedPriceDecimals=Math.max(observedPriceDecimals,m[1].length);}
     const open=Number(c[ix.open]),high=Number(c[ix.high]),low=Number(c[ix.low]),close=Number(c[ix.close]);
+    const spreadPoints=ix.spread===undefined?null:Number(c[ix.spread]);
     assert.ok(Number.isFinite(timestamp)&&[open,high,low,close].every(Number.isFinite),"Bad candle "+(i+2));
+    assert.ok(spreadPoints===null||Number.isFinite(spreadPoints),"Bad spread "+(i+2));
     assert.ok(high>=Math.max(open,close,low)&&low<=Math.min(open,close,high),"Bad OHLC "+(i+2));
-    return {timestamp,open,high,low,close,completed:true};
+    return {timestamp,open,high,low,close,spreadPoints:Number.isFinite(spreadPoints)?spreadPoints:null,completed:true};
   }).filter(c=>c.timestamp>=FROM-30*86400000&&c.timestamp<TO+5*86400000).sort((a,b)=>a.timestamp-b.timestamp);
   for(let i=1;i<out.length;i++) assert.ok(out[i].timestamp>out[i-1].timestamp,"Duplicate timestamps");
   return out;
@@ -34,12 +41,11 @@ function aggregate(bars, hours) {
   for(const [timestamp,a] of groups){
     if(hours===24 ? a.length<20 : a.length!==hours) continue;
     if(hours!==24&&!a.every((b,i)=>b.timestamp===timestamp+i*3600000)) continue;
-    out.push({timestamp,open:a[0].open,high:Math.max(...a.map(x=>x.high)),low:Math.min(...a.map(x=>x.low)),close:a.at(-1).close,completed:true});
+    const spreads=a.map(x=>x.spreadPoints).filter(Number.isFinite);
+    out.push({timestamp,open:a[0].open,high:Math.max(...a.map(x=>x.high)),low:Math.min(...a.map(x=>x.low)),close:a.at(-1).close,spreadPoints:spreads.length?Math.max(...spreads):null,completed:true});
   }
   return out;
 }
-const TF={M1:60000,M5:300000,M15:900000,H1:3600000,H4:14400000,D1:86400000};
-function closeTime(c,tf){return c.timestamp+TF[tf];}
 function dominant(c){const body=Math.abs(c.close-c.open);return body>c.high-Math.max(c.open,c.close)&&body>Math.min(c.open,c.close)-c.low;}
 function summarize(trades){
   const resolved=trades.filter(t=>t.resultR!==null);
@@ -49,6 +55,11 @@ function summarize(trades){
   const grossWin=rs.filter(x=>x>0).reduce((a,b)=>a+b,0),grossLoss=Math.abs(rs.filter(x=>x<0).reduce((a,b)=>a+b,0));
   const openTrades=trades.filter(t=>t.resultR===null);
   const openPartialR=openTrades.reduce((a,t)=>a+(t.partialRealizedR||0),0);
+  const netResolved=resolved.filter(t=>Number.isFinite(t.netResultR));
+  const netR=netResolved.reduce((a,t)=>a+t.netResultR,0);
+  const netWins=netResolved.filter(t=>t.netResultR>0).length;
+  const netGrossWin=netResolved.filter(t=>t.netResultR>0).reduce((a,t)=>a+t.netResultR,0);
+  const netGrossLoss=Math.abs(netResolved.filter(t=>t.netResultR<0).reduce((a,t)=>a+t.netResultR,0));
   const sortedRisk=trades.map(t=>t.riskPriceUnits).filter(Number.isFinite).sort((a,b)=>a-b);
   const sortedRR=trades.map(t=>t.rr).filter(Number.isFinite).sort((a,b)=>a-b);
   const median=a=>a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):null;
@@ -57,32 +68,38 @@ function summarize(trades){
     maxPriceUnits:sortedRisk.length?Number(sortedRisk.at(-1).toFixed(5)):null,
     medianRR:median(sortedRR)===null?null:Number(median(sortedRR).toFixed(3)),
     maxRR:sortedRR.length?Number(sortedRR.at(-1).toFixed(3)):null,
-    above10R:sortedRR.filter(x=>x>10).length};
+    above10R:sortedRR.filter(x=>x>10).length,subPointRiskCount:trades.filter(t=>Number.isFinite(t.riskPriceUnits)&&Number.isFinite(t.inferredPricePoint)&&t.riskPriceUnits<t.inferredPricePoint).length};
   return {signals:trades.length,resolved:wins+losses,open:openTrades.length,wins,losses,riskAudit,
     winRatePct:resolved.length?Number((wins/resolved.length*100).toFixed(2)):null,
     expectancyR:resolved.length?Number((net/resolved.length).toFixed(4)):null,
     profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0,
     netR:Number(net.toFixed(3)),openTradePartialRealizedR:Number(openPartialR.toFixed(3)),
     totalBookedRIncludingOpenPartials:Number((net+openPartialR).toFixed(3)),
-    maxDrawdownR:Number(dd.toFixed(3))};
+    maxDrawdownR:Number(dd.toFixed(3)),
+    spreadCostMode:"maximum observed spread per trade, converted with inferred OHLC price point; not broker-verified",
+    netCostAdjustedTrades:netResolved.length,
+    netWinRatePct:netResolved.length?Number((netWins/netResolved.length*100).toFixed(2)):null,
+    netExpectancyR:netResolved.length?Number((netR/netResolved.length).toFixed(4)):null,
+    netProfitFactor:netGrossLoss?Number((netGrossWin/netGrossLoss).toFixed(4)):netGrossWin?null:0,
+    netR:Number(netR.toFixed(3))};
 }
 function runPair({mode,htf,ltf,htfBars,ltfBars}){
   const trades=[],waits={};let refs=0,htfSweeps=0,tbsCount=0,modelCount=0,triggerCount=0;
-  const used=new Set(), start=htfBars.findIndex(c=>c.timestamp>=FROM);
-  const end=htfBars.findIndex(c=>c.timestamp>=TO);
+  const used=new Set(), start=htfBars.findIndex(c=>closeTime(c,htf)>=FROM);
+  const end=htfBars.findIndex(c=>closeTime(c,htf)>TO);
   const last=end<0?htfBars.length:end;
   for(let i=Math.max(0,start);i<Math.min(last,htfBars.length-1);i++){
     const ref=htfBars[i];refs++;
     // Strict CRT sequence: Candle 2 is the immediately following completed HTF candle.
     // Do not search later bars for a substitute sweep.
     const sweep=htfBars[i+1];
-    if(!sweep)continue;
+    if(!sweep||closeTime(ref,htf)<FROM||closeTime(sweep,htf)>TO)continue;
     const buy=sweep.low<ref.low&&sweep.close>ref.low&&sweep.close<ref.high;
     const sell=sweep.high>ref.high&&sweep.close<ref.high&&sweep.close>ref.low;
     // A single Candle 2 cannot qualify as both directions.
     if(buy===sell) { waits[buy?"BOTH_SIDES_SWEPT":"CANDLE2_NOT_VALID_SWEEP"]=(waits[buy?"BOTH_SIDES_SWEPT":"CANDLE2_NOT_VALID_SWEEP"]||0)+1; continue; }
     const side=buy?"BUY":"SELL";htfSweeps++;
-    const after=ltfBars.filter(c=>c.timestamp>=closeTime(sweep,htf)&&c.timestamp<closeTime(sweep,htf)+ (mode==="SCALPING"?2:6)*3600000);
+    const after=ltfBars.filter(c=>c.timestamp>=closeTime(sweep,htf)&&closeTime(c,ltf)<=TO&&c.timestamp<closeTime(sweep,htf)+ (mode==="SCALPING"?2:6)*3600000);
     const tbs=after.find(c=>side==="BUY"?c.low<ref.low&&c.close>ref.low&&c.close<ref.high:c.high>ref.high&&c.close<ref.high&&c.close>ref.low);
     if(!tbs){waits.TBS_NOT_FOUND=(waits.TBS_NOT_FOUND||0)+1;continue;}tbsCount++;
     const model=after.find(c=>c.timestamp>tbs.timestamp&&dominant(c)&&(side==="BUY"?c.close>c.open:c.close<c.open));
@@ -97,9 +114,14 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       options:{minimumRR:2.0}});
     if(!["BUY","SELL"].includes(result.signal)){waits[result.reason]=(waits[result.reason]||0)+1;continue;}
     const entry=result.entry,stop=result.stopLoss,tp1=result.targets.tp1,tp2=result.targets.tp2,target=tp2,risk=Math.abs(entry-stop);
+    const inferredPricePoint=observedPriceDecimals>0?10**(-observedPriceDecimals):null;
+    const spreadWindow=[trigger,...future].map(c=>c.spreadPoints).filter(Number.isFinite);
+    const maxSpreadPoints=spreadWindow.length?Math.max(...spreadWindow):null;
+    const spreadCostPrice=maxSpreadPoints!==null&&inferredPricePoint!==null?maxSpreadPoints*inferredPricePoint:null;
+    const spreadCostR=spreadCostPrice!==null&&risk>0?spreadCostPrice/risk:null;
     let outcome="OPEN",resultR=null,exit=null,exitTime=null,tp1Hit=false;
     const tp1R=0.5*Math.abs(tp1-entry)/risk, tp2R=0.5*Math.abs(tp2-entry)/risk;
-    const future=ltfBars.filter(c=>c.timestamp>=closeTime(trigger,ltf)&&c.timestamp<closeTime(trigger,ltf)+(mode==="SCALPING"?24:120)*3600000);
+    const future=ltfBars.filter(c=>c.timestamp>=closeTime(trigger,ltf)&&closeTime(c,ltf)<=TO&&c.timestamp<closeTime(trigger,ltf)+(mode==="SCALPING"?24:120)*3600000);
     for(const c of future){
       const initialStopHit=side==="BUY"?c.low<=stop:c.high>=stop;
       const tp1Touched=side==="BUY"?c.high>=tp1:c.low<=tp1;
@@ -125,16 +147,21 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     // An open runner is NOT a completed trade. Record the TP1 partial separately,
     // leave resultR null, and exclude it from resolved-trade win-rate/expectancy.
     const partialRealizedR=tp1Hit?Number(tp1R.toFixed(3)):0;
+    const netResultR=resultR!==null&&spreadCostR!==null?Number((resultR-spreadCostR).toFixed(4)):null;
+    const netPartialRealizedR=spreadCostR!==null?Number((Math.max(0,partialRealizedR-spreadCostR)).toFixed(4)):null;
     if(outcome==="OPEN"&&tp1Hit){outcome="TP1_RUNNER_OPEN";resultR=null;}
     if(!used.has(key))continue;
     trades.push({side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,
       model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,entry,stopLoss:stop,target,
-      riskPriceUnits:Number(risk.toFixed(4)),rr:Number((Math.abs(target-entry)/risk).toFixed(3)),
-      outcome,resultR:resultR===null?null:Number(resultR.toFixed(3)),partialRealizedR,exit,exitTime});
+      riskPriceUnits:Number(risk.toFixed(6)),rr:Number((Math.abs(target-entry)/risk).toFixed(3)),
+      inferredPricePoint,maxSpreadPoints,spreadCostPrice,spreadCostR,
+      outcome,resultR:resultR===null?null:Number(resultR.toFixed(3)),netResultR,partialRealizedR,netPartialRealizedR,exit,exitTime});
   }
   return {mode,timeframePair:htf+"->"+ltf,referencesChecked:refs,htfSweeps,tbsConfirmed:tbsCount,
     model1Confirmed:modelCount,breakCloseConfirmed:triggerCount,summary:summarize(trades),waitReasons:waits,
-    sampleTrades:trades.slice(0,10),trades};
+    sampleTrades:trades.slice(0,10),
+    riskOutlierSamples:trades.filter(t=>(Number.isFinite(t.rr)&&t.rr>10)||(Number.isFinite(t.inferredPricePoint)&&t.riskPriceUnits<5*t.inferredPricePoint)).slice(0,30),
+    trades};
 }
 const temp=await mkdtemp(join(tmpdir(),"crt-tbs-model1-"));
 try{
@@ -147,6 +174,17 @@ try{
   function load(tf){const name=entries.find(x=>x.toLowerCase().endsWith("xauusd_"+tf+".csv"));assert.ok(name,"Missing "+tf);
     return parseCsv(execFileSync("unzip",["-p",archive,name],{encoding:"utf8",maxBuffer:256*1024*1024}));}
   const m1=load("m1"),m5=load("m5"),m15=load("m15"),h1=load("h1"),h4=aggregate(h1,4),d1=aggregate(h1,24);
+  const rawBars=[...m1,...m5,...m15,...h1];
+  const spreadValues=rawBars.map(c=>c.spreadPoints).filter(Number.isFinite).sort((a,b)=>a-b);
+  const percentile=(a,p)=>a.length?a[Math.min(a.length-1,Math.floor((a.length-1)*p))]:null;
+  const dataQuality={priceDecimalsObserved:observedPriceDecimals,
+    inferredPricePoint:observedPriceDecimals>0?10**(-observedPriceDecimals):null,
+    pointInference:"derived only from maximum OHLC decimal precision; not a broker-confirmed tick size",
+    spreadBars:spreadValues.length,totalRawBars:rawBars.length,
+    spreadCoveragePct:rawBars.length?Number((spreadValues.length/rawBars.length*100).toFixed(2)):0,
+    spreadMedianPoints:percentile(spreadValues,0.5),spreadP95Points:percentile(spreadValues,0.95),
+    spreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
+    costModel:"subtracts maximum recorded spread in each trade holding window once using inferred point; commission, slippage and swap remain unmodeled"};
   for(const [name,bars] of [["M1",m1],["M5",m5],["M15",m15],["H1",h1],["H4",h4],["D1",d1]])
     console.log(JSON.stringify({dataset:name,candles:bars.length,from:bars[0]?new Date(bars[0].timestamp).toISOString():null,to:bars.at(-1)?new Date(bars.at(-1).timestamp).toISOString():null}));
   const pairs=[
@@ -159,9 +197,10 @@ try{
     {mode:"SCALPING",htf:"M15",ltf:"M1",htfBars:m15,ltfBars:m1}
   ];
   const results=pairs.map(runPair);
-  const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString()},
+  const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString(),barCloseBoundaryEnforced:true},dataQuality,
     dataset:"sepaulresearch XAUUSD raw-spread multi-timeframe archive",source:ARCHIVE_URL,
-    caveats:["External OTC history, not user's broker feed.","Historical spread is not applied to fills; no commission, slippage, swap or latency. The archive filename mentions raw spread, but this replay does not parse or apply it.",
+    caveats:["External OTC history, not user's broker feed.","Recorded spread is parsed and conservatively charged once per trade using the maximum spread observed from trigger through exit/cutoff; the price point is inferred from OHLC decimal precision and is not broker-verified. Commission, slippage and swap remain unmodeled.",
+      "Every confirmation and exit candle must close within the requested test period; post-period bars cannot resolve trades.",
       "POI, pullback and MSS are still passed as assumed true to isolate the entry sequence; this is not a complete end-to-end strategy test.","A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","No historical POI or MSS detector is currently wired into this replay.","No live trading or broker execution."],
     assumptions:{tbs:"First lower-timeframe candle after HTF sweep close that trades through CRT boundary and closes back inside.",model1:"First later directional candle whose body exceeds each wick.",entry:"First later completed candle close beyond Model #1 high/low.",stop:"TBS extreme.",tp1:"Close 50% at CRT equilibrium.",tp2:"Close remaining 50% at opposite CRT boundary after moving runner stop to breakeven.",outcomeModel:"TP1 partial then breakeven runner; conservative stop-first for same-candle ambiguity.",minimumRR:"2.0R minimum to TP2.",maxHold:"24h for SCALPING, 5 days for INTRADAY."},
     results:results.map(({trades,...r})=>r)};

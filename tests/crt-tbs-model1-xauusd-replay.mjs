@@ -49,7 +49,16 @@ function summarize(trades){
   const grossWin=rs.filter(x=>x>0).reduce((a,b)=>a+b,0),grossLoss=Math.abs(rs.filter(x=>x<0).reduce((a,b)=>a+b,0));
   const openTrades=trades.filter(t=>t.resultR===null);
   const openPartialR=openTrades.reduce((a,t)=>a+(t.partialRealizedR||0),0);
-  return {signals:trades.length,resolved:wins+losses,open:openTrades.length,wins,losses,
+  const sortedRisk=trades.map(t=>t.riskPriceUnits).filter(Number.isFinite).sort((a,b)=>a-b);
+  const sortedRR=trades.map(t=>t.rr).filter(Number.isFinite).sort((a,b)=>a-b);
+  const median=a=>a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):null;
+  const riskAudit={minPriceUnits:sortedRisk.length?Number(sortedRisk[0].toFixed(5)):null,
+    medianPriceUnits:median(sortedRisk)===null?null:Number(median(sortedRisk).toFixed(5)),
+    maxPriceUnits:sortedRisk.length?Number(sortedRisk.at(-1).toFixed(5)):null,
+    medianRR:median(sortedRR)===null?null:Number(median(sortedRR).toFixed(3)),
+    maxRR:sortedRR.length?Number(sortedRR.at(-1).toFixed(3)):null,
+    above10R:sortedRR.filter(x=>x>10).length};
+  return {signals:trades.length,resolved:wins+losses,open:openTrades.length,wins,losses,riskAudit,
     winRatePct:resolved.length?Number((wins/resolved.length*100).toFixed(2)):null,
     expectancyR:resolved.length?Number((net/resolved.length).toFixed(4)):null,
     profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0,

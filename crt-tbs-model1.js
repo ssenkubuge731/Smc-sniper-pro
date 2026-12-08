@@ -74,7 +74,7 @@ function evaluateCRTTbsModel1(input={}) {
   const rt=timestamp(reference), st=timestamp(sweep), tt=timestamp(tbs);
   const timeframeDurations={M1:60000,M5:300000,M15:900000,H1:3600000,H4:14400000,D1:86400000};
   const htf=String(input.htfTimeframe||sweep.timeframe||"").toUpperCase();
-  const explicitSweepClose=sweep.closeTimestamp===undefined?null:timestamp({timestamp:sweep.closeTimestamp});
+  const explicitSweepClose=input.sweepCloseTimestamp!==undefined?timestamp({timestamp:input.sweepCloseTimestamp}):(sweep.closeTimestamp===undefined?null:timestamp({timestamp:sweep.closeTimestamp}));
   const sweepCloseTime=explicitSweepClose!==null?explicitSweepClose:
     (timeframeDurations[htf]&&st!==null?st+timeframeDurations[htf]:null);
   if(sweepCloseTime===null)

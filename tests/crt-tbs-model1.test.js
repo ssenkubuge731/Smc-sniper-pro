@@ -23,6 +23,15 @@ const buy=evaluateCRTTbsModel1(base);
 assert.equal(buy.signal,"BUY",buy.reason);
 assert.equal(buy.entry,99);
 assert.equal(buy.stopLoss,87);
+const bufferedBuy=evaluateCRTTbsModel1({...base,options:{minimumRR:0.5,stopBufferAtrPeriod:1,stopBufferAtrMultiplier:0.1}});
+assert.equal(bufferedBuy.signal,"BUY",bufferedBuy.reason);
+assert.ok(bufferedBuy.stopLoss<base.tbs.low,"BUY stop must sit beyond the TBS low");
+assert.equal(bufferedBuy.stopBuffer.type,"ATR");
+assert.equal(bufferedBuy.stopBuffer.atrPeriod,1);
+assert.ok(bufferedBuy.stopBuffer.price>0);
+const missingAtr=evaluateCRTTbsModel1({...base,options:{minimumRR:0.5,stopBufferAtrPeriod:14,stopBufferAtrMultiplier:0.1}});
+assert.equal(missingAtr.reason,"CRT_TBS_STOP_BUFFER_ATR_NOT_AVAILABLE");
+
 assert.equal(buy.targets.tp1,100);
 assert.equal(buy.targets.tp2,110);
 assert.equal(buy.management.tp1ClosePercent,50);
@@ -69,5 +78,8 @@ const sell={
 const sellResult=evaluateCRTTbsModel1(sell);
 assert.equal(sellResult.signal,"SELL",sellResult.reason);
 assert.equal(sellResult.stopLoss,113);
+const bufferedSell=evaluateCRTTbsModel1({...sell,options:{minimumRR:0.5,stopBufferAtrPeriod:1,stopBufferAtrMultiplier:0.1}});
+assert.equal(bufferedSell.signal,"SELL",bufferedSell.reason);
+assert.ok(bufferedSell.stopLoss>sell.tbs.high,"SELL stop must sit beyond the TBS high");
 assert.equal(sellResult.targets.tp2,90);
 console.log("CRT TBS Model #1 tests passed");

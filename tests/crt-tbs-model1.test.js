@@ -61,7 +61,7 @@ assert.equal(evaluateCRTTbsModel1({...base,ltfCandles:[
 assert.equal(evaluateCRTTbsModel1({...base,triggerCandle:bar(4,97,100,96,97)}).reason,"CRT_MODEL1_FIRST_BREAK_CLOSE_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,model1:bar(3,97,98,93,94)}).reason,"CRT_MODEL1_DIRECTION_INVALID");
 assert.equal(evaluateCRTTbsModel1({...base,sweep:bar(1,92,104,88,88)}).reason,"CRT_TBS_SWEEP_RECLAIM_INVALID");
-assert.equal(evaluateCRTTbsModel1({...base,model1:bar(2,98,106,97,105)}).reason,"CRT_TBS_BEFORE_SWEEP_CLOSE");
+assert.equal(evaluateCRTTbsModel1({...base,model1:bar(2,98,106,97,105)}).reason,"CRT_TBS_CHRONOLOGY_INVALID");
 assert.equal(evaluateCRTTbsModel1({...base,options:{minimumRR:10}}).reason,"CRT_TBS_MINIMUM_RR_NOT_MET");
 
 const sell={

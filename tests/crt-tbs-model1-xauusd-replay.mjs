@@ -14,6 +14,9 @@ const TO = Date.parse(process.env.CRT_BACKTEST_TO || "2026-01-01T00:00:00Z");
 assert.ok(Number.isFinite(FROM) && Number.isFinite(TO) && TO > FROM);
 const SPREAD_PRICE_PER_POINT=Number(process.env.CRT_SPREAD_PRICE_PER_POINT);
 const HAS_VERIFIED_SPREAD_CONVERSION=Number.isFinite(SPREAD_PRICE_PER_POINT)&&SPREAD_PRICE_PER_POINT>0;
+const STOP_BUFFER_ATR_MULTIPLIER=Number(process.env.CRT_TBS_STOP_BUFFER_ATR_MULTIPLIER);
+assert.ok(Number.isFinite(STOP_BUFFER_ATR_MULTIPLIER)&&STOP_BUFFER_ATR_MULTIPLIER>=0,
+  "CRT_TBS_STOP_BUFFER_ATR_MULTIPLIER must be a non-negative number");
 const LTF_DETECTOR_OPTIONS=Object.freeze({
   pivotLeft:Number(process.env.CRT_PIVOT_LEFT),
   pivotRight:Number(process.env.CRT_PIVOT_RIGHT),
@@ -151,7 +154,8 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       displacementTimestamp:ltfEvidence.ltf.displacementTimestamp,poiRetestTimestamp:ltfEvidence.ltf.retestTimestamp,
       keyLevelType:ltfEvidence.ltf.entryZone.type,
       mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:after,
-      options:{minimumRR:2.0}});
+      options:{minimumRR:2.0,stopBufferAtrPeriod:14,
+        stopBufferAtrMultiplier:STOP_BUFFER_ATR_MULTIPLIER}});
     if(!["BUY","SELL"].includes(result.signal)){waits[result.reason]=(waits[result.reason]||0)+1;continue;}
     const chartEntry=result.entry,stop=result.stopLoss,tp1=result.targets.tp1,tp2=result.targets.tp2,target=tp2;
     const triggerSpreadPrice=HAS_VERIFIED_SPREAD_CONVERSION&&Number.isFinite(trigger.spreadPoints)?trigger.spreadPoints*SPREAD_PRICE_PER_POINT:null;
@@ -288,6 +292,9 @@ try{
       "Historical MSS, displacement, and FVG/OB retest evidence must occur after the LTF TBS candle and in MSS -> displacement -> retest order; the completed POI retest must be strictly before the entry candle. The detector remains heuristic and requires source/video validation.","A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","The LTF detector uses explicit pivot and displacement heuristics; its parameter values must be validated against the source videos before performance results can be treated as strategy validation.","No live trading or broker execution."],
     ltfDetector:{options:LTF_DETECTOR_OPTIONS,configured:Object.values(LTF_DETECTOR_OPTIONS).every(Number.isFinite),
       requirement:"Explicit pivotLeft, pivotRight and minimumDisplacementBodyRatio are required; missing settings produce WAIT, never an assumed pass."},
+    stopBufferAudit:{method:"SMA ATR of true range from the last 14 completed LTF candles through the TBS candle",period:14,
+      multiplier:STOP_BUFFER_ATR_MULTIPLIER,baseline:STOP_BUFFER_ATR_MULTIPLIER===0,
+      note:"Positive values place the stop beyond the TBS extreme; candidate values are sensitivity tests, not an approved production setting."},
     assumptions:{tbs:"First lower-timeframe candle after HTF sweep close that trades through CRT boundary and closes back inside.",model1:"First later directional candle whose body exceeds each wick.",entry:"First later completed candle close beyond Model #1 high/low.",stop:"TBS extreme.",tp1:"Close 50% at CRT equilibrium.",tp2:"Close remaining 50% at opposite CRT boundary after moving runner stop to breakeven.",outcomeModel:"TP1 partial then breakeven runner; conservative stop-first for same-candle ambiguity.",minimumRR:"2.0R minimum to TP2.",maxHold:"24h for SCALPING, 5 days for INTRADAY."},
     results:results.map(r=>({...r,tradeLedger:r.trades}))};
   await writeFile(join(process.cwd(),"crt-tbs-model1-report.json"),JSON.stringify(report,null,2)+String.fromCharCode(10));

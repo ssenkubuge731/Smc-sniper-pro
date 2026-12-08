@@ -26,3 +26,10 @@ The new TBS Model #1 test covers bullish and bearish entries, chronology, HTF mi
 ## Safety
 
 Review branch only. DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED. No APA, SMC, ICT, Cloudflare Worker, broker, production, merge or deployment changes are included.
+
+
+## TBS stop-buffer audit (review branch)
+
+The source requirement says the stop must be beyond the TBS extreme. The original implementation placed it exactly on the TBS high/low. The review branch now supports a configurable ATR buffer: the last 14 completed LTF true ranges through the TBS candle are averaged, then multiplied by an explicit candidate multiplier. BUY stop = TBS low minus buffer; SELL stop = TBS high plus buffer. If the requested ATR history is unavailable, the signal returns WAIT rather than guessing.
+
+The historical replay runs a sensitivity matrix at 0 (baseline), 0.05, 0.10, 0.20, 0.30 and 0.50 ATR. These are comparison candidates only; no multiplier is approved as a final strategy setting until the replay and broker-matched validation are reviewed.

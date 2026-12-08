@@ -84,7 +84,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:after,
       options:{minimumRR:2.0}});
     if(!["BUY","SELL"].includes(result.signal)){waits[result.reason]=(waits[result.reason]||0)+1;continue;}
-    const entry=result.entry,stop=result.stopLoss,tp1=result.targets.tp1,tp2=result.targets.tp2,risk=Math.abs(entry-stop);
+    const entry=result.entry,stop=result.stopLoss,tp1=result.targets.tp1,tp2=result.targets.tp2,target=tp2,risk=Math.abs(entry-stop);
     let outcome="OPEN",resultR=null,exit=null,exitTime=null,tp1Hit=false;
     const tp1R=0.5*Math.abs(tp1-entry)/risk, tp2R=0.5*Math.abs(tp2-entry)/risk;
     const future=ltfBars.filter(c=>c.timestamp>=closeTime(trigger,ltf)&&c.timestamp<closeTime(trigger,ltf)+(mode==="SCALPING"?24:120)*3600000);

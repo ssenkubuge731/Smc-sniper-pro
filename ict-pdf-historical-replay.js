@@ -268,7 +268,12 @@ function runICTPdfHistoricalReplay(input={}) {
     const key=[result.signal,e.sweep,e.mss,e.fvg].join("|");
     if(key===lastSetupKey) continue;
     signals.push({candleIndex:end-1,direction:result.signal,stopPrice:result.stopPrice,
-      targetPrice:result.targetPrice,setupKey:key});
+      targetPrice:result.targetPrice,setupKey:key,eventTimestamps:e,
+      setupSnapshot:latestSequence ? {
+        sweep:latestSequence.sweep,structuralPivot:latestSequence.structuralPivot,
+        mss:latestSequence.mss,displacement:latestSequence.displacement,
+        fvg:latestSequence.fvg,status:latestSequence.status,setupReason:latestSequence.reason
+      } : null});
     lastSetupKey=key;
   }
   const diagnostics = summarizeReplayDiagnostics(observations, signals);

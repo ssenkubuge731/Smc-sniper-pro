@@ -6,6 +6,7 @@ on:
       - upgrade/apa-topdown-m1-entry-20261120
       - review/crt-independent-engine-20261128
       - review/crt-entry-models-optional-zones-20261203
+      - review/crt-tbs-model1-fix-20261208
       - fix/smc-countertrend-sweep-gate
   pull_request:
     branches:
@@ -24,6 +25,8 @@ jobs:
       - run: node --input-type=module --check < mt5-bridge/worker.js
       - run: node --check crt-engine.js
       - run: node --check crt-video-aligned.js
+      - run: node --check crt-tbs-model1.js
+      - run: node tests/crt-tbs-model1.test.js
       - run: node tests/crt-video-aligned.test.js
       - run: node tests/crt-synthetic.test.js
       - run: node --check tests/crt-xauusd-outcome-backtest.mjs

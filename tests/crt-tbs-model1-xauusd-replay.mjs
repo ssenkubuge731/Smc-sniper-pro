@@ -78,12 +78,21 @@ function summarize(trades){
   const sortedRisk=trades.map(t=>t.riskPriceUnits).filter(Number.isFinite).sort((a,b)=>a-b);
   const sortedRR=trades.map(t=>t.rr).filter(Number.isFinite).sort((a,b)=>a-b);
   const median=a=>a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):null;
+  const highRRTrades=trades.filter(t=>Number.isFinite(t.rr)&&t.rr>10);
+  const highRRResolved=highRRTrades.filter(t=>t.resultR!==null);
+  const highRRRisk=highRRTrades.map(t=>t.riskPriceUnits).filter(Number.isFinite).sort((a,b)=>a-b);
   const riskAudit={minPriceUnits:sortedRisk.length?Number(sortedRisk[0].toFixed(5)):null,
     medianPriceUnits:median(sortedRisk)===null?null:Number(median(sortedRisk).toFixed(5)),
     maxPriceUnits:sortedRisk.length?Number(sortedRisk.at(-1).toFixed(5)):null,
     medianRR:median(sortedRR)===null?null:Number(median(sortedRR).toFixed(3)),
     maxRR:sortedRR.length?Number(sortedRR.at(-1).toFixed(3)):null,
-    above10R:sortedRR.filter(x=>x>10).length,subPointRiskCount:trades.filter(t=>Number.isFinite(t.riskPriceUnits)&&Number.isFinite(t.inferredPricePoint)&&t.riskPriceUnits<t.inferredPricePoint).length};
+    above10R:highRRTrades.length,
+    above10ROutcomes:{resolved:highRRResolved.length,wins:highRRResolved.filter(t=>t.resultR>0).length,
+      losses:highRRResolved.filter(t=>t.resultR<=0).length,open:highRRTrades.length-highRRResolved.length},
+    above10RRiskPriceUnits:{min:highRRRisk.length?Number(highRRRisk[0].toFixed(5)):null,
+      median:median(highRRRisk)===null?null:Number(median(highRRRisk).toFixed(5)),
+      max:highRRRisk.length?Number(highRRRisk.at(-1).toFixed(5)):null},
+    subPointRiskCount:trades.filter(t=>Number.isFinite(t.riskPriceUnits)&&Number.isFinite(t.inferredPricePoint)&&t.riskPriceUnits<t.inferredPricePoint).length};
   return {signals:trades.length,resolved:wins+losses,open:openTrades.length,wins,losses,riskAudit,
     winRatePct:resolved.length?Number((wins/resolved.length*100).toFixed(2)):null,
     expectancyR:resolved.length?Number((net/resolved.length).toFixed(4)):null,
@@ -236,6 +245,15 @@ try{
       medianPoints:percentile(values,0.5),p95Points:percentile(values,0.95),
       maxPoints:values.length?values.at(-1):null};
   };
+  const spreadStatsByYear=bars=>{
+    const groups=new Map();
+    for(const bar of bars){
+      const year=new Date(bar.timestamp).getUTCFullYear();
+      if(!groups.has(year))groups.set(year,[]);
+      groups.get(year).push(bar);
+    }
+    return Object.fromEntries([...groups.entries()].sort((a,b)=>a[0]-b[0]).map(([year,items])=>[year,spreadStats(items)]));
+  };
   const spreadValues=rawBars.map(c=>c.spreadPoints).filter(Number.isFinite).sort((a,b)=>a-b);
   const dataQuality={priceDecimalsObserved:observedPriceDecimals,
     observedPriceDecimalQuantum:observedPriceDecimals>0?10**(-observedPriceDecimals):null,
@@ -245,6 +263,8 @@ try{
     spreadMissingBars:rawBars.length-spreadValues.length,
     spreadDistributionNote:"The source documents frequent zero spreads on its raw-spread commission-based tier. A pooled percentile across different timeframes is not a valid encoding check; per-timeframe distributions are reported below.",
     spreadByTimeframe:{M1:spreadStats(m1),M5:spreadStats(m5),M15:spreadStats(m15),H1:spreadStats(h1)},
+    spreadByTimeframeAndYear:{M1:spreadStatsByYear(m1),M5:spreadStatsByYear(m5),
+      M15:spreadStatsByYear(m15),H1:spreadStatsByYear(h1)},
     pooledSpreadMedianPoints:percentile(spreadValues,0.5),pooledSpreadP95Points:percentile(spreadValues,0.95),
     pooledSpreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
     spreadPricePerPoint:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,

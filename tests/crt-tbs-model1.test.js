@@ -9,7 +9,7 @@ const base={
  tbs:bar(2,95,103,87,98),
  model1:bar(3,94,98,93,97),
  triggerCandle:bar(4,97,100,96,99),
- direction:"BUY",higherTimeframeDirection:"BUY",
+ direction:"BUY",higherTimeframeDirection:"BUY",htfTimeframe:"M1",
  referenceCandleSelected:true,pullbackConfirmed:true,
  pointOfInterestConfirmed:true,mssConfirmed:true,keyLevelType:"FVG",
  options:{minimumRR:0.5},
@@ -82,6 +82,14 @@ const bufferedSell=evaluateCRTTbsModel1({...sell,options:{minimumRR:0.5,stopBuff
 assert.equal(bufferedSell.signal,"SELL",bufferedSell.reason);
 assert.ok(bufferedSell.stopLoss>sell.tbs.high,"SELL stop must sit beyond the TBS high");
 assert.equal(sellResult.targets.tp2,90);
+
+// The LTF TBS candle must not start before the HTF sweep candle has closed.
+assert.equal(evaluateCRTTbsModel1({...base,tbs:bar(1.5,95,103,87,98),
+  model1:bar(3,94,98,93,97),triggerCandle:bar(4,97,100,96,99),
+  ltfCandles:[bar(1.5,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
+}).reason,"CRT_TBS_CHRONOLOGY_INVALID");
+assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,
+  "CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED");
 
 // A BUY stop touched after TBS but before the trigger close invalidates entry.
 const buyStopBreachedBeforeEntry=evaluateCRTTbsModel1({...base,ltfCandles:[

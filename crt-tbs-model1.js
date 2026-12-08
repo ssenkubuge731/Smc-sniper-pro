@@ -1,0 +1,102 @@
+/**
+ * CRT + Turtle Body Soup (TBS) Model #1 entry gate.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
+ *
+ * Source basis: CRT-WITH-AB-Full-Guide.pdf and CRT-WITH-AB-TBS-Examples.pdf.
+ * The CRT candle establishes CRH/CRL and equilibrium. The HTF key level and
+ * direction are context. A lower-timeframe TBS sweep is followed by Model #1;
+ * entry triggers only when a later completed candle closes beyond Model #1.
+ */
+"use strict";
+
+function validCandle(c) {
+  return Boolean(c && [c.open,c.high,c.low,c.close].every(Number.isFinite) &&
+    c.high >= Math.max(c.open,c.close) && c.low <= Math.min(c.open,c.close) &&
+    c.high >= c.low && c.completed !== false);
+}
+function timestamp(c) {
+  const v=c && (c.timestamp ?? c.epoch ?? c.time);
+  if (v instanceof Date) return v.getTime();
+  if (typeof v==="number" && Number.isFinite(v)) return Math.abs(v)<1e12?v*1000:v;
+  if (typeof v==="string") { const n=Date.parse(v); return Number.isFinite(n)?n:null; }
+  return null;
+}
+function wait(reason, extra={}) { return {signal:"WAIT",reason,...extra}; }
+function candleBodyDominant(c) {
+  const body=Math.abs(c.close-c.open);
+  const upper=c.high-Math.max(c.open,c.close);
+  const lower=Math.min(c.open,c.close)-c.low;
+  // Literal interpretation of the guide's "thick body / low wicks":
+  // body must be larger than each wick. No arbitrary ATR/body percentage.
+  return body>upper && body>lower;
+}
+function evaluateCRTTbsModel1(input={}) {
+  const {reference,sweep,tbs,model1,triggerCandle,options={}}=input;
+  if (![reference,sweep,tbs,model1,triggerCandle].every(validCandle))
+    return wait("CRT_TBS_COMPLETED_CANDLES_REQUIRED");
+  const side = input.direction;
+  if (!["BUY","SELL"].includes(side)) return wait("CRT_TBS_DIRECTION_REQUIRED");
+  if (input.higherTimeframeDirection!==side) return wait("CRT_TBS_HTF_DIRECTION_MISMATCH",{direction:side});
+  if (input.referenceCandleSelected!==true) return wait("CRT_TBS_REFERENCE_NOT_SELECTED",{direction:side});
+  if (input.pullbackConfirmed!==true) return wait("CRT_TBS_PULLBACK_NOT_CONFIRMED",{direction:side});
+  if (input.pointOfInterestConfirmed!==true) return wait("CRT_TBS_KEYLEVEL_POI_NOT_CONFIRMED",{direction:side});
+  if (input.mssConfirmed!==true) return wait("CRT_TBS_VIDEO_MSS_NOT_CONFIRMED",{direction:side});
+  const keyLevel=String(input.keyLevelType||"").toUpperCase();
+  if (!["OB","FVG","OHP","OLP"].includes(keyLevel))
+    return wait("CRT_TBS_VALID_KEYLEVEL_REQUIRED",{direction:side});
+
+  const rt=timestamp(reference), st=timestamp(sweep), tt=timestamp(tbs);
+  const mt=timestamp(model1), ct=timestamp(triggerCandle);
+  if ([rt,st,tt,mt,ct].some(v=>v===null) || !(rt<st && st<=tt && tt<mt && mt<ct))
+    return wait("CRT_TBS_CHRONOLOGY_INVALID",{direction:side});
+
+  const crh=reference.high, crl=reference.low, eq=(crh+crl)/2;
+  if (!(crh>crl) || !candleBodyDominant(reference))
+    return wait("CRT_REFERENCE_CANDLE_BODY_NOT_DOMINANT",{direction:side});
+  const swept = side==="BUY"
+    ? sweep.low<crl && sweep.close>crl && sweep.close<crh
+    : sweep.high>crh && sweep.close<crh && sweep.close>crl;
+  if (!swept) return wait("CRT_TBS_SWEEP_RECLAIM_INVALID",{direction:side});
+
+  // The first completed LTF candle that sweeps the relevant local boundary
+  // and closes back through it is the TBS candle. Its extreme anchors risk.
+  const tbsValid = side==="BUY"
+    ? tbs.low < crl && tbs.close > crl
+    : tbs.high > crh && tbs.close < crh;
+  if (!tbsValid) return wait("CRT_TBS_CANDLE_NOT_CONFIRMED",{direction:side});
+  if (!candleBodyDominant(model1))
+    return wait("CRT_MODEL1_BODY_WICKS_INVALID",{direction:side});
+  const modelDirection=side==="BUY"?model1.close>model1.open:model1.close<model1.open;
+  if (!modelDirection) return wait("CRT_MODEL1_DIRECTION_INVALID",{direction:side});
+
+  const triggerValid=side==="BUY"
+    ? triggerCandle.close>model1.high
+    : triggerCandle.close<model1.low;
+  if (!triggerValid) return wait("CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED",{direction:side});
+
+  const entry=triggerCandle.close;
+  const stopLoss=side==="BUY"?tbs.low:tbs.high;
+  const risk=Math.abs(entry-stopLoss);
+  if (!(risk>0) || (side==="BUY"?stopLoss>=entry:stopLoss<=entry))
+    return wait("CRT_TBS_INVALID_STOP_GEOMETRY",{direction:side});
+  const tp1=eq, tp2=side==="BUY"?crh:crl;
+  if (!(side==="BUY"?tp1>entry && tp2>entry:tp1<entry && tp2<entry))
+    return wait("CRT_TBS_TARGETS_NOT_AHEAD",{direction:side});
+  const rr=Math.abs(tp2-entry)/risk;
+  const minimumRR=Number.isFinite(options.minimumRR)?options.minimumRR:2;
+  if (rr<minimumRR) return wait("CRT_TBS_MINIMUM_RR_NOT_MET",{direction:side,rr});
+
+  return {
+    signal:side, reason:"CRT_TBS_MODEL1_BREAK_CLOSE_CONFIRMED",
+    setup:"CRT_TBS_MODEL_1", direction:side,
+    entry, stopLoss, targets:{tp1,tp2,tp3:null}, rr,
+    reference:{high:crh,low:crl,equilibrium:eq},
+    keyLevelType:keyLevel, tbsTimestamp:tt, model1Timestamp:mt,
+    triggerTimestamp:ct,
+    management:{tp1ClosePercent:50,moveRunnerStopToBreakeven:true,tp2ClosePercent:50},
+    execution:"SIGNAL_ONLY_DEMO"
+  };
+}
+const API={candleBodyDominant,evaluateCRTTbsModel1};
+if(typeof module!=="undefined"&&module.exports) module.exports=API;
+if(typeof globalThis!=="undefined") globalThis.CRTTbsModel1=API;

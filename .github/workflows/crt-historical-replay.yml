@@ -33,6 +33,9 @@ jobs:
         env:
           CRT_BACKTEST_FROM: "2025-01-01T00:00:00Z"
           CRT_BACKTEST_TO: "2026-01-01T00:00:00Z"
+          CRT_PIVOT_LEFT: "1"
+          CRT_PIVOT_RIGHT: "1"
+          CRT_MIN_DISPLACEMENT_BODY_RATIO: "0.60"
         run: node tests/crt-tbs-model1-xauusd-replay.mjs > crt-tbs-model1-xauusd-replay.log 2>&1
       - name: Upload replay report
         if: always()

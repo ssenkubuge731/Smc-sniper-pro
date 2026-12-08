@@ -16,11 +16,6 @@ const HAS_VERIFIED_SPREAD_CONVERSION=Number.isFinite(SPREAD_PRICE_PER_POINT)&&SP
 const STOP_BUFFER_ATR_MULTIPLIER=Number(process.env.CRT_TBS_STOP_BUFFER_ATR_MULTIPLIER);
 assert.ok(Number.isFinite(STOP_BUFFER_ATR_MULTIPLIER)&&STOP_BUFFER_ATR_MULTIPLIER>=0,
   "CRT_TBS_STOP_BUFFER_ATR_MULTIPLIER must be a non-negative number");
-const LTF_DETECTOR_OPTIONS=Object.freeze({
-  pivotLeft:Number(process.env.CRT_PIVOT_LEFT),
-  pivotRight:Number(process.env.CRT_PIVOT_RIGHT),
-  minimumDisplacementBodyRatio:Number(process.env.CRT_MIN_DISPLACEMENT_BODY_RATIO)
-});
 let observedPriceDecimals=0;
 const TF={M1:60000,M5:300000,M15:900000,H1:3600000,H4:14400000,D1:86400000};
 function closeTime(c,tf){return c.timestamp+TF[tf];}
@@ -113,7 +108,7 @@ function summarize(trades){
 }
 function runPair({mode,htf,ltf,htfBars,ltfBars}){
   const trades=[],candidates=[],waits={};let refs=0,htfSweeps=0,tbsCount=0,modelCount=0,triggerCount=0;
-  const used=new Set(), start=htfBars.findIndex(c=>closeTime(c,htf)>=FROM);
+  const start=htfBars.findIndex(c=>closeTime(c,htf)>=FROM);
   const end=htfBars.findIndex(c=>closeTime(c,htf)>TO);
   const last=end<0?htfBars.length:end;
   for(let i=Math.max(0,start);i<Math.min(last,htfBars.length-1);i++){

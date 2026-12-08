@@ -42,8 +42,8 @@ const TF={M1:60000,M5:300000,M15:900000,H1:3600000,H4:14400000,D1:86400000};
 function closeTime(c,tf){return c.timestamp+TF[tf];}
 function dominant(c){const body=Math.abs(c.close-c.open);return body>c.high-Math.max(c.open,c.close)&&body>Math.min(c.open,c.close)-c.low;}
 function summarize(trades){
-  const resolved=trades.filter(t=>t.outcome==="WIN"||t.outcome==="LOSS");
-  const wins=resolved.filter(t=>t.outcome==="WIN").length, losses=resolved.length-wins;
+  const resolved=trades.filter(t=>t.resultR!==null);
+  const wins=resolved.filter(t=>t.resultR>0).length, losses=resolved.filter(t=>t.resultR<=0).length;
   const rs=resolved.map(t=>t.resultR), net=rs.reduce((a,b)=>a+b,0);
   let peak=0,curve=0,dd=0;for(const r of rs){curve+=r;peak=Math.max(peak,curve);dd=Math.max(dd,peak-curve);}
   const grossWin=rs.filter(x=>x>0).reduce((a,b)=>a+b,0),grossLoss=Math.abs(rs.filter(x=>x<0).reduce((a,b)=>a+b,0));
@@ -82,18 +82,35 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       direction:side,higherTimeframeDirection:side,referenceCandleSelected:true,
       pullbackConfirmed:true,pointOfInterestConfirmed:true,mssConfirmed:true,keyLevelType:"FVG",
       mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:after,
-      options:{minimumRR:0.0}});
+      options:{minimumRR:2.0}});
     if(!["BUY","SELL"].includes(result.signal)){waits[result.reason]=(waits[result.reason]||0)+1;continue;}
-    const entry=result.entry,stop=result.stopLoss,target=result.targets.tp2,risk=Math.abs(entry-stop);
-    let outcome="OPEN",resultR=null,exit=null,exitTime=null;
-    const future=ltfBars.filter(c=>c.timestamp>=closeTime(trigger,ltf)&&c.timestamp<closeTime(trigger,ltf)+ (mode==="SCALPING"?24:120)*3600000);
+    const entry=result.entry,stop=result.stopLoss,tp1=result.targets.tp1,tp2=result.targets.tp2,risk=Math.abs(entry-stop);
+    let outcome="OPEN",resultR=null,exit=null,exitTime=null,tp1Hit=false;
+    const tp1R=0.5*Math.abs(tp1-entry)/risk, tp2R=0.5*Math.abs(tp2-entry)/risk;
+    const future=ltfBars.filter(c=>c.timestamp>=closeTime(trigger,ltf)&&c.timestamp<closeTime(trigger,ltf)+(mode==="SCALPING"?24:120)*3600000);
     for(const c of future){
-      const stopHit=side==="BUY"?c.low<=stop:c.high>=stop;
-      const targetHit=side==="BUY"?c.high>=target:c.low<=target;
-      if(stopHit&&targetHit){outcome="LOSS";resultR=-1;exit=stop;exitTime=c.timestamp;break;}
-      if(stopHit){outcome="LOSS";resultR=-1;exit=stop;exitTime=c.timestamp;break;}
-      if(targetHit){outcome="WIN";resultR=Math.abs(target-entry)/risk;exit=target;exitTime=c.timestamp;break;}
+      const initialStopHit=side==="BUY"?c.low<=stop:c.high>=stop;
+      const tp1Touched=side==="BUY"?c.high>=tp1:c.low<=tp1;
+      const breakevenHit=side==="BUY"?c.low<=entry:c.high>=entry;
+      const tp2Touched=side==="BUY"?c.high>=tp2:c.low<=tp2;
+      if(!tp1Hit){
+        // Conservative intrabar ordering: if the original stop and TP1 are both
+        // inside one candle, count the original stop first.
+        if(initialStopHit){outcome="LOSS";resultR=-1;exit=stop;exitTime=c.timestamp;break;}
+        if(tp1Touched){
+          tp1Hit=true;
+          // If price also crosses entry in this same candle, runner is treated
+          // as breakeven-stopped; do not assume TP2 was reached first.
+          if(breakevenHit){outcome="TP1_BE";resultR=tp1R;exit=entry;exitTime=c.timestamp;break;}
+        }
+      } else {
+        // After TP1, 50% is banked and the remaining stop is at breakeven.
+        // When BE and TP2 occur in the same candle, conservatively count BE first.
+        if(breakevenHit){outcome="TP1_BE";resultR=tp1R;exit=entry;exitTime=c.timestamp;break;}
+        if(tp2Touched){outcome="TP1_TP2";resultR=tp1R+tp2R;exit=tp2;exitTime=c.timestamp;break;}
+      }
     }
+    if(outcome==="OPEN"&&tp1Hit){outcome="TP1_RUNNER_OPEN";resultR=tp1R;}
     if(!used.has(key))continue;
     trades.push({side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,
       model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,entry,stopLoss:stop,target,
@@ -128,8 +145,10 @@ try{
   const results=pairs.map(runPair);
   const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString()},
     dataset:"sepaulresearch XAUUSD raw-spread multi-timeframe archive",source:ARCHIVE_URL,
-    caveats:["External OTC history, not user's broker feed.","Historical spread is not applied to fills; no commission, slippage, swap or latency.","A same-candle stop and target is conservatively a stop-first loss.","Synthetic POI/MSS prerequisites are assumed present solely to isolate and test TBS Model #1 candle sequence; no historical POI or MSS detector is currently wired into this replay.","HTF/LTF pair list follows the user's CRT map; only available archive timeframes are used.","No live trading or broker execution."],
+    caveats:["External OTC history, not user's broker feed.","Historical spread is not applied to fills; no commission, slippage, swap or latency.",
+      "POI, pullback and MSS are still passed as assumed true to isolate the entry sequence; this is not a complete end-to-end strategy test.","A same-candle stop and target is conservatively a stop-first loss.","Synthetic POI/MSS prerequisites are assumed present solely to isolate and test TBS Model #1 candle sequence; no historical POI or MSS detector is currently wired into this replay.","HTF/LTF pair list follows the user's CRT map; only available archive timeframes are used.","No live trading or broker execution."],
     assumptions:{tbs:"First lower-timeframe candle after HTF sweep close that trades through CRT boundary and closes back inside.",model1:"First later directional candle whose body exceeds each wick.",entry:"First later completed candle close beyond Model #1 high/low.",stop:"TBS extreme.",tp1:"CRT equilibrium is tracked in the signal but not the principal outcome.",tp2:"Opposite CRT boundary.",maxHold:"24h for SCALPING, 5 days for INTRADAY."},
     results:results.map(({trades,...r})=>r)};
+  await writeFile(join(process.cwd(),"crt-tbs-model1-report.json"),JSON.stringify(report,null,2)+"\\n");
   console.log("CRT_TBS_MODEL1_REPORT "+JSON.stringify(report));
 }finally{await rm(temp,{recursive:true,force:true});}

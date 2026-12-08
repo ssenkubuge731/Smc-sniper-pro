@@ -70,11 +70,11 @@ function summarize(trades){
   const openTrades=trades.filter(t=>t.resultR===null);
   const openPartialR=openTrades.reduce((a,t)=>a+(t.partialRealizedR||0),0);
   const netOpenPartialR=openTrades.reduce((a,t)=>a+(Number.isFinite(t.netPartialRealizedR)?t.netPartialRealizedR:0),0);
-  const netResolved=resolved.filter(t=>Number.isFinite(t.netResultR));
-  const netR=netResolved.reduce((a,t)=>a+t.netResultR,0);
-  const netWins=netResolved.filter(t=>t.netResultR>0).length;
-  const netGrossWin=netResolved.filter(t=>t.netResultR>0).reduce((a,t)=>a+t.netResultR,0);
-  const netGrossLoss=Math.abs(netResolved.filter(t=>t.netResultR<0).reduce((a,t)=>a+t.netResultR,0));
+  const spreadAwareResolved=resolved.filter(t=>Number.isFinite(t.netResultR));
+  const spreadAwareR=spreadAwareResolved.reduce((a,t)=>a+t.netResultR,0);
+  const spreadAwareWins=spreadAwareResolved.filter(t=>t.netResultR>0).length;
+  const spreadAwareGrossWin=spreadAwareResolved.filter(t=>t.netResultR>0).reduce((a,t)=>a+t.netResultR,0);
+  const spreadAwareGrossLoss=Math.abs(spreadAwareResolved.filter(t=>t.netResultR<0).reduce((a,t)=>a+t.netResultR,0));
   const sortedRisk=trades.map(t=>t.riskPriceUnits).filter(Number.isFinite).sort((a,b)=>a-b);
   const sortedRR=trades.map(t=>t.rr).filter(Number.isFinite).sort((a,b)=>a-b);
   const median=a=>a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):null;
@@ -88,16 +88,16 @@ function summarize(trades){
     winRatePct:resolved.length?Number((wins/resolved.length*100).toFixed(2)):null,
     expectancyR:resolved.length?Number((net/resolved.length).toFixed(4)):null,
     profitFactor:resolved.length?(grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0):null,
-    netR:Number(net.toFixed(3)),openTradePartialRealizedR:Number(openPartialR.toFixed(3)),
+    grossR:Number(net.toFixed(3)),openTradePartialRealizedR:Number(openPartialR.toFixed(3)),
     totalBookedRIncludingOpenPartials:Number((net+openPartialR).toFixed(3)),
-    netOpenPartialR:Number(netOpenPartialR.toFixed(3)),
+    spreadAwareOpenPartialR:Number(netOpenPartialR.toFixed(3)),
     maxDrawdownR:Number(dd.toFixed(3)),
     spreadCostMode:HAS_VERIFIED_SPREAD_CONVERSION?"explicit spread-price conversion; broker verification still required":"disabled until dataset spread unit is verified",
-    netCostAdjustedTrades:netResolved.length,
-    netWinRatePct:netResolved.length?Number((netWins/netResolved.length*100).toFixed(2)):null,
-    netExpectancyR:netResolved.length?Number((netR/netResolved.length).toFixed(4)):null,
-    netProfitFactor:netResolved.length?(netGrossLoss?Number((netGrossWin/netGrossLoss).toFixed(4)):netGrossWin?null:0):null,
-    netR:netResolved.length?Number(netR.toFixed(3)):null};
+    spreadAwareTrades:spreadAwareResolved.length,
+    spreadAwareWinRatePct:spreadAwareResolved.length?Number((spreadAwareWins/spreadAwareResolved.length*100).toFixed(2)):null,
+    spreadAwareExpectancyR:spreadAwareResolved.length?Number((spreadAwareR/spreadAwareResolved.length).toFixed(4)):null,
+    spreadAwareProfitFactor:spreadAwareResolved.length?(spreadAwareGrossLoss?Number((spreadAwareGrossWin/spreadAwareGrossLoss).toFixed(4)):spreadAwareGrossWin?null:0):null,
+    spreadAwareR:spreadAwareResolved.length?Number(spreadAwareR.toFixed(3)):null};
 }
 function runPair({mode,htf,ltf,htfBars,ltfBars}){
   const trades=[],waits={};let refs=0,htfSweeps=0,tbsCount=0,modelCount=0,triggerCount=0;

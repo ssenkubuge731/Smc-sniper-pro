@@ -153,7 +153,15 @@ function buildTradeDiagnostics(candles, trades, signals, observations = []) {
       ? exitBar.low <= trade.stopPrice && exitBar.high >= trade.targetPrice
       : exitBar.high >= trade.stopPrice && exitBar.low <= trade.targetPrice);
     const observation = observationByIndex.get(trade.signalIndex);
-    const setupSnapshot = signal.setupSnapshot || observation?.latestSequence || null;
+    // Evidence is copied from the successful model result attached to this
+    // signal. An observation's latestSequence may belong to another setup.
+    const setupSnapshot = signal.setupSnapshot || null;
+    const eventTimestamps = signal.eventTimestamps || null;
+    const setupEvidenceMatchesSignal = Boolean(setupSnapshot && eventTimestamps &&
+      setupSnapshot.sweep?.timestamp === eventTimestamps.sweep &&
+      setupSnapshot.mss?.timestamp === eventTimestamps.mss &&
+      setupSnapshot.displacement?.timestamp === eventTimestamps.displacement &&
+      setupSnapshot.fvg?.timestamp === eventTimestamps.fvg);
     const risk = Number.isFinite(trade.initialRisk) && trade.initialRisk > 0 ? trade.initialRisk : null;
     return {
       direction: trade.direction,
@@ -178,7 +186,8 @@ function buildTradeDiagnostics(candles, trades, signals, observations = []) {
       bothStopAndTargetTouchedBarCount: stopTargetBothBars.length,
       exitBarAlsoTouchedBothStopAndTarget,
       intrabarPathOrderingKnown: false,
-      eventTimestamps: signal.eventTimestamps || null,
+      eventTimestamps,
+      setupEvidenceMatchesSignal,
       setupSnapshot
     };
   });
@@ -269,11 +278,7 @@ function runICTPdfHistoricalReplay(input={}) {
     if(key===lastSetupKey) continue;
     signals.push({candleIndex:end-1,direction:result.signal,stopPrice:result.stopPrice,
       targetPrice:result.targetPrice,setupKey:key,eventTimestamps:e,
-      setupSnapshot:latestSequence ? {
-        sweep:latestSequence.sweep,structuralPivot:latestSequence.structuralPivot,
-        mss:latestSequence.mss,displacement:latestSequence.displacement,
-        fvg:latestSequence.fvg,status:latestSequence.status,setupReason:latestSequence.reason
-      } : null});
+      setupSnapshot:result.setupSnapshot || null});
     lastSetupKey=key;
   }
   const diagnostics = summarizeReplayDiagnostics(observations, signals);

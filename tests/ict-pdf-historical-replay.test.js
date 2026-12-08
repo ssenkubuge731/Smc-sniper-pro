@@ -29,6 +29,7 @@ test("historical replay remains WAIT-only when no valid HTF context is supplied"
  const r=runICTPdfHistoricalReplay(base);
  assert.equal(r.ok,true); assert.equal(r.signal,"WAIT"); assert.equal(r.signalCount,0);
  assert.ok(r.observationCount>0); assert.equal(r.simulation.closedTrades,0);
+ assert.ok(Array.isArray(r.tradeDiagnostics));
 });
 
 test("accepts generated causal context from explicitly closed H4 candles",()=>{

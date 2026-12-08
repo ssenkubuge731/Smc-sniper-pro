@@ -49,11 +49,46 @@ assert.equal(corePassed.signal, "WAIT");
 assert.equal(corePassed.reason, "VIDEO_ENTRY_MODEL_NOT_SELECTED");
 
 assert.equal(evaluateVideoAlignedCRT({ ...base, entryModel: "MPS" }).reason,
-  "VIDEO_ENTRY_MODEL_RULES_UNDOCUMENTED");
-assert.equal(evaluateVideoAlignedCRT({ ...base, entryModel: "MODEL_1" }).reason,
-  "VIDEO_ENTRY_MODEL_RULES_UNDOCUMENTED");
+  "MPS_ENTRY_RULES_UNDOCUMENTED");
 
-// A breakout close must never pass the core sweep gate.
+// Model #1 uses the PDF-defined LTF sequence: TBS, thick-body Model #1,
+// then a later completed candle close beyond Model #1 high/low.
+const t = minute => Date.parse("2026-11-28T08:00:00Z") + minute * 60000;
+const bar = (minute, open, high, low, close) =>
+  ({ timestamp: t(minute), open, high, low, close, completed: true });
+const model1Base = {
+  reference: bar(0, 91, 110, 90, 108),
+  sweep: bar(1, 92, 103, 89, 95),
+  tbs: bar(2, 95, 103, 88, 96),
+  model1: bar(3, 95, 98, 94, 97),
+  triggerCandle: bar(4, 97, 100, 96, 99),
+  direction: "BUY",
+  higherTimeframeDirection: "BUY",
+  referenceCandleSelected: true,
+  pullbackConfirmed: true,
+  pointOfInterestConfirmed: true,
+  mssConfirmed: true,
+  keyLevelType: "FVG",
+  entryModel: "MODEL_1",
+  options: { minimumRR: 0.5 }
+};
+const model1Buy = evaluateVideoAlignedCRT(model1Base);
+assert.equal(model1Buy.signal, "BUY", model1Buy.reason);
+assert.equal(model1Buy.setup, "CRT_TBS_MODEL_1");
+assert.equal(model1Buy.entry, 99);
+assert.equal(model1Buy.stopLoss, 88);
+assert.equal(model1Buy.targets.tp1, 100);
+assert.equal(model1Buy.targets.tp2, 110);
+assert.equal(model1Buy.management.tp1ClosePercent, 50);
+
+assert.equal(evaluateVideoAlignedCRT({
+  ...model1Base, triggerCandle: bar(4, 97, 100, 96, 97)
+}).reason, "CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED");
+assert.equal(evaluateVideoAlignedCRT({
+  ...model1Base, mssConfirmed: false
+}).reason, "CRT_TBS_VIDEO_MSS_NOT_CONFIRMED");
+
+// A generic CRT breakout close must never bypass the classic sweep gate.
 assert.equal(evaluateVideoAlignedCRT({
   ...base, sweep: { ...sweep, low: 91, high: 112, close: 111 }
 }).reason, "CLOSE_OUTSIDE_OR_ON_BOUNDARY_INVALIDATION");

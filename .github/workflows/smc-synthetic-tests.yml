@@ -12,6 +12,7 @@ on:
     branches:
       - main
       - fix/apa-independent-entry-data-gates
+      - review/crt-entry-models-optional-zones-20261203
 jobs:
   test:
     runs-on: ubuntu-latest

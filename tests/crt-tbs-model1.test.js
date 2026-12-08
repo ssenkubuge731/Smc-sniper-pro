@@ -9,16 +9,16 @@ const base={
  tbs:bar(2,95,103,87,98),
  model1:bar(3,94,98,93,97),
  triggerCandle:bar(4,97,100,96,99),
- direction:"BUY",higherTimeframeDirection:"BUY",
+ direction:"BUY",higherTimeframeDirection:"BUY",htfTimeframe:"M1",
  referenceCandleSelected:true,pullbackConfirmed:true,
  pointOfInterestConfirmed:true,mssConfirmed:true,keyLevelType:"FVG",
  options:{minimumRR:0.5},
  ltfCandles:[bar(2,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
 };
 assert.equal(candleBodyDominant(base.reference),true);
-// CRT reference candle only defines the range; Model #1 carries the dominant-body rule.
+// The source guide requires a dominant body on the CRT reference candle.
 const nonDominantReference=evaluateCRTTbsModel1({...base,reference:bar(0,100,110,90,101)});
-assert.equal(nonDominantReference.signal,"BUY",nonDominantReference.reason);
+assert.equal(nonDominantReference.reason,"CRT_REFERENCE_BODY_WICKS_INVALID");
 const buy=evaluateCRTTbsModel1(base);
 assert.equal(buy.signal,"BUY",buy.reason);
 assert.equal(buy.entry,99);
@@ -61,7 +61,7 @@ assert.equal(evaluateCRTTbsModel1({...base,ltfCandles:[
 assert.equal(evaluateCRTTbsModel1({...base,triggerCandle:bar(4,97,100,96,97)}).reason,"CRT_MODEL1_FIRST_BREAK_CLOSE_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,model1:bar(3,97,98,93,94)}).reason,"CRT_MODEL1_DIRECTION_INVALID");
 assert.equal(evaluateCRTTbsModel1({...base,sweep:bar(1,92,104,88,88)}).reason,"CRT_TBS_SWEEP_RECLAIM_INVALID");
-assert.equal(evaluateCRTTbsModel1({...base,model1:bar(2,98,106,97,105)}).reason,"CRT_TBS_CHRONOLOGY_INVALID");
+assert.equal(evaluateCRTTbsModel1({...base,model1:bar(2,98,106,97,105)}).reason,"CRT_TBS_BEFORE_SWEEP_CLOSE");
 assert.equal(evaluateCRTTbsModel1({...base,options:{minimumRR:10}}).reason,"CRT_TBS_MINIMUM_RR_NOT_MET");
 
 const sell={
@@ -82,6 +82,17 @@ const bufferedSell=evaluateCRTTbsModel1({...sell,options:{minimumRR:0.5,stopBuff
 assert.equal(bufferedSell.signal,"SELL",bufferedSell.reason);
 assert.ok(bufferedSell.stopLoss>sell.tbs.high,"SELL stop must sit beyond the TBS high");
 assert.equal(sellResult.targets.tp2,90);
+
+// The LTF TBS candle must not start before the HTF sweep candle has closed.
+assert.equal(evaluateCRTTbsModel1({...base,tbs:bar(1.5,95,103,87,98),
+  model1:bar(3,94,98,93,97),triggerCandle:bar(4,97,100,96,99),
+  ltfCandles:[bar(1.5,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
+}).reason,"CRT_TBS_BEFORE_SWEEP_CLOSE");
+assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,
+  "CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED");
+
+assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,
+  "CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED");
 
 // A BUY stop touched after TBS but before the trigger close invalidates entry.
 const buyStopBreachedBeforeEntry=evaluateCRTTbsModel1({...base,ltfCandles:[

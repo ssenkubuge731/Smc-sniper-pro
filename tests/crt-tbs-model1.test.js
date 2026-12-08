@@ -37,7 +37,7 @@ assert.equal(evaluateCRTTbsModel1({...base,options:{minimumRR:10}}).reason,"CRT_
 
 const sell={
  ...base,
- reference:bar(0,100,110,90,92),
+ reference:bar(0,109,110,90,92),
  sweep:bar(1,108,112,96,104),
  tbs:bar(2,105,113,97,102),
  model1:bar(3,106,107,103,104),

@@ -16,9 +16,9 @@ const base={
  ltfCandles:[bar(2,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
 };
 assert.equal(candleBodyDominant(base.reference),true);
-// CRT reference candle only defines the range; Model #1 carries the dominant-body rule.
+// The source guide requires a dominant body on the CRT reference candle.
 const nonDominantReference=evaluateCRTTbsModel1({...base,reference:bar(0,100,110,90,101)});
-assert.equal(nonDominantReference.signal,"BUY",nonDominantReference.reason);
+assert.equal(nonDominantReference.reason,"CRT_REFERENCE_BODY_WICKS_INVALID");
 const buy=evaluateCRTTbsModel1(base);
 assert.equal(buy.signal,"BUY",buy.reason);
 assert.equal(buy.entry,99);
@@ -87,7 +87,10 @@ assert.equal(sellResult.targets.tp2,90);
 assert.equal(evaluateCRTTbsModel1({...base,tbs:bar(1.5,95,103,87,98),
   model1:bar(3,94,98,93,97),triggerCandle:bar(4,97,100,96,99),
   ltfCandles:[bar(1.5,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
-}).reason,"CRT_TBS_CHRONOLOGY_INVALID");
+}).reason,"CRT_TBS_BEFORE_SWEEP_CLOSE");
+assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,
+  "CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED");
+
 assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,
   "CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED");
 

@@ -74,6 +74,17 @@ const model1Base = {
   options: { minimumRR: 0.5 },
   ltfCandles: [bar(2,95,103,88,96),bar(3,95,98,94,97),bar(4,97,100,96,99)]
 };
+assert.equal(evaluateVideoAlignedCRT({ ...model1Base, referenceCandleSelected: false }).reason,
+  "CRT_TBS_REFERENCE_NOT_SELECTED");
+assert.equal(evaluateVideoAlignedCRT({ ...model1Base, higherTimeframeDirection: "SELL" }).reason,
+  "CRT_TBS_HTF_DIRECTION_MISMATCH");
+assert.equal(evaluateVideoAlignedCRT({ ...model1Base, pullbackConfirmed: false }).reason,
+  "CRT_TBS_PULLBACK_NOT_CONFIRMED");
+assert.equal(evaluateVideoAlignedCRT({ ...model1Base, pointOfInterestConfirmed: false }).reason,
+  "CRT_TBS_KEYLEVEL_POI_NOT_CONFIRMED");
+assert.equal(evaluateVideoAlignedCRT({ ...model1Base, mssConfirmed: false }).reason,
+  "CRT_TBS_VIDEO_MSS_NOT_CONFIRMED");
+
 const model1Buy = evaluateVideoAlignedCRT(model1Base);
 assert.equal(model1Buy.signal, "BUY", model1Buy.reason);
 assert.equal(model1Buy.setup, "CRT_TBS_MODEL_1");

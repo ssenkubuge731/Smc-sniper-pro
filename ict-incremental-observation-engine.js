@@ -276,9 +276,16 @@ class IncrementalICTObservationEngine {
       // Maintain this index on lifecycle transitions so every checkpoint is O(1),
       // rather than rescanning the entire historical setup list.
       const last = this.sequences[this.sequences.length - 1] || null;
-      const expose = (sequence) => sequence ? { ...sequence } : null;
+      const expose = (sequence, includeInternal = false) => {
+        if (!sequence) return null;
+        if (includeInternal) return { ...sequence };
+        const { structuralPivot, setupInvalidation, ...publicSequence } = sequence;
+        return { ...publicSequence };
+      };
       return {
-        sequences: this.eligibleSequences.length ? [expose(this.eligibleSequences[this.eligibleSequences.length - 1])] : [],
+        // The model gate needs the structural pivot to preserve exact setup
+        // provenance. Keep latestSequence's prior public shape unchanged.
+        sequences: this.eligibleSequences.length ? [expose(this.eligibleSequences[this.eligibleSequences.length - 1], true)] : [],
         latestSequence: expose(last),
         work:{...this.work},
         error:this.lastError

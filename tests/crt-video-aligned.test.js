@@ -64,6 +64,7 @@ const model1Base = {
   triggerCandle: bar(4, 97, 100, 96, 99),
   direction: "BUY",
   higherTimeframeDirection: "BUY",
+  sweepCloseTimestamp: t(2),
   referenceCandleSelected: true,
   pullbackConfirmed: true,
   pointOfInterestConfirmed: true,

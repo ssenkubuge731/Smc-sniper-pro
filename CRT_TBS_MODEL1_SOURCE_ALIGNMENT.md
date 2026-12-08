@@ -1,0 +1,28 @@
+# CRT + TBS Model #1 source alignment (review only)
+
+## Source interpretation
+
+This add-on implements the entry method described in the supplied PDFs as a separate CRT entry path. It does not replace the existing classic CRT/AMD engine.
+
+- **CRT candle (HTF):** completed reference candle defines CRH, CRL and 50% equilibrium. The guide says the body should be larger than the wick(s); implementation interprets this conservatively as body length greater than each individual upper/lower wick.
+- **Key level:** accept only the guide's named types: OB, FVG, OHP (Old High Purged) and OLP (Old Low Purged). The level must be explicitly identified and confirmed; no automatic invented POI.
+- **HTF direction/context:** preserve the user's video gate: selected reference, aligned HTF direction, confirmed pullback, POI and MSS. A mismatch or missing item returns WAIT.
+- **TBS:** lower-timeframe manipulation of the relevant CRT boundary; for BUY the candle trades below CRL and closes back above CRL, for SELL it trades above CRH and closes back below CRH. The TBS extreme anchors the stop.
+- **Model #1:** after TBS, a completed directional candle with a dominant body and individually smaller upper/lower wicks. No ATR or percentage threshold is invented because the source gives none.
+- **Trigger/entry:** wait for a later completed candle to close above Model #1 high for BUY, or below Model #1 low for SELL. Entry is that confirming candle's close; no anticipatory entry.
+- **Targets:** TP1 is CRT 50% equilibrium; TP2 is the opposite CRT boundary. The guide's management illustration closes 50% at TP1, moves the remaining stop to breakeven, and closes the runner at TP2. This is returned as signal metadata only, not broker position management.
+- **Risk gate:** stop is beyond the TBS extreme. Reject invalid geometry, targets already passed, and setups below the configured minimum RR (default 2R).
+
+## Important separation
+
+The PDF's Model #1 close-break trigger is not interchangeable with the generic MSS + displacement + FVG/OB retest method. The Model #1 route therefore bypasses that generic entry gate and applies its own explicit candle sequence. MPS remains a separate, unimplemented method and returns WAIT; the code must not silently substitute Model #1 for MPS.
+
+The classic CRT/AMD models remain unchanged. This TBS Model #1 route is a separate source-aligned entry model. The existing no-swing restriction and the current approved Scalping/Intraday timeframe-pair validator remain in force. Weekly/monthly examples shown in the guide are not enabled because swing trading is excluded from this project.
+
+## Test coverage
+
+The new TBS Model #1 test covers bullish and bearish entries, chronology, HTF mismatch, missing pullback/POI/MSS, key-level whitelist, Model #1 candle direction, breakout-close trigger, and RR rejection. The video-aligned adapter test verifies dispatch to this method.
+
+## Safety
+
+Review branch only. DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED. No APA, SMC, ICT, Cloudflare Worker, broker, production, merge or deployment changes are included.

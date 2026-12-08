@@ -52,6 +52,8 @@ function evaluateCRTTbsModel1(input={}) {
   const keyLevel=String(input.keyLevelType||"").toUpperCase();
   if (!["OB","FVG","OHP","OLP"].includes(keyLevel))
     return wait("CRT_TBS_VALID_KEYLEVEL_REQUIRED",{direction:side});
+  if ((keyLevel==="OHP" && side!=="SELL") || (keyLevel==="OLP" && side!=="BUY"))
+    return wait("CRT_TBS_KEYLEVEL_DIRECTION_MISMATCH",{direction:side});
 
   const rt=timestamp(reference), st=timestamp(sweep), tt=timestamp(tbs);
   const mt=timestamp(model1), ct=timestamp(triggerCandle);

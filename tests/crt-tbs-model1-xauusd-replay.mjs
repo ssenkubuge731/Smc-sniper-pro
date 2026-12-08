@@ -228,19 +228,27 @@ try{
     return parseCsv(execFileSync("unzip",["-p",archive,name],{encoding:"utf8",maxBuffer:256*1024*1024}));}
   const m1=load("m1"),m5=load("m5"),m15=load("m15"),h1=load("h1"),h4=aggregate(h1,4),d1=aggregate(h1,24);
   const rawBars=[...m1,...m5,...m15,...h1];
-  const spreadValues=rawBars.map(c=>c.spreadPoints).filter(Number.isFinite).sort((a,b)=>a-b);
   const percentile=(a,p)=>a.length?a[Math.min(a.length-1,Math.floor((a.length-1)*p))]:null;
+  const spreadStats=bars=>{
+    const values=bars.map(c=>c.spreadPoints).filter(Number.isFinite).sort((a,b)=>a-b);
+    return {bars:bars.length,spreadBars:values.length,missingSpreadBars:bars.length-values.length,
+      zeroSpreadPct:values.length?Number((values.filter(x=>x===0).length/values.length*100).toFixed(2)):null,
+      medianPoints:percentile(values,0.5),p95Points:percentile(values,0.95),
+      maxPoints:values.length?values.at(-1):null};
+  };
+  const spreadValues=rawBars.map(c=>c.spreadPoints).filter(Number.isFinite).sort((a,b)=>a-b);
   const dataQuality={priceDecimalsObserved:observedPriceDecimals,
-    inferredPricePoint:observedPriceDecimals>0?10**(-observedPriceDecimals):null,
-    pointInference:"derived only from maximum OHLC decimal precision; not a broker-confirmed tick size",
+    observedPriceDecimalQuantum:observedPriceDecimals>0?10**(-observedPriceDecimals):null,
+    pointInference:"OHLC decimal precision is not proof of the spread-point price scale; conversion remains unset until independently verified",
     spreadBars:spreadValues.length,totalRawBars:rawBars.length,
     spreadCoveragePct:rawBars.length?Number((spreadValues.length/rawBars.length*100).toFixed(2)):0,
     spreadMissingBars:rawBars.length-spreadValues.length,
-    spreadDistributionWarning:spreadValues.length&&percentile(spreadValues,0.95)===0&&spreadValues.at(-1)>0?"95th percentile is zero while maximum is nonzero; inspect source spread encoding":null,
-    spreadMedianPoints:percentile(spreadValues,0.5),spreadP95Points:percentile(spreadValues,0.95),
-    spreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
+    spreadDistributionNote:"The source documents frequent zero spreads on its raw-spread commission-based tier. A pooled percentile across different timeframes is not a valid encoding check; per-timeframe distributions are reported below.",
+    spreadByTimeframe:{M1:spreadStats(m1),M5:spreadStats(m5),M15:spreadStats(m15),H1:spreadStats(h1)},
+    pooledSpreadMedianPoints:percentile(spreadValues,0.5),pooledSpreadP95Points:percentile(spreadValues,0.95),
+    pooledSpreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
     spreadPricePerPoint:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,
-    costModel:HAS_VERIFIED_SPREAD_CONVERSION?"spread-aware bid/ask approximation; commission, slippage and swap remain unmodeled":"spread conversion unknown; provisional bid-chart outcomes only, no net performance reported"};
+    costModel:HAS_VERIFIED_SPREAD_CONVERSION?"bid/ask spread approximation enabled; commission, slippage and swap remain unmodeled":"spread-point price conversion unknown; provisional bid-chart outcomes only, no net performance reported"};
   for(const [name,bars] of [["M1",m1],["M5",m5],["M15",m15],["H1",h1],["H4",h4],["D1",d1]])
     console.log(JSON.stringify({dataset:name,candles:bars.length,from:bars[0]?new Date(bars[0].timestamp).toISOString():null,to:bars.at(-1)?new Date(bars.at(-1).timestamp).toISOString():null}));
   const pairs=[

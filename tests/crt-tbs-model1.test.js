@@ -29,6 +29,7 @@ assert.equal(evaluateCRTTbsModel1({...base,pullbackConfirmed:false}).reason,"CRT
 assert.equal(evaluateCRTTbsModel1({...base,pointOfInterestConfirmed:false}).reason,"CRT_TBS_KEYLEVEL_POI_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,mssConfirmed:false}).reason,"CRT_TBS_VIDEO_MSS_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,keyLevelType:"EMA"}).reason,"CRT_TBS_VALID_KEYLEVEL_REQUIRED");
+assert.equal(evaluateCRTTbsModel1({...base,keyLevelType:"OHP"}).reason,"CRT_TBS_KEYLEVEL_DIRECTION_MISMATCH");
 assert.equal(evaluateCRTTbsModel1({...base,triggerCandle:bar(4,97,100,96,97)}).reason,"CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,model1:bar(3,97,98,93,94)}).reason,"CRT_MODEL1_DIRECTION_INVALID");
 assert.equal(evaluateCRTTbsModel1({...base,sweep:bar(1,92,104,88,88)}).reason,"CRT_TBS_SWEEP_RECLAIM_INVALID");

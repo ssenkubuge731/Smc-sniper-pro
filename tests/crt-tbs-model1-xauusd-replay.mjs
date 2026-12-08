@@ -114,11 +114,6 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       options:{minimumRR:2.0}});
     if(!["BUY","SELL"].includes(result.signal)){waits[result.reason]=(waits[result.reason]||0)+1;continue;}
     const entry=result.entry,stop=result.stopLoss,tp1=result.targets.tp1,tp2=result.targets.tp2,target=tp2,risk=Math.abs(entry-stop);
-    const inferredPricePoint=observedPriceDecimals>0?10**(-observedPriceDecimals):null;
-    const spreadWindow=[trigger,...future].map(c=>c.spreadPoints).filter(Number.isFinite);
-    const maxSpreadPoints=spreadWindow.length?Math.max(...spreadWindow):null;
-    const spreadCostPrice=maxSpreadPoints!==null&&inferredPricePoint!==null?maxSpreadPoints*inferredPricePoint:null;
-    const spreadCostR=spreadCostPrice!==null&&risk>0?spreadCostPrice/risk:null;
     let outcome="OPEN",resultR=null,exit=null,exitTime=null,tp1Hit=false;
     const tp1R=0.5*Math.abs(tp1-entry)/risk, tp2R=0.5*Math.abs(tp2-entry)/risk;
     const future=ltfBars.filter(c=>c.timestamp>=closeTime(trigger,ltf)&&closeTime(c,ltf)<=TO&&c.timestamp<closeTime(trigger,ltf)+(mode==="SCALPING"?24:120)*3600000);
@@ -144,6 +139,11 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
         if(tp2Touched){outcome="TP1_TP2";resultR=tp1R+tp2R;exit=tp2;exitTime=c.timestamp;break;}
       }
     }
+    const inferredPricePoint=observedPriceDecimals>0?10**(-observedPriceDecimals):null;
+    const spreadWindow=[trigger,...future.filter(c=>exitTime===null||c.timestamp<=exitTime)].map(c=>c.spreadPoints).filter(Number.isFinite);
+    const maxSpreadPoints=spreadWindow.length?Math.max(...spreadWindow):null;
+    const spreadCostPrice=maxSpreadPoints!==null&&inferredPricePoint!==null?maxSpreadPoints*inferredPricePoint:null;
+    const spreadCostR=spreadCostPrice!==null&&risk>0?spreadCostPrice/risk:null;
     // An open runner is NOT a completed trade. Record the TP1 partial separately,
     // leave resultR null, and exclude it from resolved-trade win-rate/expectancy.
     const partialRealizedR=tp1Hit?Number(tp1R.toFixed(3)):0;

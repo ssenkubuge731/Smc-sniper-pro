@@ -39,4 +39,4 @@ The historical replay runs a sensitivity matrix at 0 (baseline), 0.05, 0.10, 0.2
 
 The XAUUSD OHLC archive does not contain independent annotations for HTF reference selection, pullback, POI and context MSS. The replay now counts only structural Model #1 candidates through the completed close-break and holds them at WAIT when those separate context gates cannot be evidenced. It no longer uses the generic post-TBS LTF MSS/displacement/FVG/OB detector to manufacture those context confirmations or qualify Model #1 trades. Candidate counts are not confirmed signals, and no win rate/expectancy is reported from unqualified candidates.
 
-UTC D1 candles are accepted only when all 24 contiguous hourly bars are present. Incomplete daily candles are rejected rather than treated as valid reference candles.
+The external archive does not provide native D1 candles or a verified broker market-day boundary. D1 pairs are excluded rather than synthesizing potentially misaligned daily candles from UTC H1 data.

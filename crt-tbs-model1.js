@@ -32,6 +32,22 @@ function candleBodyDominant(c) {
   // body must be larger than each wick. No arbitrary ATR/body percentage.
   return body>upper && body>lower;
 }
+function calculateAtr(candles, endTimestamp, period) {
+  if (!Number.isInteger(period) || period < 1) return null;
+  const bars=(Array.isArray(candles)?candles:[])
+    .filter(c=>validCandle(c)&&timestamp(c)!==null&&timestamp(c)<=endTimestamp)
+    .slice().sort((a,b)=>timestamp(a)-timestamp(b));
+  if (bars.length < period) return null;
+  const ranges=[];
+  for(let i=0;i<bars.length;i++){
+    const c=bars[i], previousClose=i>0?bars[i-1].close:null;
+    const tr=previousClose===null?c.high-c.low:Math.max(
+      c.high-c.low,Math.abs(c.high-previousClose),Math.abs(c.low-previousClose));
+    ranges.push(tr);
+  }
+  const recent=ranges.slice(-period);
+  return recent.length===period?recent.reduce((sum,value)=>sum+value,0)/period:null;
+}
 function evaluateCRTTbsModel1(input={}) {
   const {reference,sweep,tbs,model1,triggerCandle,options={}}=input;
   if (![reference,sweep,tbs,model1,triggerCandle].every(validCandle))
@@ -106,7 +122,18 @@ function evaluateCRTTbsModel1(input={}) {
     return wait("CRT_MODEL1_FIRST_BREAK_CLOSE_NOT_CONFIRMED",{direction:side});
 
   const entry=triggerCandle.close;
-  const stopLoss=side==="BUY"?tbs.low:tbs.high;
+  const stopBufferAtrMultiplier=options.stopBufferAtrMultiplier===undefined?0:options.stopBufferAtrMultiplier;
+  const stopBufferAtrPeriod=options.stopBufferAtrPeriod===undefined?14:options.stopBufferAtrPeriod;
+  if (!Number.isFinite(stopBufferAtrMultiplier)||stopBufferAtrMultiplier<0)
+    return wait("CRT_TBS_STOP_BUFFER_MULTIPLIER_INVALID",{direction:side});
+  if (stopBufferAtrMultiplier>0 && (!Number.isInteger(stopBufferAtrPeriod)||stopBufferAtrPeriod<1))
+    return wait("CRT_TBS_STOP_BUFFER_ATR_PERIOD_INVALID",{direction:side});
+  const stopBufferAtr=stopBufferAtrMultiplier>0
+    ? calculateAtr(input.ltfCandles,tt,stopBufferAtrPeriod) : 0;
+  if (stopBufferAtrMultiplier>0 && !(Number.isFinite(stopBufferAtr)&&stopBufferAtr>0))
+    return wait("CRT_TBS_STOP_BUFFER_ATR_NOT_AVAILABLE",{direction:side});
+  const stopBufferPrice=stopBufferAtr*stopBufferAtrMultiplier;
+  const stopLoss=side==="BUY"?tbs.low-stopBufferPrice:tbs.high+stopBufferPrice;
   const risk=Math.abs(entry-stopLoss);
   if (!(risk>0) || (side==="BUY"?stopLoss>=entry:stopLoss<=entry))
     return wait("CRT_TBS_INVALID_STOP_GEOMETRY",{direction:side});
@@ -120,7 +147,7 @@ function evaluateCRTTbsModel1(input={}) {
   return {
     signal:side, reason:"CRT_TBS_MODEL1_BREAK_CLOSE_CONFIRMED",
     setup:"CRT_TBS_MODEL_1", direction:side,
-    entry, stopLoss, targets:{tp1,tp2,tp3:null}, rr,
+    entry, stopLoss, stopBuffer:{type:stopBufferAtrMultiplier>0?"ATR":"NONE",atrPeriod:stopBufferAtrMultiplier>0?stopBufferAtrPeriod:null,atr:stopBufferAtrMultiplier>0?stopBufferAtr:null,multiplier:stopBufferAtrMultiplier,price:stopBufferPrice}, targets:{tp1,tp2,tp3:null}, rr,
     reference:{high:crh,low:crl,equilibrium:eq},
     keyLevelType:keyLevel, tbsTimestamp:tt, model1Timestamp:mt,
     triggerTimestamp:ct,

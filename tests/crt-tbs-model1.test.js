@@ -35,7 +35,7 @@ assert.equal(evaluateCRTTbsModel1({...base,ltfCandles:undefined}).reason,"CRT_TB
 assert.equal(evaluateCRTTbsModel1({...base,ltfCandles:[
  bar(15/10,95,103,87,98),bar(2,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)
 ]}).reason,"CRT_TBS_NOT_FIRST_QUALIFYING_MANIPULATION");
-assert.equal(evaluateCRTTbsModel1({...base,triggerCandle:bar(4,97,100,96,97)}).reason,"CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED");
+assert.equal(evaluateCRTTbsModel1({...base,triggerCandle:bar(4,97,100,96,97)}).reason,"CRT_MODEL1_FIRST_BREAK_CLOSE_NOT_CONFIRMED");
 assert.equal(evaluateCRTTbsModel1({...base,model1:bar(3,97,98,93,94)}).reason,"CRT_MODEL1_DIRECTION_INVALID");
 assert.equal(evaluateCRTTbsModel1({...base,sweep:bar(1,92,104,88,88)}).reason,"CRT_TBS_SWEEP_RECLAIM_INVALID");
 assert.equal(evaluateCRTTbsModel1({...base,model1:bar(2,98,106,97,105)}).reason,"CRT_TBS_CHRONOLOGY_INVALID");

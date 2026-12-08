@@ -82,4 +82,17 @@ const bufferedSell=evaluateCRTTbsModel1({...sell,options:{minimumRR:0.5,stopBuff
 assert.equal(bufferedSell.signal,"SELL",bufferedSell.reason);
 assert.ok(bufferedSell.stopLoss>sell.tbs.high,"SELL stop must sit beyond the TBS high");
 assert.equal(sellResult.targets.tp2,90);
+
+// A BUY stop touched after TBS but before the trigger close invalidates entry.
+const buyStopBreachedBeforeEntry=evaluateCRTTbsModel1({...base,ltfCandles:[
+  base.tbs,bar(2.5,92,95,86.9,93),base.model1,base.triggerCandle
+]});
+assert.equal(buyStopBreachedBeforeEntry.reason,"CRT_TBS_STOP_BREACHED_BEFORE_ENTRY");
+
+// A SELL stop touched after TBS but before the trigger close invalidates entry.
+const sellStopBreachedBeforeEntry=evaluateCRTTbsModel1({...sell,ltfCandles:[
+  sell.tbs,bar(2.5,108,114,100,107),sell.model1,sell.triggerCandle
+]});
+assert.equal(sellStopBreachedBeforeEntry.reason,"CRT_TBS_STOP_BREACHED_BEFORE_ENTRY");
+
 console.log("CRT TBS Model #1 tests passed");

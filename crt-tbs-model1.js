@@ -137,6 +137,18 @@ function evaluateCRTTbsModel1(input={}) {
   const risk=Math.abs(entry-stopLoss);
   if (!(risk>0) || (side==="BUY"?stopLoss>=entry:stopLoss<=entry))
     return wait("CRT_TBS_INVALID_STOP_GEOMETRY",{direction:side});
+  // A setup cannot be entered if its stop was already touched before the
+  // entry candle closes. The trigger candle itself is excluded: entry occurs
+  // at that candle's close, so its earlier high/low is pre-entry price action.
+  const preEntryStopBreach=orderedLtf.find(c=>{
+    const candleTime=timestamp(c);
+    return candleTime>tt && candleTime<ct &&
+      (side==="BUY"?c.low<=stopLoss:c.high>=stopLoss);
+  });
+  if(preEntryStopBreach)
+    return wait("CRT_TBS_STOP_BREACHED_BEFORE_ENTRY",{
+      direction:side,stopLoss,breachTimestamp:timestamp(preEntryStopBreach)
+    });
   const tp1=eq, tp2=side==="BUY"?crh:crl;
   if (!(side==="BUY"?tp1>entry && tp2>entry:tp1<entry && tp2<entry))
     return wait("CRT_TBS_TARGETS_NOT_AHEAD",{direction:side});

@@ -139,6 +139,9 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     if(!trigger){waits.MODEL1_BREAK_CLOSE_NOT_FOUND=(waits.MODEL1_BREAK_CLOSE_NOT_FOUND||0)+1;continue;}triggerCount++;
     const key=String(sweep.timestamp)+"|"+side;if(used.has(key))continue;used.add(key);
     const evidenceCandles=after.filter(c=>closeTime(c,ltf)<=closeTime(trigger,ltf));
+    // ATR stop padding needs a complete pre-TBS volatility window. Include
+    // 15 earlier LTF bars so the final 14 true ranges each have a prior close.
+    const ltfHistory=[...ltfBars.slice(Math.max(0,afterStart-15),afterStart),...after];
     const ltfEvidence=detectCRTLtfEvidence({candles:evidenceCandles,side,
       anchorTimestamp:closeTime(tbs,ltf),options:LTF_DETECTOR_OPTIONS});
     if(!ltfEvidence.valid){waits[ltfEvidence.reason]=(waits[ltfEvidence.reason]||0)+1;continue;}
@@ -153,7 +156,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       requireOrderedLtfEvidence:true,mssTimestamp:ltfEvidence.ltf.mssTimestamp,
       displacementTimestamp:ltfEvidence.ltf.displacementTimestamp,poiRetestTimestamp:ltfEvidence.ltf.retestTimestamp,
       keyLevelType:ltfEvidence.ltf.entryZone.type,
-      mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:after,
+      mode,htfTimeframe:htf,ltfTimeframe:ltf,ltfCandles:ltfHistory,
       options:{minimumRR:2.0,stopBufferAtrPeriod:14,
         stopBufferAtrMultiplier:STOP_BUFFER_ATR_MULTIPLIER}});
     if(!["BUY","SELL"].includes(result.signal)){waits[result.reason]=(waits[result.reason]||0)+1;continue;}

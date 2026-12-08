@@ -122,8 +122,8 @@ try{
     {mode:"INTRADAY",htf:"D1",ltf:"H4",htfBars:d1,ltfBars:h4},
     {mode:"INTRADAY",htf:"H4",ltf:"M15",htfBars:h4,ltfBars:m15},
     {mode:"INTRADAY",htf:"H4",ltf:"H1",htfBars:h4,ltfBars:h1},
-    {mode:"INTRADAY",htf:"H1",ltf:"M5",htfBars:h1,ltfBars:m5},
-    {mode:"INTRADAY",htf:"M15",ltf:"M1",htfBars:m15,ltfBars:m1}
+    {mode:"SCALPING",htf:"H1",ltf:"M5",htfBars:h1,ltfBars:m5},
+    {mode:"SCALPING",htf:"M15",ltf:"M1",htfBars:m15,ltfBars:m1}
   ];
   const results=pairs.map(runPair);
   const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString()},

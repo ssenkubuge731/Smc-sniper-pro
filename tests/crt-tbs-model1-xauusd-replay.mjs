@@ -47,11 +47,15 @@ function summarize(trades){
   const rs=resolved.map(t=>t.resultR), net=rs.reduce((a,b)=>a+b,0);
   let peak=0,curve=0,dd=0;for(const r of rs){curve+=r;peak=Math.max(peak,curve);dd=Math.max(dd,peak-curve);}
   const grossWin=rs.filter(x=>x>0).reduce((a,b)=>a+b,0),grossLoss=Math.abs(rs.filter(x=>x<0).reduce((a,b)=>a+b,0));
-  return {signals:trades.length,resolved:wins+losses,open:trades.length-resolved.length,wins,losses,
+  const openTrades=trades.filter(t=>t.resultR===null);
+  const openPartialR=openTrades.reduce((a,t)=>a+(t.partialRealizedR||0),0);
+  return {signals:trades.length,resolved:wins+losses,open:openTrades.length,wins,losses,
     winRatePct:resolved.length?Number((wins/resolved.length*100).toFixed(2)):null,
     expectancyR:resolved.length?Number((net/resolved.length).toFixed(4)):null,
     profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0,
-    netR:Number(net.toFixed(3)),maxDrawdownR:Number(dd.toFixed(3))};
+    netR:Number(net.toFixed(3)),openTradePartialRealizedR:Number(openPartialR.toFixed(3)),
+    totalBookedRIncludingOpenPartials:Number((net+openPartialR).toFixed(3)),
+    maxDrawdownR:Number(dd.toFixed(3))};
 }
 function runPair({mode,htf,ltf,htfBars,ltfBars}){
   const trades=[],waits={};let refs=0,htfSweeps=0,tbsCount=0,modelCount=0,triggerCount=0;
@@ -60,16 +64,15 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
   const last=end<0?htfBars.length:end;
   for(let i=Math.max(0,start);i<Math.min(last,htfBars.length-1);i++){
     const ref=htfBars[i];refs++;
-    let sweep=null;
-    for(let j=i+1;j<Math.min(htfBars.length,i+8);j++){
-      const c=htfBars[j];
-      const buy=c.low<ref.low&&c.close>ref.low&&c.close<ref.high;
-      const sell=c.high>ref.high&&c.close<ref.high&&c.close>ref.low;
-      if(buy||sell){sweep=c;break;}
-      if(c.close<ref.low||c.close>ref.high)break;
-    }
+    // Strict CRT sequence: Candle 2 is the immediately following completed HTF candle.
+    // Do not search later bars for a substitute sweep.
+    const sweep=htfBars[i+1];
     if(!sweep)continue;
-    const side=sweep.low<ref.low?"BUY":"SELL";htfSweeps++;
+    const buy=sweep.low<ref.low&&sweep.close>ref.low&&sweep.close<ref.high;
+    const sell=sweep.high>ref.high&&sweep.close<ref.high&&sweep.close>ref.low;
+    // A single Candle 2 cannot qualify as both directions.
+    if(buy===sell) { waits[buy?"BOTH_SIDES_SWEPT":"CANDLE2_NOT_VALID_SWEEP"]=(waits[buy?"BOTH_SIDES_SWEPT":"CANDLE2_NOT_VALID_SWEEP"]||0)+1; continue; }
+    const side=buy?"BUY":"SELL";htfSweeps++;
     const after=ltfBars.filter(c=>c.timestamp>=closeTime(sweep,htf)&&c.timestamp<closeTime(sweep,htf)+ (mode==="SCALPING"?2:6)*3600000);
     const tbs=after.find(c=>side==="BUY"?c.low<ref.low&&c.close>ref.low&&c.close<ref.high:c.high>ref.high&&c.close<ref.high&&c.close>ref.low);
     if(!tbs){waits.TBS_NOT_FOUND=(waits.TBS_NOT_FOUND||0)+1;continue;}tbsCount++;
@@ -110,12 +113,15 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
         if(tp2Touched){outcome="TP1_TP2";resultR=tp1R+tp2R;exit=tp2;exitTime=c.timestamp;break;}
       }
     }
-    if(outcome==="OPEN"&&tp1Hit){outcome="TP1_RUNNER_OPEN";resultR=tp1R;}
+    // An open runner is NOT a completed trade. Record the TP1 partial separately,
+    // leave resultR null, and exclude it from resolved-trade win-rate/expectancy.
+    const partialRealizedR=tp1Hit?Number(tp1R.toFixed(3)):0;
+    if(outcome==="OPEN"&&tp1Hit){outcome="TP1_RUNNER_OPEN";resultR=null;}
     if(!used.has(key))continue;
     trades.push({side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,
       model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,entry,stopLoss:stop,target,
       riskPriceUnits:Number(risk.toFixed(4)),rr:Number((Math.abs(target-entry)/risk).toFixed(3)),
-      outcome,resultR:resultR===null?null:Number(resultR.toFixed(3)),exit,exitTime});
+      outcome,resultR:resultR===null?null:Number(resultR.toFixed(3)),partialRealizedR,exit,exitTime});
   }
   return {mode,timeframePair:htf+"->"+ltf,referencesChecked:refs,htfSweeps,tbsConfirmed:tbsCount,
     model1Confirmed:modelCount,breakCloseConfirmed:triggerCount,summary:summarize(trades),waitReasons:waits,
@@ -146,8 +152,8 @@ try{
   const results=pairs.map(runPair);
   const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString()},
     dataset:"sepaulresearch XAUUSD raw-spread multi-timeframe archive",source:ARCHIVE_URL,
-    caveats:["External OTC history, not user's broker feed.","Historical spread is not applied to fills; no commission, slippage, swap or latency.",
-      "POI, pullback and MSS are still passed as assumed true to isolate the entry sequence; this is not a complete end-to-end strategy test.","A same-candle stop and target is conservatively a stop-first loss.","Synthetic POI/MSS prerequisites are assumed present solely to isolate and test TBS Model #1 candle sequence; no historical POI or MSS detector is currently wired into this replay.","HTF/LTF pair list follows the user's CRT map; only available archive timeframes are used.","No live trading or broker execution."],
+    caveats:["External OTC history, not user's broker feed.","Historical spread is not applied to fills; no commission, slippage, swap or latency. The archive filename mentions raw spread, but this replay does not parse or apply it.",
+      "POI, pullback and MSS are still passed as assumed true to isolate the entry sequence; this is not a complete end-to-end strategy test.","A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","No historical POI or MSS detector is currently wired into this replay.","No live trading or broker execution."],
     assumptions:{tbs:"First lower-timeframe candle after HTF sweep close that trades through CRT boundary and closes back inside.",model1:"First later directional candle whose body exceeds each wick.",entry:"First later completed candle close beyond Model #1 high/low.",stop:"TBS extreme.",tp1:"Close 50% at CRT equilibrium.",tp2:"Close remaining 50% at opposite CRT boundary after moving runner stop to breakeven.",outcomeModel:"TP1 partial then breakeven runner; conservative stop-first for same-candle ambiguity.",minimumRR:"2.0R minimum to TP2.",maxHold:"24h for SCALPING, 5 days for INTRADAY."},
     results:results.map(({trades,...r})=>r)};
   await writeFile(join(process.cwd(),"crt-tbs-model1-report.json"),JSON.stringify(report,null,2)+String.fromCharCode(10));

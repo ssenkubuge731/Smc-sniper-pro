@@ -38,9 +38,10 @@ function parseCsv(csv) {
     const rawPrices=[c[ix.open],c[ix.high],c[ix.low],c[ix.close]];
     for(const value of rawPrices){const m=String(value).trim().match(/\.(\d+)/);if(m)observedPriceDecimals=Math.max(observedPriceDecimals,m[1].length);}
     const open=Number(c[ix.open]),high=Number(c[ix.high]),low=Number(c[ix.low]),close=Number(c[ix.close]);
-    const spreadPoints=ix.spread===undefined?null:Number(c[ix.spread]);
+    const rawSpread=ix.spread===undefined?"":String(c[ix.spread]??"").trim();
+    const spreadPoints=rawSpread===""?null:Number(rawSpread);
     assert.ok(Number.isFinite(timestamp)&&[open,high,low,close].every(Number.isFinite),"Bad candle "+(i+2));
-    assert.ok(spreadPoints===null||Number.isFinite(spreadPoints),"Bad spread "+(i+2));
+    assert.ok(spreadPoints===null||(Number.isFinite(spreadPoints)&&spreadPoints>=0),"Bad spread "+(i+2));
     assert.ok(high>=Math.max(open,close,low)&&low<=Math.min(open,close,high),"Bad OHLC "+(i+2));
     return {timestamp,open,high,low,close,spreadPoints:Number.isFinite(spreadPoints)?spreadPoints:null,completed:true};
   }).filter(c=>c.timestamp>=FROM-30*86400000&&c.timestamp<TO+5*86400000).sort((a,b)=>a.timestamp-b.timestamp);
@@ -86,7 +87,7 @@ function summarize(trades){
   return {signals:trades.length,resolved:wins+losses,open:openTrades.length,wins,losses,riskAudit,
     winRatePct:resolved.length?Number((wins/resolved.length*100).toFixed(2)):null,
     expectancyR:resolved.length?Number((net/resolved.length).toFixed(4)):null,
-    profitFactor:grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0,
+    profitFactor:resolved.length?(grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0):null,
     netR:Number(net.toFixed(3)),openTradePartialRealizedR:Number(openPartialR.toFixed(3)),
     totalBookedRIncludingOpenPartials:Number((net+openPartialR).toFixed(3)),
     netOpenPartialR:Number(netOpenPartialR.toFixed(3)),
@@ -234,6 +235,8 @@ try{
     pointInference:"derived only from maximum OHLC decimal precision; not a broker-confirmed tick size",
     spreadBars:spreadValues.length,totalRawBars:rawBars.length,
     spreadCoveragePct:rawBars.length?Number((spreadValues.length/rawBars.length*100).toFixed(2)):0,
+    spreadMissingBars:rawBars.length-spreadValues.length,
+    spreadDistributionWarning:spreadValues.length&&percentile(spreadValues,0.95)===0&&spreadValues.at(-1)>0?"95th percentile is zero while maximum is nonzero; inspect source spread encoding":null,
     spreadMedianPoints:percentile(spreadValues,0.5),spreadP95Points:percentile(spreadValues,0.95),
     spreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
     spreadPricePerPoint:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,

@@ -9,7 +9,7 @@ const base={
  tbs:bar(2,95,103,87,98),
  model1:bar(3,94,98,93,97),
  triggerCandle:bar(4,97,100,96,99),
- direction:"BUY",higherTimeframeDirection:"BUY",
+ direction:"BUY",higherTimeframeDirection:"BUY",sweepCloseTimestamp:t(2),
  referenceCandleSelected:true,pullbackConfirmed:true,
  pointOfInterestConfirmed:true,mssConfirmed:true,keyLevelType:"FVG",
  options:{minimumRR:0.5},
@@ -88,7 +88,7 @@ assert.equal(evaluateCRTTbsModel1({...base,tbs:bar(1.5,95,103,87,98),
   model1:bar(3,94,98,93,97),triggerCandle:bar(4,97,100,96,99),
   ltfCandles:[bar(1.5,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
 }).reason,"CRT_TBS_BEFORE_SWEEP_CLOSE");
-assert.equal(evaluateCRTTbsModel1({...base,sweep:{...base.sweep,closeTimestamp:undefined}}).reason,
+assert.equal(evaluateCRTTbsModel1({...base,sweep:{...base.sweep,closeTimestamp:undefined},sweepCloseTimestamp:undefined}).reason,
   "CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED");
 
 assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,

@@ -99,10 +99,9 @@ function evaluateCRTTbsModel1(input={}) {
     return wait("CRT_TBS_BEFORE_SWEEP_CLOSE",{direction:side,sweepCloseTimestamp:sweepCloseTime});
 
   const crh=reference.high, crl=reference.low, eq=(crh+crl)/2;
-  // The source guide requires a dominant body on the completed CRT reference candle.
+  // The CRT reference candle defines the range and equilibrium. The dominant
+  // body requirement applies to the separate Model #1 candle, not Candle 1.
   if (!(crh>crl)) return wait("CRT_REFERENCE_RANGE_INVALID",{direction:side});
-  if (!candleBodyDominant(reference))
-    return wait("CRT_REFERENCE_BODY_WICKS_INVALID",{direction:side});
   const swept = side==="BUY"
     ? sweep.low<crl && sweep.close>crl && sweep.close<crh
     : sweep.high>crh && sweep.close<crh && sweep.close>crl;

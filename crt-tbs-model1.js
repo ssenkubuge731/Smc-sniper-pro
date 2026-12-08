@@ -129,7 +129,7 @@ function evaluateCRTTbsModel1(input={}) {
   if (stopBufferAtrMultiplier>0 && (!Number.isInteger(stopBufferAtrPeriod)||stopBufferAtrPeriod<1))
     return wait("CRT_TBS_STOP_BUFFER_ATR_PERIOD_INVALID",{direction:side});
   const stopBufferAtr=stopBufferAtrMultiplier>0
-    ? calculateAtr(input.ltfCandles,tt,stopBufferAtrPeriod) : 0;
+    ? calculateAtr(input.atrCandles||input.ltfCandles,tt,stopBufferAtrPeriod) : 0;
   if (stopBufferAtrMultiplier>0 && !(Number.isFinite(stopBufferAtr)&&stopBufferAtr>0))
     return wait("CRT_TBS_STOP_BUFFER_ATR_NOT_AVAILABLE",{direction:side});
   const stopBufferPrice=stopBufferAtr*stopBufferAtrMultiplier;

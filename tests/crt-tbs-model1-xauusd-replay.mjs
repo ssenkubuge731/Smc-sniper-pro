@@ -157,7 +157,10 @@ try{
   const entries=execFileSync("unzip",["-Z1",archive],{encoding:"utf8"}).trim().split(/\r?\n/);
   function load(tf){const name=entries.find(x=>x.toLowerCase().endsWith("xauusd_"+tf+".csv"));assert.ok(name,"Missing "+tf);
     return parseCsv(execFileSync("unzip",["-p",archive,name],{encoding:"utf8",maxBuffer:256*1024*1024}));}
-  const m1=load("m1"),m5=load("m5"),m15=load("m15"),h1=load("h1"),h4=aggregate(h1,4),d1=aggregate(h1,24);
+  const m1=load("m1"),m5=load("m5"),m15=load("m15"),h1=load("h1"),h4=aggregate(h1,4);
+  // Do not synthesize D1 from UTC buckets: the archive has no native D1
+  // series or verified broker market-day boundary/session timezone.
+  const d1=[];
   const rawBars=[...m1,...m5,...m15,...h1];
   const percentile=(a,p)=>a.length?a[Math.min(a.length-1,Math.floor((a.length-1)*p))]:null;
   const spreadStats=bars=>{
@@ -191,11 +194,9 @@ try{
     pooledSpreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
     spreadPricePerPoint:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,
     costModel:HAS_VERIFIED_SPREAD_CONVERSION?"bid/ask spread approximation enabled; commission, slippage and swap remain unmodeled":"spread-point price conversion unknown; provisional bid-chart outcomes only, no net performance reported"};
-  for(const [name,bars] of [["M1",m1],["M5",m5],["M15",m15],["H1",h1],["H4",h4],["D1",d1]])
+  for(const [name,bars] of [["M1",m1],["M5",m5],["M15",m15],["H1",h1],["H4",h4]])
     console.log(JSON.stringify({dataset:name,candles:bars.length,from:bars[0]?new Date(bars[0].timestamp).toISOString():null,to:bars.at(-1)?new Date(bars.at(-1).timestamp).toISOString():null}));
   const pairs=[
-    {mode:"INTRADAY",htf:"D1",ltf:"H1",htfBars:d1,ltfBars:h1},
-    {mode:"INTRADAY",htf:"D1",ltf:"H4",htfBars:d1,ltfBars:h4},
     {mode:"INTRADAY",htf:"H4",ltf:"M15",htfBars:h4,ltfBars:m15},
     {mode:"INTRADAY",htf:"H4",ltf:"H1",htfBars:h4,ltfBars:h1},
     // Match the current CRT engine validator: H1→M5 is SCALPING; M15→M1 is SCALPING.
@@ -205,12 +206,14 @@ try{
   const results=pairs.map(runPair);
   const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString(),barCloseBoundaryEnforced:true},dataQuality,
     dataset:"sepaulresearch XAUUSD raw-spread multi-timeframe archive",source:ARCHIVE_URL,
-    aggregation:{H4:"four contiguous UTC hourly bars",D1:"24 contiguous UTC hourly bars; incomplete days rejected"},
+    aggregation:{H4:"four contiguous UTC hourly bars",D1:"not replayed: no native D1 source or verified market-day/session boundary"},
+    unsupportedTimeframePairs:[{pair:"D1->H1",reason:"native D1 candles or verified session-boundary aggregation are required"},
+      {pair:"D1->H4",reason:"native D1 candles or verified session-boundary aggregation are required"}],
     caveats:["External OTC history, not user's broker feed.","Bid OHLC is the source chart. BUY entries are adjusted to ask and SELL exits to ask only with an explicit verified spread conversion. Without it, outcomes are provisional bid-chart results and net performance is withheld. Commission, slippage and swap remain unmodeled.",
       "Every confirmation and exit candle must close within the requested test period; post-period bars cannot resolve trades.",
       "Model #1 is evaluated independently as TBS -> dominant Model #1 candle -> later completed close-break; the generic post-TBS LTF MSS/displacement/FVG/OB-retest entry method is not imposed.",
       "The archive lacks independent HTF reference-selection, pullback, POI and context-MSS annotations. Those candidates remain WAIT and are excluded from trade-performance statistics.",
-      "UTC D1 aggregation requires all 24 contiguous hourly bars; incomplete days are rejected.",
+      "D1 pairs are excluded rather than fabricated from UTC H1 bars because the archive does not specify the broker's daily session boundary; supply native D1 candles or a verified session timezone to test them.",
       "A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","No live trading or broker execution."],
     replayQualification:{model1Trigger:"TBS -> first later directional dominant-body Model #1 candle -> first later completed close beyond Model #1 high/low",
       contextGates:["reference selected","HTF direction aligned","pullback confirmed","POI confirmed","context MSS confirmed"],

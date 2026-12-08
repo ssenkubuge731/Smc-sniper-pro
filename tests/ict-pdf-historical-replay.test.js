@@ -192,8 +192,18 @@ test("trade diagnostics calculate MFE and MAE in price and R without guessing in
  const trades=[{direction:"BUY",signalIndex:0,signalTimestamp:0,entryIndex:1,
   entryTimestamp:60000,entryFill:100,exitIndex:2,exitTimestamp:120000,exitFill:98,
   outcome:"STOP",initialRisk:2,targetPrice:104,stopPrice:98,plannedRR:2,netR:-1}];
- const signals=[{candleIndex:0,setupKey:"test",eventTimestamps:{sweep:"s",mss:"m",fvg:"f"}}];
- const out=buildTradeDiagnostics(candles,trades,signals,[]);
+ const setupSnapshot={
+  sweep:{timestamp:"s"},structuralPivot:{type:"HIGH",price:103},
+  mss:{timestamp:"m"},displacement:{timestamp:"d"},fvg:{timestamp:"f"},
+  status:"FVG_FRESH",setupReason:"FVG_FRESH_UNMITIGATED"
+ };
+ const signals=[{candleIndex:0,setupKey:"test",
+  eventTimestamps:{sweep:"s",mss:"m",displacement:"d",fvg:"f"},
+  setupSnapshot}];
+ const unrelatedObservation={candleIndex:0,latestSequence:{
+  status:"INVALIDATED",sweep:{timestamp:"wrong"},mss:null,displacement:null,fvg:null
+ }};
+ const out=buildTradeDiagnostics(candles,trades,signals,[unrelatedObservation]);
  assert.equal(out.length,1);
  assert.equal(out[0].mfePrice,4);
  assert.equal(out[0].mfeR,2);
@@ -202,5 +212,24 @@ test("trade diagnostics calculate MFE and MAE in price and R without guessing in
  assert.equal(out[0].minutesHeld,1);
  assert.equal(out[0].exitBarAlsoTouchedBothStopAndTarget,true);
  assert.equal(out[0].intrabarPathOrderingKnown,false);
- assert.deepEqual(out[0].eventTimestamps,{sweep:"s",mss:"m",fvg:"f"});
+ assert.deepEqual(out[0].eventTimestamps,{sweep:"s",mss:"m",displacement:"d",fvg:"f"});
+ assert.equal(out[0].setupEvidenceMatchesSignal,true);
+ assert.deepEqual(out[0].setupSnapshot,setupSnapshot,
+  "trade must retain its own model-selected setup, not the latest observation");
+});
+
+test("trade diagnostics never substitute an unrelated latest observation for missing signal evidence",()=>{
+ const candles=[
+  {timestamp:0,open:100,high:101,low:99,close:100},
+  {timestamp:60000,open:100,high:103,low:98,close:102}
+ ];
+ const trade={direction:"BUY",signalIndex:0,entryIndex:1,entryTimestamp:60000,
+  entryFill:100,exitIndex:1,exitTimestamp:60000,exitFill:98,outcome:"STOP",
+  initialRisk:2,targetPrice:104,stopPrice:98,plannedRR:2,netR:-1};
+ const unrelated={status:"FVG_FRESH",sweep:{timestamp:"unrelated"}};
+ const out=buildTradeDiagnostics(candles,[trade],
+  [{candleIndex:0,eventTimestamps:{sweep:"expected"},setupSnapshot:null}],
+  [{candleIndex:0,latestSequence:unrelated}]);
+ assert.equal(out[0].setupSnapshot,null);
+ assert.equal(out[0].setupEvidenceMatchesSignal,false);
 });

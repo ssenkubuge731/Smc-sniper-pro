@@ -16,9 +16,10 @@ const base={
  ltfCandles:[bar(2,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
 };
 assert.equal(candleBodyDominant(base.reference),true);
-// The source guide requires a dominant body on the CRT reference candle.
+// Candle 1 defines CRH/CRL/equilibrium; dominant body is required on Model #1,
+ // not on the reference candle.
 const nonDominantReference=evaluateCRTTbsModel1({...base,reference:bar(0,100,110,90,101)});
-assert.equal(nonDominantReference.reason,"CRT_REFERENCE_BODY_WICKS_INVALID");
+assert.equal(nonDominantReference.signal,"BUY",nonDominantReference.reason);
 const buy=evaluateCRTTbsModel1(base);
 assert.equal(buy.signal,"BUY",buy.reason);
 assert.equal(buy.entry,99);

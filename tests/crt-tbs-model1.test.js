@@ -16,6 +16,9 @@ const base={
  ltfCandles:[bar(2,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
 };
 assert.equal(candleBodyDominant(base.reference),true);
+// CRT reference candle only defines the range; Model #1 carries the dominant-body rule.
+const nonDominantReference=evaluateCRTTbsModel1({...base,reference:bar(0,100,110,90,101)});
+assert.equal(nonDominantReference.signal,"BUY",nonDominantReference.reason);
 const buy=evaluateCRTTbsModel1(base);
 assert.equal(buy.signal,"BUY",buy.reason);
 assert.equal(buy.entry,99);

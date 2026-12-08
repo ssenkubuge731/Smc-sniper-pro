@@ -217,6 +217,18 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     const netPartialRealizedR=spreadCostR!==null?Number((partialRealizedR-spreadCostR).toFixed(4)):null;
     if(outcome==="OPEN"&&tp1Hit){outcome="TP1_RUNNER_OPEN";resultR=null;}
     if(!used.has(key))continue;
+    const auditNeeded=rr>10||risk<0.25;
+    const candleSnapshot=c=>({timestamp:c.timestamp,open:c.open,high:c.high,low:c.low,close:c.close,spreadPoints:c.spreadPoints});
+    const auditStart=Math.max(0,lowerBound(ltfBars,tbs.timestamp)-15);
+    const auditEnd=exitTime===null
+      ? Math.min(ltfBars.length,lowerBound(ltfBars,closeTime(trigger,ltf)+10*TF[ltf]))
+      : lowerBound(ltfBars,exitTime+1);
+    const audit=auditNeeded?{
+      referenceCandle:candleSnapshot(ref),sweepCandle:candleSnapshot(sweep),
+      tbsCandle:candleSnapshot(tbs),model1Candle:candleSnapshot(model),
+      triggerCandle:candleSnapshot(trigger),stopBuffer:result.stopBuffer||null,
+      ltfCandles:ltfBars.slice(auditStart,auditEnd).map(candleSnapshot)
+    }:undefined;
     trades.push({side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,
       model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,
       mssTimestamp:ltfEvidence.ltf.mssTimestamp,displacementTimestamp:ltfEvidence.ltf.displacementTimestamp,
@@ -224,7 +236,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
       chartEntry,executionEntry:entry,executionModel:HAS_VERIFIED_SPREAD_CONVERSION?"BID_ASK_SPREAD_AWARE_APPROXIMATION":"BID_CHART_ONLY_PROVISIONAL",
       riskPriceUnits:Number(risk.toFixed(6)),rr:Number((Math.abs(target-entry)/risk).toFixed(3)),
       inferredPricePoint,maxSpreadPoints,spreadCostPrice,spreadCostR,
-      outcome,resultR:resultR===null?null:Number(resultR.toFixed(3)),netResultR,partialRealizedR,netPartialRealizedR,exit,exitTime});
+      outcome,resultR:resultR===null?null:Number(resultR.toFixed(3)),netResultR,partialRealizedR,netPartialRealizedR,exit,exitTime,audit});
   }
   return {mode,timeframePair:htf+"->"+ltf,referencesChecked:refs,htfSweeps,tbsConfirmed:tbsCount,
     model1Confirmed:modelCount,breakCloseConfirmed:triggerCount,summary:summarize(trades),waitReasons:waits,

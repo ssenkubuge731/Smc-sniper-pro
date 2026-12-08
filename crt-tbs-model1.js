@@ -57,6 +57,10 @@ function evaluateCRTTbsModel1(input={}) {
 
   const rt=timestamp(reference), st=timestamp(sweep), tt=timestamp(tbs);
   const mt=timestamp(model1), ct=timestamp(triggerCandle);
+  if (!Array.isArray(input.ltfCandles) || input.ltfCandles.length===0)
+    return wait("CRT_TBS_LTF_SEQUENCE_REQUIRED",{direction:side});
+  const orderedLtf=input.ltfCandles.filter(c=>validCandle(c)&&timestamp(c)!==null)
+    .slice().sort((a,b)=>timestamp(a)-timestamp(b));
   if ([rt,st,tt,mt,ct].some(v=>v===null) || !(rt<st && st<=tt && tt<mt && mt<ct))
     return wait("CRT_TBS_CHRONOLOGY_INVALID",{direction:side});
 
@@ -70,19 +74,26 @@ function evaluateCRTTbsModel1(input={}) {
 
   // The first completed LTF candle that sweeps the relevant local boundary
   // and closes back through it is the TBS candle. Its extreme anchors risk.
-  const tbsValid = side==="BUY"
-    ? tbs.low < crl && tbs.close > crl
-    : tbs.high > crh && tbs.close < crh;
-  if (!tbsValid) return wait("CRT_TBS_CANDLE_NOT_CONFIRMED",{direction:side});
+  const isTbs=c=>side==="BUY"
+    ? c.low<crl && c.close>crl && c.close<crh
+    : c.high>crh && c.close<crh && c.close>crl;
+  const firstTbs=orderedLtf.find(c=>timestamp(c)>st && isTbs(c));
+  if (!firstTbs || timestamp(firstTbs)!==tt || !isTbs(tbs))
+    return wait("CRT_TBS_NOT_FIRST_QUALIFYING_MANIPULATION",{direction:side});
+  const firstModel1=orderedLtf.find(c=>timestamp(c)>tt && candleBodyDominant(c) &&
+    (side==="BUY"?c.close>c.open:c.close<c.open));
+  if (!firstModel1 || timestamp(firstModel1)!==mt)
+    return wait("CRT_MODEL1_NOT_FIRST_QUALIFYING_CANDLE",{direction:side});
   if (!candleBodyDominant(model1))
     return wait("CRT_MODEL1_BODY_WICKS_INVALID",{direction:side});
   const modelDirection=side==="BUY"?model1.close>model1.open:model1.close<model1.open;
   if (!modelDirection) return wait("CRT_MODEL1_DIRECTION_INVALID",{direction:side});
 
-  const triggerValid=side==="BUY"
-    ? triggerCandle.close>model1.high
-    : triggerCandle.close<model1.low;
-  if (!triggerValid) return wait("CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED",{direction:side});
+  const breaksModel1=c=>side==="BUY"?c.close>model1.high:c.close<model1.low;
+  const firstBreak=orderedLtf.find(c=>timestamp(c)>mt && breaksModel1(c));
+  const triggerValid=breaksModel1(triggerCandle);
+  if (!triggerValid || !firstBreak || timestamp(firstBreak)!==ct)
+    return wait("CRT_MODEL1_FIRST_BREAK_CLOSE_NOT_CONFIRMED",{direction:side});
 
   const entry=triggerCandle.close;
   const stopLoss=side==="BUY"?tbs.low:tbs.high;

@@ -5,11 +5,11 @@ const t=(minute)=>Date.parse("2026-12-08T08:00:00Z")+minute*60000;
 const bar=(minute,open,high,low,close)=>({timestamp:t(minute),open,high,low,close,completed:true});
 const base={
  reference:bar(0,91,110,90,108),
- sweep:bar(1,92,104,88,96),
+ sweep:{...bar(1,92,104,88,96),closeTimestamp:t(2)},
  tbs:bar(2,95,103,87,98),
  model1:bar(3,94,98,93,97),
  triggerCandle:bar(4,97,100,96,99),
- direction:"BUY",higherTimeframeDirection:"BUY",htfTimeframe:"M1",
+ direction:"BUY",higherTimeframeDirection:"BUY",
  referenceCandleSelected:true,pullbackConfirmed:true,
  pointOfInterestConfirmed:true,mssConfirmed:true,keyLevelType:"FVG",
  options:{minimumRR:0.5},
@@ -67,7 +67,7 @@ assert.equal(evaluateCRTTbsModel1({...base,options:{minimumRR:10}}).reason,"CRT_
 const sell={
  ...base,
  reference:bar(0,109,110,90,92),
- sweep:bar(1,108,112,96,104),
+ sweep:{...bar(1,108,112,96,104),closeTimestamp:t(2)},
  tbs:bar(2,105,113,97,102),
  model1:bar(3,106,107,103,104),
  triggerCandle:bar(4,104,105,101,102),
@@ -88,7 +88,7 @@ assert.equal(evaluateCRTTbsModel1({...base,tbs:bar(1.5,95,103,87,98),
   model1:bar(3,94,98,93,97),triggerCandle:bar(4,97,100,96,99),
   ltfCandles:[bar(1.5,95,103,87,98),bar(3,94,98,93,97),bar(4,97,100,96,99)]
 }).reason,"CRT_TBS_BEFORE_SWEEP_CLOSE");
-assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,
+assert.equal(evaluateCRTTbsModel1({...base,sweep:{...base.sweep,closeTimestamp:undefined}}).reason,
   "CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED");
 
 assert.equal(evaluateCRTTbsModel1({...base,htfTimeframe:undefined}).reason,

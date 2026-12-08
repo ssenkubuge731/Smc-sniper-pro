@@ -20,6 +20,11 @@ const LTF_DETECTOR_OPTIONS=Object.freeze({
 let observedPriceDecimals=0;
 const TF={M1:60000,M5:300000,M15:900000,H1:3600000,H4:14400000,D1:86400000};
 function closeTime(c,tf){return c.timestamp+TF[tf];}
+function lowerBound(bars,timestamp){
+  let lo=0,hi=bars.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(bars[mid].timestamp<timestamp)lo=mid+1;else hi=mid;}
+  return lo;
+}
 
 function parseCsv(csv) {
   const lines=csv.trim().split(/\r?\n/), h=lines.shift().split(",").map(x=>x.trim().toLowerCase());
@@ -107,7 +112,10 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     // A single Candle 2 cannot qualify as both directions.
     if(buy===sell) { waits[buy?"BOTH_SIDES_SWEPT":"CANDLE2_NOT_VALID_SWEEP"]=(waits[buy?"BOTH_SIDES_SWEPT":"CANDLE2_NOT_VALID_SWEEP"]||0)+1; continue; }
     const side=buy?"BUY":"SELL";htfSweeps++;
-    const after=ltfBars.filter(c=>c.timestamp>=closeTime(sweep,htf)&&closeTime(c,ltf)<=TO&&c.timestamp<closeTime(sweep,htf)+ (mode==="SCALPING"?2:6)*3600000);
+    const afterStart=lowerBound(ltfBars,closeTime(sweep,htf));
+    const afterWindowEnd=closeTime(sweep,htf)+(mode==="SCALPING"?2:6)*3600000;
+    const afterEnd=lowerBound(ltfBars,afterWindowEnd);
+    const after=ltfBars.slice(afterStart,afterEnd).filter(c=>closeTime(c,ltf)<=TO);
     const tbs=after.find(c=>side==="BUY"?c.low<ref.low&&c.close>ref.low&&c.close<ref.high:c.high>ref.high&&c.close<ref.high&&c.close>ref.low);
     if(!tbs){waits.TBS_NOT_FOUND=(waits.TBS_NOT_FOUND||0)+1;continue;}tbsCount++;
     const model=after.find(c=>c.timestamp>tbs.timestamp&&dominant(c)&&(side==="BUY"?c.close>c.open:c.close<c.open));
@@ -131,7 +139,11 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     const entry=result.entry,stop=result.stopLoss,tp1=result.targets.tp1,tp2=result.targets.tp2,target=tp2,risk=Math.abs(entry-stop);
     let outcome="OPEN",resultR=null,exit=null,exitTime=null,tp1Hit=false;
     const tp1R=0.5*Math.abs(tp1-entry)/risk, tp2R=0.5*Math.abs(tp2-entry)/risk;
-    const future=ltfBars.filter(c=>c.timestamp>=closeTime(trigger,ltf)&&closeTime(c,ltf)<=TO&&c.timestamp<closeTime(trigger,ltf)+(mode==="SCALPING"?24:120)*3600000);
+    const futureStart=lowerBound(ltfBars,closeTime(trigger,ltf));
+    const holdWindowEnd=closeTime(trigger,ltf)+(mode==="SCALPING"?24:120)*3600000;
+    const periodLastOpen=TO-TF[ltf];
+    const futureEnd=lowerBound(ltfBars,Math.min(holdWindowEnd,periodLastOpen+1));
+    const future=ltfBars.slice(futureStart,futureEnd).filter(c=>closeTime(c,ltf)<=TO);
     for(const c of future){
       const initialStopHit=side==="BUY"?c.low<=stop:c.high>=stop;
       const tp1Touched=side==="BUY"?c.high>=tp1:c.low<=tp1;

@@ -1,24 +1,34 @@
 /**
- * Video-aligned CRT core gate.
+ * Video-aligned CRT entry gate.
  * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
  *
- * This module encodes only requirements supported by the user's CRT videos:
- * deliberate reference selection, HTF directional alignment, pullback,
- * point-of-interest confluence and the existing completed MSS/displacement
- * confirmation sequence. Session timing is an optional filter; FVG/OB are
- * optional confluence, not universal entry requirements.
- *
- * MPS and Model #1 entry rules are not defined here. The module intentionally
- * returns WAIT after core setup validation until those source rules are supplied.
+ * Model #1 is now implemented from the supplied CRT + TBS guide. MPS remains
+ * separate and returns WAIT until its own exact source rules are documented.
  */
 "use strict";
 
 const { classifySweep, evaluateCRT } = require("./crt-engine.js");
+const { evaluateCRTTbsModel1 } = require("./crt-tbs-model1.js");
 
-const VIDEO_ENTRY_MODELS = Object.freeze(["MPS", "MODEL_1"]);
+const VIDEO_ENTRY_MODELS = Object.freeze(["MPS", "MODEL_1", "TBS_MODEL_1"]);
 
 function evaluateVideoAlignedCRT(input = {}) {
   const { reference, sweep, ltf = {}, options = {} } = input;
+  const requestedEntryModel = typeof input.entryModel === "string"
+    ? input.entryModel.trim().toUpperCase().replace(/[ -]+/g, "_")
+    : "";
+
+  // The PDF's TBS + Model #1 is a complete LTF trigger of its own. Do not
+  // route it through the generic MSS + FVG/OB retest gate, which would replace
+  // the source-defined Model #1 breakout-close trigger with a different model.
+  if (requestedEntryModel === "MODEL_1" || requestedEntryModel === "TBS_MODEL_1") {
+    return evaluateCRTTbsModel1({
+      ...input,
+      direction: input.direction || input.higherTimeframeDirection,
+      options
+    });
+  }
+
   const swept = classifySweep(reference, sweep);
   if (!swept.valid) return { signal: "WAIT", reason: swept.reason };
 
@@ -33,9 +43,6 @@ function evaluateVideoAlignedCRT(input = {}) {
     if (!passed) return { signal: "WAIT", reason, direction: side };
   }
 
-  // Session, daily-bias and key-level checks are selectable filters, not
-  // universal CRT requirements. A selected kill-zone filter must have a real
-  // manipulation timestamp; the engine validates it against options.sessions.
   if (options.requireKillZone === true &&
       (input.killZoneTimestamp === undefined || input.killZoneTimestamp === null)) {
     return { signal: "WAIT", reason: "SWEEP_TIME_NOT_PROVIDED", direction: side };
@@ -57,10 +64,6 @@ function evaluateVideoAlignedCRT(input = {}) {
   });
 
   if (core.signal === "WAIT") return { ...core, stage: "CORE_SETUP" };
-
-  const requestedEntryModel = typeof input.entryModel === "string"
-    ? input.entryModel.trim().toUpperCase().replace(/[ -]+/g, "_")
-    : "";
   if (!VIDEO_ENTRY_MODELS.includes(requestedEntryModel)) {
     return {
       signal: "WAIT",
@@ -69,13 +72,10 @@ function evaluateVideoAlignedCRT(input = {}) {
       stage: "CORE_SETUP_CONFIRMED"
     };
   }
-
-  // MPS and Model #1 remain independent method gates. The generic engine may
-  // validate an explicit entry price without an FVG/OB, but it must not invent
-  // either method's trigger while the source definitions remain undocumented.
+  // MPS remains explicitly unimplemented; never silently substitute Model #1.
   return {
     signal: "WAIT",
-    reason: "VIDEO_ENTRY_MODEL_RULES_UNDOCUMENTED",
+    reason: "MPS_ENTRY_RULES_UNDOCUMENTED",
     direction: side,
     entryModel: requestedEntryModel,
     stage: "CORE_SETUP_CONFIRMED"

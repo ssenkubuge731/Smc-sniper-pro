@@ -9,6 +9,8 @@
  */
 "use strict";
 
+const { validateCRTTimeframePair } = require("./crt-engine.js");
+
 function validCandle(c) {
   return Boolean(c && [c.open,c.high,c.low,c.close].every(Number.isFinite) &&
     c.high >= Math.max(c.open,c.close) && c.low <= Math.min(c.open,c.close) &&
@@ -36,6 +38,12 @@ function evaluateCRTTbsModel1(input={}) {
     return wait("CRT_TBS_COMPLETED_CANDLES_REQUIRED");
   const side = input.direction;
   if (!["BUY","SELL"].includes(side)) return wait("CRT_TBS_DIRECTION_REQUIRED");
+  const hasTimeframeSelection = input.mode !== undefined ||
+    input.htfTimeframe !== undefined || input.ltfTimeframe !== undefined;
+  if (hasTimeframeSelection) {
+    const pair = validateCRTTimeframePair(input.mode,input.htfTimeframe,input.ltfTimeframe);
+    if (!pair.valid) return wait(pair.reason,{direction:side});
+  }
   if (input.higherTimeframeDirection!==side) return wait("CRT_TBS_HTF_DIRECTION_MISMATCH",{direction:side});
   if (input.referenceCandleSelected!==true) return wait("CRT_TBS_REFERENCE_NOT_SELECTED",{direction:side});
   if (input.pullbackConfirmed!==true) return wait("CRT_TBS_PULLBACK_NOT_CONFIRMED",{direction:side});

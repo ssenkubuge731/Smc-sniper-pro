@@ -1,0 +1,52 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {evaluateCRTTbsModel1,candleBodyDominant}=require("../crt-tbs-model1");
+const t=(minute)=>Date.parse("2026-12-08T08:00:00Z")+minute*60000;
+const bar=(minute,open,high,low,close)=>({timestamp:t(minute),open,high,low,close,completed:true});
+const base={
+ reference:bar(0,100,110,90,108),
+ sweep:bar(1,92,104,88,96),
+ tbs:bar(2,95,103,87,98),
+ model1:bar(3,98,106,97,105),
+ triggerCandle:bar(4,105,112,104,111),
+ direction:"BUY",higherTimeframeDirection:"BUY",
+ referenceCandleSelected:true,pullbackConfirmed:true,
+ pointOfInterestConfirmed:true,mssConfirmed:true,keyLevelType:"FVG",
+ options:{minimumRR:0.5}
+};
+assert.equal(candleBodyDominant(base.reference),true);
+const buy=evaluateCRTTbsModel1(base);
+assert.equal(buy.signal,"BUY",buy.reason);
+assert.equal(buy.entry,111);
+assert.equal(buy.stopLoss,87);
+assert.equal(buy.targets.tp1,100);
+assert.equal(buy.targets.tp2,110);
+assert.equal(buy.management.tp1ClosePercent,50);
+assert.equal(buy.execution,"SIGNAL_ONLY_DEMO");
+
+assert.equal(evaluateCRTTbsModel1({...base,higherTimeframeDirection:"SELL"}).reason,"CRT_TBS_HTF_DIRECTION_MISMATCH");
+assert.equal(evaluateCRTTbsModel1({...base,pullbackConfirmed:false}).reason,"CRT_TBS_PULLBACK_NOT_CONFIRMED");
+assert.equal(evaluateCRTTbsModel1({...base,pointOfInterestConfirmed:false}).reason,"CRT_TBS_KEYLEVEL_POI_NOT_CONFIRMED");
+assert.equal(evaluateCRTTbsModel1({...base,mssConfirmed:false}).reason,"CRT_TBS_VIDEO_MSS_NOT_CONFIRMED");
+assert.equal(evaluateCRTTbsModel1({...base,keyLevelType:"EMA"}).reason,"CRT_TBS_VALID_KEYLEVEL_REQUIRED");
+assert.equal(evaluateCRTTbsModel1({...base,triggerCandle:bar(4,105,112,104,106)}).reason,"CRT_MODEL1_BREAK_CLOSE_NOT_CONFIRMED");
+assert.equal(evaluateCRTTbsModel1({...base,model1:bar(3,98,106,97,99)}).reason,"CRT_MODEL1_DIRECTION_INVALID");
+assert.equal(evaluateCRTTbsModel1({...base,sweep:bar(1,92,104,88,88)}).reason,"CRT_TBS_SWEEP_RECLAIM_INVALID");
+assert.equal(evaluateCRTTbsModel1({...base,model1:bar(2,98,106,97,105)}).reason,"CRT_TBS_CHRONOLOGY_INVALID");
+assert.equal(evaluateCRTTbsModel1({...base,options:{minimumRR:10}}).reason,"CRT_TBS_MINIMUM_RR_NOT_MET");
+
+const sell={
+ ...base,
+ reference:bar(0,100,110,90,92),
+ sweep:bar(1,108,112,96,104),
+ tbs:bar(2,105,113,97,102),
+ model1:bar(3,102,103,94,95),
+ triggerCandle:bar(4,95,96,88,89),
+ direction:"SELL",higherTimeframeDirection:"SELL",
+ keyLevelType:"OB"
+};
+const sellResult=evaluateCRTTbsModel1(sell);
+assert.equal(sellResult.signal,"SELL",sellResult.reason);
+assert.equal(sellResult.stopLoss,113);
+assert.equal(sellResult.targets.tp2,90);
+console.log("CRT TBS Model #1 tests passed");

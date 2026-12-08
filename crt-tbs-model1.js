@@ -95,11 +95,14 @@ function evaluateCRTTbsModel1(input={}) {
     .slice().sort((a,b)=>timestamp(a)-timestamp(b));
   if ([rt,st,tt,mt,ct].some(v=>v===null) || !(rt<st && st<=tt && tt<mt && mt<ct))
     return wait("CRT_TBS_CHRONOLOGY_INVALID",{direction:side});
+  if (tt<sweepCloseTime)
+    return wait("CRT_TBS_BEFORE_SWEEP_CLOSE",{direction:side,sweepCloseTimestamp:sweepCloseTime});
 
   const crh=reference.high, crl=reference.low, eq=(crh+crl)/2;
-  // The reference candle defines CRH/CRL/equilibrium. The thick-body rule
-  // belongs to Model #1, not to the CRT range-defining candle.
+  // The source guide requires a dominant body on the completed CRT reference candle.
   if (!(crh>crl)) return wait("CRT_REFERENCE_RANGE_INVALID",{direction:side});
+  if (!candleBodyDominant(reference))
+    return wait("CRT_REFERENCE_BODY_WICKS_INVALID",{direction:side});
   const swept = side==="BUY"
     ? sweep.low<crl && sweep.close>crl && sweep.close<crh
     : sweep.high>crh && sweep.close<crh && sweep.close>crl;

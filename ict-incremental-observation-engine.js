@@ -276,11 +276,7 @@ class IncrementalICTObservationEngine {
       // Maintain this index on lifecycle transitions so every checkpoint is O(1),
       // rather than rescanning the entire historical setup list.
       const last = this.sequences[this.sequences.length - 1] || null;
-      const expose = (sequence) => {
-        if (!sequence) return null;
-        const { structuralPivot, setupInvalidation, ...publicSequence } = sequence;
-        return { ...publicSequence };
-      };
+      const expose = (sequence) => sequence ? { ...sequence } : null;
       return {
         sequences: this.eligibleSequences.length ? [expose(this.eligibleSequences[this.eligibleSequences.length - 1])] : [],
         latestSequence: expose(last),

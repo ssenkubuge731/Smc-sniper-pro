@@ -72,6 +72,13 @@ function evaluateCRTTbsModel1(input={}) {
     return wait("CRT_TBS_KEYLEVEL_DIRECTION_MISMATCH",{direction:side});
 
   const rt=timestamp(reference), st=timestamp(sweep), tt=timestamp(tbs);
+  const timeframeDurations={M1:60000,M5:300000,M15:900000,H1:3600000,H4:14400000,D1:86400000};
+  const htf=String(input.htfTimeframe||sweep.timeframe||"").toUpperCase();
+  const explicitSweepClose=sweep.closeTimestamp===undefined?null:timestamp({timestamp:sweep.closeTimestamp});
+  const sweepCloseTime=explicitSweepClose!==null?explicitSweepClose:
+    (timeframeDurations[htf]&&st!==null?st+timeframeDurations[htf]:null);
+  if(sweepCloseTime===null)
+    return wait("CRT_TBS_SWEEP_CLOSE_TIME_REQUIRED",{direction:side});
   const mt=timestamp(model1), ct=timestamp(triggerCandle);
   if (!Array.isArray(input.ltfCandles) || input.ltfCandles.length===0)
     return wait("CRT_TBS_LTF_SEQUENCE_REQUIRED",{direction:side});
@@ -103,8 +110,8 @@ function evaluateCRTTbsModel1(input={}) {
   const isTbs=c=>side==="BUY"
     ? c.low<crl && c.close>crl && c.close<crh
     : c.high>crh && c.close<crh && c.close>crl;
-  const firstTbs=orderedLtf.find(c=>timestamp(c)>st && isTbs(c));
-  if (!firstTbs || timestamp(firstTbs)!==tt || !isTbs(tbs))
+  const firstTbs=orderedLtf.find(c=>timestamp(c)>=sweepCloseTime && isTbs(c));
+  if (tt<sweepCloseTime || !firstTbs || timestamp(firstTbs)!==tt || !isTbs(tbs))
     return wait("CRT_TBS_NOT_FIRST_QUALIFYING_MANIPULATION",{direction:side});
   const firstModel1=orderedLtf.find(c=>timestamp(c)>tt && candleBodyDominant(c) &&
     (side==="BUY"?c.close>c.open:c.close<c.open));

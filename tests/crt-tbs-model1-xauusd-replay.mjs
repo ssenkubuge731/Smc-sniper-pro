@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +13,39 @@ const TO = Date.parse(process.env.CRT_BACKTEST_TO || "2026-01-01T00:00:00Z");
 assert.ok(Number.isFinite(FROM) && Number.isFinite(TO) && TO > FROM);
 const SPREAD_PRICE_PER_POINT=Number(process.env.CRT_SPREAD_PRICE_PER_POINT);
 const HAS_VERIFIED_SPREAD_CONVERSION=Number.isFinite(SPREAD_PRICE_PER_POINT)&&SPREAD_PRICE_PER_POINT>0;
+const ANNOTATION_PATH=process.env.CRT_TBS_CONTEXT_ANNOTATIONS || new URL("../data/crt-tbs-context-annotations.example.json", import.meta.url);
+const VALID_TFS=new Set(["M1","M5","M15","H1","H4","D1"]);
+const VALID_POIS=new Set(["OB","FVG","OHP","OLP"]);
+function loadContextAnnotations(){
+  let parsed;
+  try { parsed=JSON.parse(require("node:fs").readFileSync(ANNOTATION_PATH,"utf8")); }
+  catch(error){ if(error.code==="ENOENT") return new Map(); throw error; }
+  assert.equal(parsed.schemaVersion,1,"Unsupported CRT context annotation schemaVersion");
+  assert.ok(Array.isArray(parsed.annotations),"annotations must be an array");
+  const index=new Map();
+  for(const [i,a] of parsed.annotations.entries()){
+    assert.ok(a&&typeof a==="object","Invalid annotation "+i);
+    const key=Number.isFinite(a.sweepTimestamp)&&["BUY","SELL"].includes(a.direction)
+      ? String(a.sweepTimestamp)+"|"+a.direction : null;
+    if(!key) continue; // Incomplete template rows are inert and remain WAIT.
+    assert.ok(!index.has(key),"Duplicate context annotation key "+key);
+    const evidence=a.evidence||{};
+    const complete=a.review?.status==="VERIFIED" &&
+      Number.isFinite(a.referenceTimestamp) && Number.isFinite(a.sweepTimestamp) &&
+      ["BUY","SELL"].includes(a.direction) && VALID_TFS.has(a.htfTimeframe) &&
+      VALID_TFS.has(a.ltfTimeframe) && a.referenceCandleSelected===true &&
+      a.higherTimeframeDirectionAligned===true && a.pullbackConfirmed===true &&
+      a.pointOfInterestConfirmed===true && VALID_POIS.has(a.pointOfInterestType) &&
+      a.contextMssConfirmed===true &&
+      ["referenceSelection","directionAndStructure","pullback","pointOfInterest","contextMss"]
+        .every(k=>typeof evidence[k]==="string"&&evidence[k].trim().length>0) &&
+      typeof a.review.reviewer==="string"&&a.review.reviewer.trim().length>0 &&
+      typeof a.review.reviewedAt==="string"&&Number.isFinite(Date.parse(a.review.reviewedAt));
+    index.set(key,{annotation:a,complete});
+  }
+  return index;
+}
+const CONTEXT_ANNOTATIONS=loadContextAnnotations();
 const STOP_BUFFER_ATR_MULTIPLIER=Number(process.env.CRT_TBS_STOP_BUFFER_ATR_MULTIPLIER);
 assert.ok(Number.isFinite(STOP_BUFFER_ATR_MULTIPLIER)&&STOP_BUFFER_ATR_MULTIPLIER>=0,
   "CRT_TBS_STOP_BUFFER_ATR_MULTIPLIER must be a non-negative number");
@@ -107,7 +140,7 @@ function summarize(trades){
     spreadAwareR:spreadAwareResolved.length?Number(spreadAwareR.toFixed(3)):null};
 }
 function runPair({mode,htf,ltf,htfBars,ltfBars}){
-  const trades=[],candidates=[],waits={};let refs=0,htfSweeps=0,tbsCount=0,modelCount=0,triggerCount=0;
+  const trades=[],candidates=[],waits={};let refs=0,htfSweeps=0,tbsCount=0,modelCount=0,triggerCount=0,qualifiedContextCount=0;
   const start=htfBars.findIndex(c=>closeTime(c,htf)>=FROM);
   const end=htfBars.findIndex(c=>closeTime(c,htf)>TO);
   const last=end<0?htfBars.length:end;
@@ -134,17 +167,28 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     if(!trigger){waits.MODEL1_BREAK_CLOSE_NOT_FOUND=(waits.MODEL1_BREAK_CLOSE_NOT_FOUND||0)+1;continue;}triggerCount++;
     const key=String(sweep.timestamp)+"|"+side;
     if(candidates.some(c=>c.key===key))continue;
-    candidates.push({key,side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,
+    const evidenceRecord=CONTEXT_ANNOTATIONS.get(key);
+    const annotation=evidenceRecord?.annotation;
+    const contextVerified=Boolean(evidenceRecord?.complete &&
+      annotation.referenceTimestamp===ref.timestamp &&
+      annotation.htfTimeframe===htf && annotation.ltfTimeframe===ltf);
+    const candidate={key,side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,
       tbsTimestamp:tbs.timestamp,model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,
-      entryCandidate:trigger.close,stage:"MODEL1_BREAK_CLOSE_CANDIDATE"});
-    // The archive has no independently verified HTF reference-selection,
-    // pullback, POI and context-MSS annotations. Do not infer those gates
-    // from the generic post-TBS LTF MSS/displacement/FVG/OB detector.
-    waits.CRT_REPLAY_CONTEXT_EVIDENCE_UNAVAILABLE=(waits.CRT_REPLAY_CONTEXT_EVIDENCE_UNAVAILABLE||0)+1;
+      entryCandidate:trigger.close,contextEvidenceStatus:contextVerified?"VERIFIED":
+        annotation?.review?.status==="REJECTED"?"REJECTED":"WAIT",
+      stage:contextVerified?"MODEL1_CONTEXT_QUALIFIED":"MODEL1_BREAK_CLOSE_CANDIDATE"};
+    candidates.push(candidate);
+    if(contextVerified) qualifiedContextCount++;
+    else {
+      const reason=annotation?.review?.status==="REJECTED"?"CRT_REPLAY_CONTEXT_ANNOTATION_REJECTED":
+        evidenceRecord?"CRT_REPLAY_CONTEXT_ANNOTATION_INCOMPLETE_OR_MISMATCHED":
+        "CRT_REPLAY_CONTEXT_EVIDENCE_UNAVAILABLE";
+      waits[reason]=(waits[reason]||0)+1;
+    }
   }
   return {mode,timeframePair:htf+"->"+ltf,referencesChecked:refs,
     htfSweepCandidates:htfSweeps,tbsCandidates:tbsCount,model1Candidates:modelCount,
-    breakoutCloseCandidates:triggerCount,finalQualifiedSignals:0,
+    breakoutCloseCandidates:triggerCount,finalQualifiedSignals:qualifiedContextCount,
     summary:summarize(trades),waitReasons:waits,sampleCandidates:candidates.slice(0,20),candidates,trades};
 }
 const temp=await mkdtemp(join(tmpdir(),"crt-tbs-model1-"));
@@ -212,12 +256,12 @@ try{
     caveats:["External OTC history, not user's broker feed.","Bid OHLC is the source chart. BUY entries are adjusted to ask and SELL exits to ask only with an explicit verified spread conversion. Without it, outcomes are provisional bid-chart results and net performance is withheld. Commission, slippage and swap remain unmodeled.",
       "Every confirmation and exit candle must close within the requested test period; post-period bars cannot resolve trades.",
       "Model #1 is evaluated independently as TBS -> dominant Model #1 candle -> later completed close-break; the generic post-TBS LTF MSS/displacement/FVG/OB-retest entry method is not imposed.",
-      "The archive lacks independent HTF reference-selection, pullback, POI and context-MSS annotations. Those candidates remain WAIT and are excluded from trade-performance statistics.",
+      "HTF reference-selection, direction, pullback, POI and context-MSS gates are read only from the verified annotation sidecar. Missing, rejected, incomplete or mismatched records remain WAIT; qualified context candidates are not counted as backtested trades.",
       "D1 pairs are excluded rather than fabricated from UTC H1 bars because the archive does not specify the broker's daily session boundary; supply native D1 candles or a verified session timezone to test them.",
       "A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","No live trading or broker execution."],
     replayQualification:{model1Trigger:"TBS -> first later directional dominant-body Model #1 candle -> first later completed close beyond Model #1 high/low",
       contextGates:["reference selected","HTF direction aligned","pullback confirmed","POI confirmed","context MSS confirmed"],
-      contextEvidenceAvailable:false,policy:"Missing context annotations remain WAIT; generic LTF entry evidence is not substituted."},
+      contextEvidenceAvailable:CONTEXT_ANNOTATIONS.size>0,verifiedAnnotationRecords:[...CONTEXT_ANNOTATIONS.values()].filter(x=>x.complete).length,qualifiedContextCandidates:qualifiedContextCount,annotationFile:String(ANNOTATION_PATH),policy:"Only VERIFIED annotations with explicit evidence, matching reference/sweep timestamps and matching timeframe pair qualify. Missing, rejected, incomplete or mismatched records remain WAIT."},
     stopBufferAudit:{method:"SMA ATR of true range from the last 14 completed LTF candles through the TBS candle",period:14,
       multiplier:STOP_BUFFER_ATR_MULTIPLIER,baseline:STOP_BUFFER_ATR_MULTIPLIER===0,
       note:"Positive values place the stop beyond the TBS extreme; candidate values are sensitivity tests, not an approved production setting."},

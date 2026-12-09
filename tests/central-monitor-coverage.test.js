@@ -44,8 +44,10 @@ test("central inventory retries API failures and records unavailable status with
   assert.match(workflow, /NOT AVAILABLE — see artifact logs/);
 });
 
-test("latest CRT stop-audit branch is checked and all CRT tests are discovered", () => {
-  assert.match(workflow, /review\/crt-mss-stop-audit-20261201/);
+test("latest open CRT research PR head is resolved dynamically and all CRT tests are discovered", () => {
+  assert.match(workflow, /startswith\("review\/crt-"\)/);
+  assert.match(workflow, /outputs\.crt_ref/);
+  assert.match(workflow, /CRT_REVIEW_REF/);
   assert.match(workflow, /crt_tests=\(crt-review\/tests\/crt\*\.test\.js/);
   assert.match(workflow, /CRT-MT5-combined/);
   assert.match(workflow, /CRT-Worker-syntax/);
@@ -53,8 +55,10 @@ test("latest CRT stop-audit branch is checked and all CRT tests are discovered",
   assert.match(workflow, /CRT-workflow-/);
 });
 
-test("latest ICT open-session attribution branch and all ICT tests are checked", () => {
-  assert.match(workflow, /review\/ict-open-session-flat-attribution-20261202/);
+test("latest open ICT research PR head is resolved dynamically and all ICT tests are checked", () => {
+  assert.match(workflow, /startswith\("review\/ict-"\)/);
+  assert.match(workflow, /outputs\.ict_ref/);
+  assert.match(workflow, /ICT_REVIEW_REF/);
   assert.match(workflow, /ict_tests=\(ict-review\/tests\/ict\*\.test\.js/);
   assert.match(workflow, /ict-episode-mss-bounded\.js/);
   assert.match(workflow, /ict-sweep-episodes\.js/);

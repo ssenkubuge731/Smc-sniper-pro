@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Human-verified CRT TBS Model #1 HTF context evidence. This example is intentionally empty; do not treat it as a signal.",
+  "source": {
+    "document": null,
+    "versionOrPage": null,
+    "market": "XAUUSD",
+    "timezone": null
+  },
+  "annotations": [
+    {
+      "referenceTimestamp": null,
+      "sweepTimestamp": null,
+      "direction": null,
+      "htfTimeframe": null,
+      "ltfTimeframe": null,
+      "referenceCandleSelected": null,
+      "higherTimeframeDirectionAligned": null,
+      "pullbackConfirmed": null,
+      "pointOfInterestConfirmed": null,
+      "pointOfInterestType": null,
+      "contextMssConfirmed": null,
+      "evidence": {
+        "referenceSelection": null,
+        "directionAndStructure": null,
+        "pullback": null,
+        "pointOfInterest": null,
+        "contextMss": null
+      },
+      "review": {
+        "status": "UNREVIEWED",
+        "reviewer": null,
+        "reviewedAt": null,
+        "notes": null
+      }
+    }
+  ],
+  "allowedEvidenceValues": [true, false, null],
+  "statusMeaning": {
+    "UNREVIEWED": "Not accepted by replay; all context gates remain WAIT.",
+    "VERIFIED": "May be consumed only after each required field has explicit evidence and source/timeframe checks pass.",
+    "REJECTED": "Do not qualify this setup."
+  }
+}

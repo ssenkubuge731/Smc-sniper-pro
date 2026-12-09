@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - review/crt-entry-models-optional-zones-20261203
+      - review/crt-tbs-model1-fix-20261208
   pull_request:
     branches:
       - main
+      - review/crt-entry-models-optional-zones-20261203
   workflow_dispatch:
 
 permissions:
@@ -14,12 +16,16 @@ permissions:
 
 concurrency:
   group: crt-xauusd-replay-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   replay:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        stop_buffer_atr_multiplier: ["0", "0.05", "0.10", "0.20", "0.30", "0.50"]
     steps:
       - name: Check out review branch
         uses: actions/checkout@v4
@@ -27,16 +33,22 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run full-year XAUUSD CRT replay
+      - name: Run full-year XAUUSD CRT TBS Model 1 replay
         env:
           CRT_BACKTEST_FROM: "2025-01-01T00:00:00Z"
           CRT_BACKTEST_TO: "2026-01-01T00:00:00Z"
-        run: node tests/crt-xauusd-outcome-backtest.mjs > crt-xauusd-replay.log 2>&1
+          CRT_PIVOT_LEFT: "1"
+          CRT_PIVOT_RIGHT: "1"
+          CRT_MIN_DISPLACEMENT_BODY_RATIO: "0.60"
+          CRT_TBS_STOP_BUFFER_ATR_MULTIPLIER: ${{ matrix.stop_buffer_atr_multiplier }}
+        run: node tests/crt-tbs-model1-xauusd-replay.mjs > crt-tbs-model1-xauusd-replay.log 2>&1
       - name: Upload replay report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: crt-xauusd-2025-replay
-          path: crt-xauusd-replay.log
+          name: crt-tbs-model1-xauusd-2025-replay-atr-${{ matrix.stop_buffer_atr_multiplier }}
+          path: |
+            crt-tbs-model1-xauusd-replay.log
+            crt-tbs-model1-report.json
           if-no-files-found: warn
           retention-days: 30

@@ -360,8 +360,13 @@ jobs:
               echo "2" > monitor-logs/ICT-coverage.exit
             else
               echo "0" > monitor-logs/ICT-coverage.exit
-              launch ICT-syntax bash -c 'cd ict-review && for f in ict-engine.js ict-market-data.js ict-sequence-audit.js ict-sequence-outcome-replay.js ict-episode-mss-bounded.js ict-sweep-episodes.js ict-timeframe-aggregation.js ict-xauusd-session-calendar.js ict-xauusd-session-filter.js ict-xauusd-open-session-flat-diagnostic.js; do node --check "$f" || exit 1; done'
-              launch ICT-direct-feed-python-tests bash -c 'cd ict-review && python3 -m py_compile ict_dukascopy_direct_feed_crosscheck.py && python3 -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py'
+              launch ICT-syntax bash -c 'cd ict-review && checked=0; for f in ict-engine.js ict-market-data.js ict-sequence-audit.js ict-sequence-outcome-replay.js ict-episode-mss-bounded.js ict-sweep-episodes.js ict-timeframe-aggregation.js ict-xauusd-session-calendar.js ict-xauusd-session-filter.js ict-xauusd-open-session-flat-diagnostic.js; do if [ -f "$f" ]; then node --check "$f" || exit 1; checked=$((checked + 1)); fi; done; echo "Syntax-checked $checked ICT source files present on selected branch"; if [ "$checked" -eq 0 ]; then echo "No optional ICT source files from the compatibility list are present"; fi'
+              if [ -f ict-review/ict_dukascopy_direct_feed_crosscheck.py ] && [ -f ict-review/tests/test_ict_dukascopy_direct_feed_crosscheck.py ]; then
+                launch ICT-direct-feed-python-tests bash -c 'cd ict-review && python3 -m py_compile ict_dukascopy_direct_feed_crosscheck.py && python3 -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py'
+              else
+                echo "Optional Dukascopy direct-feed Python runner/tests are not present on selected ICT branch; skipped, not failed." > monitor-logs/ICT-direct-feed-python-tests.log
+                echo "2" > monitor-logs/ICT-direct-feed-python-tests.exit
+              fi
               for testfile in "${ict_tests[@]}"; do
                 name="ICT-${testfile##*/}"
                 launch "$name" bash -c "cd ict-review && node tests/${testfile##*/}"

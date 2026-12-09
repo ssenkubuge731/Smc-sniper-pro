@@ -170,7 +170,9 @@ class IncrementalICTObservationEngine {
         s.reason = s.setupInvalidation.reason;
       } else {
         const ageBars = index - s.fvg.index;
-        s.setupLifecycle = { status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars };
+        const stale = ageBars > this.config.maximumSetupAgeBars;
+        s.setupLifecycle = { status:stale ? "STALE" : "ACTIVE", ageBars,
+          ...(stale ? { reason:"MAXIMUM_SETUP_AGE_EXCEEDED" } : {}) };
       }
       return;
     }
@@ -210,8 +212,10 @@ class IncrementalICTObservationEngine {
         s.fvgLifecycle = { status:"INVALIDATED", reason:"FVG_CLOSE_BEYOND_FAR_EDGE",
           invalidatedAtIndex:index, invalidatedAt:candle.timestamp, inversion };
         const ageBars = index - s.fvg.index;
+        const stale = ageBars > this.config.maximumSetupAgeBars;
         s.setupLifecycle = s.setupInvalidation || {
-          status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars
+          status:stale ? "STALE" : "ACTIVE", ageBars,
+          ...(stale ? { reason:"MAXIMUM_SETUP_AGE_EXCEEDED" } : {})
         };
         s.status = "INVALIDATED";
         s.reason = s.setupInvalidation ? s.setupInvalidation.reason : "FVG_CLOSE_BEYOND_FAR_EDGE";
@@ -233,7 +237,9 @@ class IncrementalICTObservationEngine {
         return;
       }
       const ageBars = index - s.fvg.index;
-      s.setupLifecycle = { status:ageBars > this.config.maximumSetupAgeBars ? "STALE" : "ACTIVE", ageBars };
+      const stale = ageBars > this.config.maximumSetupAgeBars;
+      s.setupLifecycle = { status:stale ? "STALE" : "ACTIVE", ageBars,
+        ...(stale ? { reason:"MAXIMUM_SETUP_AGE_EXCEEDED" } : {}) };
       if (s.setupLifecycle.status === "STALE") {
         s.status = "STALE"; s.reason = "MAXIMUM_SETUP_AGE_EXCEEDED";
       } else if (s.fvgLifecycle.status === "FULLY_MITIGATED") {

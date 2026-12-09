@@ -63,6 +63,7 @@ test("latest open ICT research PR head is resolved dynamically and all ICT tests
   assert.match(workflow, /ict-episode-mss-bounded\.js/);
   assert.match(workflow, /ict-sweep-episodes\.js/);
   assert.match(workflow, /ict-sequence-audit\.js/);
+  assert.match(workflow, /if \[ -f "\$f" \]; then node --check "\$f"/);
   assert.match(workflow, /ict-xauusd-open-session-flat-diagnostic\.js/);
 });
 
@@ -147,6 +148,7 @@ test("ICT direct-feed Python validation is included in the central monitor", () 
   assert.ok(workflow.includes("ICT-direct-feed-python-tests"));
   assert.ok(workflow.includes("python3 -m py_compile ict_dukascopy_direct_feed_crosscheck.py"));
   assert.ok(workflow.includes("python3 -m unittest tests/test_ict_dukascopy_direct_feed_crosscheck.py"));
+  assert.match(workflow, /Optional Dukascopy direct-feed Python runner\/tests are not present[\s\S]*skipped, not failed/);
   assert.ok(workflow.includes("YAML.parse_file(ARGV[0])"));
 });
 

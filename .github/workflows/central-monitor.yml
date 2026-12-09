@@ -122,17 +122,25 @@ jobs:
           echo "Branch inventory and recent commit ledger: monitor-logs/branches.json and branch-commits.jsonl" >> "$GITHUB_STEP_SUMMARY"
           echo "Open PR metadata and changed-file manifests: monitor-logs/pr-metadata-*.json and pr-files-*.json" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Checkout latest CRT stop-audit review branch
+          # Resolve the newest open research PR heads on every run instead of pinning stale branches.
+          crt_ref="$(jq -r '([.[] | select(.head.ref | startswith("review/crt-"))] | sort_by(.number) | last | .head.ref) // "review/crt-mss-stop-audit-20261201"' monitor-logs/open-prs.json)"
+          ict_ref="$(jq -r '([.[] | select(.head.ref | startswith("review/ict-"))] | sort_by(.number) | last | .head.ref) // "review/ict-open-session-flat-attribution-20261202"' monitor-logs/open-prs.json)"
+          echo "crt_ref=$crt_ref" >> "$GITHUB_OUTPUT"
+          echo "ict_ref=$ict_ref" >> "$GITHUB_OUTPUT"
+          echo "Selected latest CRT review branch: $crt_ref" >> "$GITHUB_STEP_SUMMARY"
+          echo "Selected latest ICT review branch: $ict_ref" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout latest open CRT research PR head
         uses: actions/checkout@v4
         with:
-          ref: review/crt-mss-stop-audit-20261201
+          ref: ${{ steps.repository-inventory.outputs.crt_ref }}
           path: crt-review
         continue-on-error: true
 
-      - name: Checkout latest ICT open-session flat attribution review branch
+      - name: Checkout latest open ICT research PR head
         uses: actions/checkout@v4
         with:
-          ref: review/ict-open-session-flat-attribution-20261202
+          ref: ${{ steps.repository-inventory.outputs.ict_ref }}
           path: ict-review
         continue-on-error: true
 
@@ -141,6 +149,8 @@ jobs:
         env:
           RUN_HISTORICAL: ${{ inputs.run_historical_backtests || 'false' }}
           RUN_ICT_HISTORICAL: ${{ inputs.run_ict_historical_replay || 'false' }}
+          CRT_REVIEW_REF: ${{ steps.repository-inventory.outputs.crt_ref }}
+          ICT_REVIEW_REF: ${{ steps.repository-inventory.outputs.ict_ref }}
         run: |
           set +e
           mkdir -p monitor-logs
@@ -302,7 +312,7 @@ jobs:
           shopt -s nullglob
           crt_tests=(crt-review/tests/crt*.test.js crt-review/tests/crt*.test.mjs crt-review/tests/crt*.spec.js crt-review/tests/crt*.spec.mjs)
           if [ -d crt-review ] && [ ${#crt_tests[@]} -gt 0 ]; then
-            echo "Review branch: review/crt-mss-stop-audit-20261201" > monitor-logs/CRT-coverage.log
+            echo "Review branch: $CRT_REVIEW_REF" > monitor-logs/CRT-coverage.log
             echo "Checked-out SHA: $(git -C crt-review rev-parse HEAD)" >> monitor-logs/CRT-coverage.log
             echo "Discovered CRT test files: ${#crt_tests[@]}" >> monitor-logs/CRT-coverage.log
             launch CRT-syntax bash -c 'cd crt-review && for f in crt-engine.js crt-ltf-detector.js crt-market-adapter.js crt-backtest.js; do node --check "$f" || exit 1; done'
@@ -342,7 +352,7 @@ jobs:
           ict_tests=(ict-review/tests/ict*.test.js ict-review/tests/ict*.test.mjs ict-review/tests/ict*.spec.js ict-review/tests/ict*.spec.mjs)
           gold_tests=(ict-review/tests/ict*xauusd*.test.js ict-review/tests/ict*xauusd*.test.mjs)
           if [ -d ict-review ]; then
-            echo "Review branch: review/ict-open-session-flat-attribution-20261202" > monitor-logs/ICT-coverage.log
+            echo "Review branch: $ICT_REVIEW_REF" > monitor-logs/ICT-coverage.log
             echo "Checked-out SHA: $(git -C ict-review rev-parse HEAD)" >> monitor-logs/ICT-coverage.log
             echo "Discovered ICT test files: ${#ict_tests[@]}" >> monitor-logs/ICT-coverage.log
             if [ ${#ict_tests[@]} -eq 0 ]; then

@@ -51,6 +51,23 @@ test("incremental observations match full causal recomputation at every candle p
   }
 });
 
+test("stale FVG lifecycle age advances in snapshots after leaving the active queue", () => {
+  const candles = seededCandles(199);
+  const engine = new IncrementalICTObservationEngine(config);
+  for (let i = 0; i < 198; i += 1) engine.append(candles[i]);
+  const before = engine.snapshot().sequences.find(sequence =>
+    sequence.fvg?.index === 169 && sequence.setupLifecycle?.status === "STALE"
+  );
+  assert.ok(before, "expected the deterministic stale FVG sequence at prefix 197");
+  assert.equal(before.setupLifecycle.ageBars, 28);
+  engine.append(candles[198]);
+  const after = engine.snapshot().sequences.find(sequence =>
+    sequence.fvg?.index === 169 && sequence.setupLifecycle?.status === "STALE"
+  );
+  assert.ok(after, "stale FVG sequence remains available in the audit snapshot");
+  assert.equal(after.setupLifecycle.ageBars, 29);
+});
+
 test("incremental engine rejects invalid and out-of-order candles without advancing", () => {
   const engine = new IncrementalICTObservationEngine(config);
   const first = { timestamp: 1, open: 10, high: 11, low: 9, close: 10 };

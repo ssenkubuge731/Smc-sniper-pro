@@ -250,20 +250,32 @@ class IncrementalICTObservationEngine {
     }
   }
 
+  _exposeSequence(sequence) {
+    if (!sequence) return null;
+    const { structuralPivot, setupInvalidation, ...publicSequence } = sequence;
+    // Stale setups leave the active processing queue, but the public
+    // reference model reports ageBars relative to the latest closed candle.
+    // Derive that display-only field at snapshot time without reactivating
+    // stale setups or revisiting their full lifecycle.
+    if (publicSequence.setupLifecycle?.status === "STALE" &&
+        Number.isInteger(publicSequence.fvg?.index)) {
+      publicSequence.setupLifecycle = {
+        ...publicSequence.setupLifecycle,
+        ageBars: Math.max(0, this.candles.length - 1 - publicSequence.fvg.index)
+      };
+    }
+    return publicSequence;
+  }
+
   snapshot(options = {}) {
     if (options.compact === true) {
       // The PDF model needs only the newest eligible complete sequence.
       // Maintain this index on lifecycle transitions so every checkpoint is O(1),
       // rather than rescanning the entire historical setup list.
       const last = this.sequences[this.sequences.length - 1] || null;
-      const expose = (sequence) => {
-        if (!sequence) return null;
-        const { structuralPivot, setupInvalidation, ...publicSequence } = sequence;
-        return { ...publicSequence };
-      };
       return {
-        sequences: this.eligibleSequences.length ? [expose(this.eligibleSequences[this.eligibleSequences.length - 1])] : [],
-        latestSequence: expose(last),
+        sequences: this.eligibleSequences.length ? [this._exposeSequence(this.eligibleSequences[this.eligibleSequences.length - 1])] : [],
+        latestSequence: this._exposeSequence(last),
         work:{...this.work},
         error:this.lastError
       };
@@ -294,10 +306,7 @@ class IncrementalICTObservationEngine {
     )).map(p => ({ type:p.type, price:p.price, members:1, timestamps:[p.timestamp],
       confirmedAtIndex:p.confirmedAtIndex,
       label:p.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW" }));
-    const sequences = this.sequences.map(s => {
-      const { structuralPivot, setupInvalidation, ...publicSequence } = s;
-      return { ...publicSequence };
-    });
+    const sequences = this.sequences.map(s => this._exposeSequence(s));
     return {
       confirmedPivots:this.pivots.map(p => ({...p})),
       liquidityPools:clustered,

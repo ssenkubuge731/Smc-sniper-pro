@@ -37,9 +37,9 @@ jobs:
           const response = await fetch(page, { headers: { 'user-agent': 'SMC-Sniper-Pro-Research/1.0' } });
           if (!response.ok) throw new Error(`Source page returned HTTP ${response.status}`);
           const html = await response.text();
-          const forms = [...html.matchAll(/<form\\b[\\s\\S]*?<\\/form>/gi)].map(m => m[0]);
+          const forms = [...html.matchAll(/<form[^>]*>[\\s\\S]*?<\\/form>/gi)].map(m => m[0]);
           const scripts = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map(m => m[1]);
-          const controls = [...html.matchAll(/<(?:input|select|option|button)\\b[^>]*>/gi)].map(m => m[0]);
+          const controls = [...html.matchAll(/<(?:input|select|option|button)[^>]*>/gi)].map(m => m[0]);
           const report = [
             `source=${page}`,
             `http_status=${response.status}`,

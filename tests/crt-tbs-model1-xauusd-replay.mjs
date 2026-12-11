@@ -133,7 +133,7 @@ function summarize(trades){
     totalBookedRIncludingOpenPartials:Number((net+openPartialR).toFixed(3)),
     spreadAwareOpenPartialR:Number(netOpenPartialR.toFixed(3)),
     maxDrawdownR:Number(dd.toFixed(3)),
-    spreadCostMode:HAS_VERIFIED_SPREAD_CONVERSION?"explicit spread-price conversion; broker verification still required":"disabled until dataset spread unit is verified",
+    spreadCostMode:HAS_VERIFIED_SPREAD_CONVERSION?"gross-only replay; spread costs are not deducted from these results":"gross-only replay; spread costs are not deducted from these results",
     spreadAwareTrades:spreadAwareResolved.length,
     spreadAwareWinRatePct:spreadAwareResolved.length?Number((spreadAwareWins/spreadAwareResolved.length*100).toFixed(2)):null,
     spreadAwareExpectancyR:spreadAwareResolved.length?Number((spreadAwareR/spreadAwareResolved.length).toFixed(4)):null,
@@ -282,8 +282,8 @@ try{
       M15:spreadStatsByYear(m15),H1:spreadStatsByYear(h1)},
     pooledSpreadMedianPoints:percentile(spreadValues,0.5),pooledSpreadP95Points:percentile(spreadValues,0.95),
     pooledSpreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
-    spreadPricePerPoint:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,
-    costModel:HAS_VERIFIED_SPREAD_CONVERSION?"bid/ask spread approximation enabled; commission, slippage and swap remain unmodeled":"spread-point price conversion unknown; provisional bid-chart outcomes only, no net performance reported"};
+    spreadPricePerPointConfigured:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,
+    costModel:"gross-only outcomes; spread, commission, slippage and swap are not deducted. A configured spread conversion is recorded for audit but is not yet applied to fills."};
   for(const [name,bars] of [["M1",m1],["M5",m5],["M15",m15],["H1",h1],["H4",h4]])
     console.log(JSON.stringify({dataset:name,candles:bars.length,from:bars[0]?new Date(bars[0].timestamp).toISOString():null,to:bars.at(-1)?new Date(bars.at(-1).timestamp).toISOString():null}));
   const pairs=[
@@ -294,12 +294,18 @@ try{
     {mode:"SCALPING",htf:"M15",ltf:"M1",htfBars:m15,ltfBars:m1}
   ];
   const results=pairs.map(runPair);
+  for(const result of results){
+    assert.equal(result.finalQualifiedSignals,result.trades.length,
+      "Every qualified CRT signal must have exactly one trade-ledger row");
+    assert.equal(result.tradeLedgerSignals,result.summary.signals,
+      "Trade-ledger count must match the performance summary");
+  }
   const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString(),barCloseBoundaryEnforced:true},dataQuality,
     dataset:"sepaulresearch XAUUSD raw-spread multi-timeframe archive",source:ARCHIVE_URL,
     aggregation:{H4:"four contiguous UTC hourly bars",D1:"not replayed: no native D1 source or verified market-day/session boundary"},
     unsupportedTimeframePairs:[{pair:"D1->H1",reason:"native D1 candles or verified session-boundary aggregation are required"},
       {pair:"D1->H4",reason:"native D1 candles or verified session-boundary aggregation are required"}],
-    caveats:["External OTC history, not user's broker feed.","Bid OHLC is the source chart. BUY entries are adjusted to ask and SELL exits to ask only with an explicit verified spread conversion. Without it, outcomes are provisional bid-chart results and net performance is withheld. Commission, slippage and swap remain unmodeled.",
+    caveats:["External OTC history, not user's broker feed.","Bid OHLC is the source chart. This replay reports gross outcomes only; no spread, commission, slippage or swap adjustment is applied, even if a spread conversion environment value is supplied. Net performance is withheld until execution-cost handling is implemented and verified.",
       "Every confirmation and exit candle must close within the requested test period; post-period bars cannot resolve trades.",
       "Model #1 is evaluated independently as TBS -> dominant Model #1 candle -> later completed close-break; the generic post-TBS LTF MSS/displacement/FVG/OB-retest entry method is not imposed.",
       "HTF reference-selection, direction, pullback, POI and context-MSS gates are read only from the verified annotation sidecar. Missing, rejected, incomplete or mismatched records remain WAIT. Verified candidates are passed through evaluateCRTTbsModel1 and only accepted signals enter the outcome ledger.",

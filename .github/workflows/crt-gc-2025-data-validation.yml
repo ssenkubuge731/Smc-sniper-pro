@@ -103,6 +103,24 @@ jobs:
           fs.writeFileSync('crt-gc-m15-quick-check.json', JSON.stringify({ rows: lines.length - 1, header: lines[0], bytes: fs.statSync(p).size }, null, 2));
           console.log(`CSV structure check passed: ${lines.length - 1} data rows`);
           NODE
+      - name: Run full M15/H4 integrity validation when H4 is present
+        run: |
+          if [ -f data/GC_2025_H4_derived.csv ]; then
+            node tests/crt-gc-2025-data-validation.cjs
+          else
+            node --input-type=module <<'NODE'
+            import fs from 'node:fs';
+            fs.writeFileSync('crt-gc-data-validation-status.json', JSON.stringify({
+              status: 'WAIT_H4_REQUIRED',
+              m15Downloaded: true,
+              h4Present: false,
+              fullCrossCheckExecuted: false,
+              requiredFile: 'data/GC_2025_H4_derived.csv',
+              note: 'M15 source retrieval and structure check passed. Full H4-to-16x-M15 OHLCV validation has not run.'
+            }, null, 2));
+            NODE
+            echo "::notice::M15 check passed; full H4 cross-check is waiting for data/GC_2025_H4_derived.csv."
+          fi
       - name: Upload source, downloaded data and reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -112,5 +130,7 @@ jobs:
             data/GC_2025_M15.csv
             crt-gc-download-report.json
             crt-gc-m15-quick-check.json
+            crt-gc-data-validation-status.json
+            crt-gc-2025-data-validation.json
           if-no-files-found: warn
           retention-days: 30

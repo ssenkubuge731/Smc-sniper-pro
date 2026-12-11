@@ -29,32 +29,39 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Inspect official GC intraday download interface
+      - name: Inspect official GC download ticket requirements
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const base = 'https://trading-commodity.com';
           const page = base + '/download/gc/';
-          const response = await fetch(page, { headers: { 'user-agent': 'SMC-Sniper-Pro-Research/1.0' } });
+          const headers = { 'user-agent': 'SMC-Sniper-Pro-Research/1.0' };
+          const response = await fetch(page, { headers });
           if (!response.ok) throw new Error(`Source page returned HTTP ${response.status}`);
           const html = await response.text();
-          fs.writeFileSync('crt-gc-source-page.html', html);
-          const match = html.match(/<script src="([^"]*dl_static\.js[^"]*)"/i);
-          if (!match) throw new Error('Could not locate the official download interface script');
-          const scriptUrl = new URL(match[1], base).href;
-          const scriptResponse = await fetch(scriptUrl, { headers: { 'user-agent': 'SMC-Sniper-Pro-Research/1.0' } });
-          if (!scriptResponse.ok) throw new Error(`Download script returned HTTP ${scriptResponse.status}`);
-          const script = await scriptResponse.text();
-          fs.writeFileSync('crt-gc-download-interface.js', script);
+          const scriptMatch = html.match(/<script src="([^"]*dl_static\.js[^"]*)"/i);
+          if (!scriptMatch) throw new Error('Download interface script not found');
+          const interfaceResponse = await fetch(new URL(scriptMatch[1], base), { headers });
+          if (!interfaceResponse.ok) throw new Error('Download interface script fetch failed');
+          const interfaceJs = await interfaceResponse.text();
+          const powResponse = await fetch(base + '/assets/js/dlpow.js', { headers });
+          if (!powResponse.ok) throw new Error('Proof-of-work script fetch failed');
+          const powJs = await powResponse.text();
+          const q = new URLSearchParams({ kind: 'intra', id: 'GC', tf: '15m', ext: '0', from: '2025-01-01', to: '2025-12-31' });
+          const ticketResponse = await fetch(base + '/api/dl/ticket?' + q.toString(), { headers: { ...headers, 'cache-control': 'no-cache' } });
+          const ticketText = await ticketResponse.text();
+          let ticket;
+          try { ticket = JSON.parse(ticketText); } catch { ticket = { response_text: ticketText.slice(0, 500) }; }
+          fs.writeFileSync('crt-gc-download-interface.js', interfaceJs);
+          fs.writeFileSync('crt-gc-proof-of-work.js', powJs);
+          fs.writeFileSync('crt-gc-ticket-initial.json', JSON.stringify({ http_status: ticketResponse.status, body: ticket }, null, 2));
           const report = [
-            `source=${page}`,
-            `page_http_status=${response.status}`,
-            `page_html_bytes=${Buffer.byteLength(html)}`,
-            `script=${scriptUrl}`,
-            `script_http_status=${scriptResponse.status}`,
-            `script_bytes=${Buffer.byteLength(script)}`,
-            '--- download-related source lines ---',
-            ...script.split('\n').filter(line => /fetch\(|URLSearchParams|data-tf|data-days|download|\.csv|api\//i.test(line))
+            `custom_range=2025-01-01..2025-12-31`,
+            `timeframe=15m`,
+            `ticket_http_status=${ticketResponse.status}`,
+            `ticket_body=${JSON.stringify(ticket)}`,
+            `proof_of_work_script_bytes=${Buffer.byteLength(powJs)}`,
+            'Ticket request only; no download ticket is solved or consumed in this inspection step.'
           ].join('\n');
           fs.writeFileSync('crt-gc-source-discovery.txt', report);
           console.log(report);
@@ -64,15 +71,16 @@ jobs:
         run: node tests/crt-gc-2025-data-validation.cjs
       - name: Report missing source datasets
         if: ${{ hashFiles('data/GC_2025_M15.csv', 'data/GC_2025_H4_derived.csv') == '' }}
-        run: echo "Dataset files are not in this branch yet; source inspection completed separately."
+        run: echo "Dataset files are not in this branch yet; download ticket inspection completed separately."
       - name: Upload source and validation reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: crt-gc-2025-source-and-data-validation
           path: |
-            crt-gc-source-page.html
             crt-gc-download-interface.js
+            crt-gc-proof-of-work.js
+            crt-gc-ticket-initial.json
             crt-gc-source-discovery.txt
             crt-gc-2025-data-validation.json
           if-no-files-found: warn

@@ -87,17 +87,24 @@ try {
 
   const h4 = [];
   let incompleteFinalWindows = 0;
+  let emptyWindowsSkipped = 0;
   for (const [sessionDate, slots] of [...sessions.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const slotNumbers = [...slots.keys()].sort((a, b) => a - b);
     const maxSlot = slotNumbers[slotNumbers.length - 1];
     for (let slot = 0; slot <= maxSlot; slot++) {
       const group = slots.get(slot) || [];
+      if (group.length === 0) {
+        // No M15 bars means this 4-hour interval was not represented in the source.
+        // Record it explicitly; do not fabricate a flat/zero-volume H4 candle.
+        emptyWindowsSkipped++;
+        continue;
+      }
       if (group.length !== 16) {
-        if (slot === maxSlot && group.length > 0 && group.length < 16) {
+        if (slot === maxSlot && group.length < 16) {
           incompleteFinalWindows++;
           continue;
         }
-        throw new Error("Incomplete or missing internal H4 window for session " + sessionDate +
+        throw new Error("Partial internal H4 window for session " + sessionDate +
           ", slot " + slot + ": found " + group.length + " M15 candles, expected 16");
       }
       const start = plusMinutes(sessionDate, slot * 240);
@@ -133,6 +140,7 @@ try {
     firstH4: h4[0].datetime_et,
     lastH4: h4[h4.length - 1].datetime_et,
     incompleteFinalWindowsExcluded: incompleteFinalWindows,
+    emptyWindowsSkipped,
     note: "Run tests/crt-gc-2025-data-validation.cjs next; DERIVED_PENDING_VALIDATION is not a PASS."
   };
   fs.writeFileSync("crt-gc-h4-derivation-report.json", JSON.stringify(report, null, 2) + "\n");

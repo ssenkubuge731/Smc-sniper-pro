@@ -1,0 +1,126 @@
+name: CRT GC 2025 dataset validation
+
+on:
+  push:
+    branches:
+      - review/crt-gc-2025-data-connect-20261211
+    paths:
+      - "data/GC_2025_M15.csv"
+      - "data/GC_2025_H4_derived.csv"
+      - "tests/crt-gc-2025-data-validation.cjs"
+      - "scripts/derive-crt-gc-h4.cjs"
+      - ".github/workflows/crt-gc-2025-data-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-gc-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out review branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Request one GC 2025 M15 file through the official page flow
+        run: |
+          mkdir -p data
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { createHash } from 'node:crypto';
+          const base = 'https://trading-commodity.com';
+          const page = base + '/download/gc/';
+          const ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+          const pageResponse = await fetch(page, { headers: { 'user-agent': ua } });
+          if (!pageResponse.ok) throw new Error(`Source page HTTP ${pageResponse.status}`);
+          const cookies = pageResponse.headers.getSetCookie().map(v => v.split(';')[0]).filter(Boolean).join('; ');
+          const common = {
+            'user-agent': ua,
+            'referer': page,
+            'origin': base,
+            'accept': 'application/json, text/plain, */*',
+            'sec-fetch-site': 'same-origin',
+            'cache-control': 'no-store',
+            ...(cookies ? { cookie: cookies } : {})
+          };
+          const q = new URLSearchParams({ kind: 'intra', id: 'GC', tf: '15m', ext: '0', from: '2025-01-01', to: '2025-12-31' });
+          const ticketUrl = base + '/api/dl/ticket?' + q.toString();
+          async function ask(extra = '') {
+            const r = await fetch(ticketUrl + extra, { headers: common, redirect: 'follow' });
+            const body = await r.text();
+            let json;
+            try { json = JSON.parse(body); } catch { throw new Error(`Ticket HTTP ${r.status}: ${body.slice(0, 300)}`); }
+            if (!r.ok) throw new Error(`Ticket HTTP ${r.status}: ${JSON.stringify(json)}`);
+            return json;
+          }
+          let ticket = await ask();
+          if (!ticket.url) {
+            if (!ticket.pow?.c || !ticket.pow?.bits) throw new Error('Ticket response did not contain a URL or proof-of-work challenge');
+            const rand = String(ticket.pow.c).split('.')[2] || '';
+            const shift = 32 - Math.max(1, Math.min(30, Number(ticket.pow.bits) || 1));
+            let n = 0;
+            for (;; n++) {
+              const digest = createHash('sha256').update(rand + ':' + n).digest();
+              if ((digest.readUInt32BE(0) >>> shift) === 0) break;
+              if (n > 50000000) throw new Error('Proof-of-work exceeded safety limit');
+            }
+            ticket = await ask('&c=' + encodeURIComponent(ticket.pow.c) + '&n=' + n);
+          }
+          if (!ticket.url) throw new Error('Ticket did not return a download URL after proof-of-work');
+          const downloadUrl = new URL('/' + String(ticket.url).replace(/^\//, ''), base).href;
+          const fileResponse = await fetch(downloadUrl, { headers: { ...common, accept: 'text/csv,application/octet-stream,*/*' } });
+          if (!fileResponse.ok) throw new Error(`CSV download HTTP ${fileResponse.status}`);
+          const bytes = Buffer.from(await fileResponse.arrayBuffer());
+          const head = bytes.subarray(0, 300).toString('utf8');
+          if (bytes.length < 1000 || !/datetime|date|time|open/i.test(head)) throw new Error('Downloaded response does not look like a CSV file');
+          fs.writeFileSync('data/GC_2025_M15.csv', bytes);
+          fs.writeFileSync('crt-gc-download-report.json', JSON.stringify({
+            source: page, request: Object.fromEntries(q.entries()), bytes: bytes.length,
+            fileName: ticket.name || 'GC_2025_M15.csv',
+            sha256: createHash('sha256').update(bytes).digest('hex'),
+            firstBytes: head.slice(0, 200),
+            note: 'One official download request; no repeated or bulk requests.'
+          }, null, 2));
+          console.log(`Downloaded one GC 2025 M15 CSV: ${bytes.length} bytes`);
+          NODE
+      - name: Validate downloaded GC 2025 M15 file structure
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = 'data/GC_2025_M15.csv';
+          const s = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
+          const lines = s.trim().split(/\r?\n/);
+          if (lines.length < 1000) throw new Error('Unexpectedly few CSV rows');
+          const header = lines[0].toLowerCase();
+          for (const k of ['open','high','low','close']) if (!header.includes(k)) throw new Error('Missing OHLC column: ' + k);
+          fs.writeFileSync('crt-gc-m15-quick-check.json', JSON.stringify({ rows: lines.length - 1, header: lines[0], bytes: fs.statSync(p).size }, null, 2));
+          console.log(`CSV structure check passed: ${lines.length - 1} data rows`);
+          NODE
+      - name: Derive session-aligned H4 candles from M15
+        run: node scripts/derive-crt-gc-h4.cjs
+      - name: Run full M15/H4 integrity validation when H4 is present
+        run: |
+          if [ -f data/GC_2025_H4_derived.csv ]; then
+            node tests/crt-gc-2025-data-validation.cjs
+          else
+            printf '%s\\n' '{"status":"WAIT_H4_REQUIRED","m15Downloaded":true,"h4Present":false,"fullCrossCheckExecuted":false,"requiredFile":"data/GC_2025_H4_derived.csv","note":"M15 source retrieval and structure check passed. Full H4-to-16x-M15 OHLCV validation has not run."}' > crt-gc-data-validation-status.json
+            echo "::notice::M15 check passed; full H4 cross-check is waiting for data/GC_2025_H4_derived.csv."
+          fi
+      - name: Upload source, downloaded data and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crt-gc-2025-source-and-data-validation
+          path: |
+            data/GC_2025_M15.csv
+            crt-gc-download-report.json
+            crt-gc-m15-quick-check.json
+            crt-gc-data-validation-status.json
+            crt-gc-h4-derivation-report.json
+            crt-gc-2025-data-validation.json
+          if-no-files-found: warn
+          retention-days: 30

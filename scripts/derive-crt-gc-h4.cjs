@@ -87,8 +87,20 @@ try {
 
   const h4 = [];
   let incompleteFinalWindows = 0;
-  let partialWindowsSkipped = [];
-  let emptyWindowsSkipped = 0;
+  const partialWindowsSkipped = [];
+  const emptyWindowsSkipped = [];
+  const skippedByReason = {};
+  function recordSkipped(item) {
+    partialWindowsSkipped.push(item);
+    skippedByReason[item.reason] = (skippedByReason[item.reason] || 0) + 1;
+  }
+  function isExpectedShortFinalSession(group, sessionDate, slot) {
+    if (slot !== 5 || group.length !== 12) return false;
+    const start = plusMinutes(sessionDate, slot * 240);
+    return group.every((row, i) =>
+      row.datetime_et === plusMinutes(sessionDate, slot * 240 + i * 15)
+    ) && group[0].datetime_et === start;
+  }
   for (const [sessionDate, slots] of [...sessions.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const slotNumbers = [...slots.keys()].sort((a, b) => a - b);
     const maxSlot = slotNumbers[slotNumbers.length - 1];
@@ -97,17 +109,31 @@ try {
       if (group.length === 0) {
         // No M15 bars means this 4-hour interval was not represented in the source.
         // Record it explicitly; do not fabricate a flat/zero-volume H4 candle.
-        emptyWindowsSkipped++;
+        emptyWindowsSkipped.push({
+          sessionDate,
+          slot,
+          start: plusMinutes(sessionDate, slot * 240),
+          end: plusMinutes(sessionDate, (slot + 1) * 240),
+          reason: "EMPTY_WINDOW"
+        });
         continue;
       }
       if (group.length !== 16) {
         incompleteFinalWindows++;
-        partialWindowsSkipped.push({
+        const shortened = isExpectedShortFinalSession(group, sessionDate, slot);
+        recordSkipped({
           sessionDate,
           slot,
+          start: plusMinutes(sessionDate, slot * 240),
+          end: plusMinutes(sessionDate, (slot + 1) * 240),
           foundM15: group.length,
+          expectedM15: 16,
           first: group[0]?.datetime_et || null,
-          last: group[group.length - 1]?.datetime_et || null
+          last: group[group.length - 1]?.datetime_et || null,
+          reason: shortened ? "SCHEDULED_3H_FINAL_SESSION" : "UNCLASSIFIED_PARTIAL",
+          classificationNote: shortened
+            ? "Exactly 12 contiguous M15 bars cover 14:00-17:00 ET; not a standard 4-hour candle."
+            : "Not classified as the regular shortened final session; inspect exchange holiday/early-close schedule or source-data gap."
         });
         continue;
       }
@@ -134,20 +160,34 @@ try {
   const body = h4.map(r => [r.datetime_et, r.open, r.high, r.low, r.close, r.volume].map(csvCell).join(","));
   fs.writeFileSync(output, [header, ...body].join("\n") + "\n");
   const report = {
-    status: partialWindowsSkipped.length || emptyWindowsSkipped ? "DERIVED_WITH_GAPS_PENDING_VALIDATION" : "DERIVED_COMPLETE_PENDING_VALIDATION",
+    status: partialWindowsSkipped.length || emptyWindowsSkipped.length ? "DERIVED_WITH_GAPS_PENDING_VALIDATION" : "DERIVED_COMPLETE_PENDING_VALIDATION",
     source: input,
     output,
     sessionAnchor: "18:00 America/New_York wall-clock time",
     timestampHandling: "Eastern wall-clock timestamps are grouped as supplied; they are not converted to UTC.",
-    construction: "Five possible complete 4-hour windows are aligned to each 18:00 ET session; the final shortened/partial window is excluded.",
+    construction: "Only exact 16-bar H4 windows are emitted. The regular 14:00-17:00 ET final session is recorded as a 3-hour shortened window and is never mislabeled as H4.",
     m15Rows: rows.length,
     h4Rows: h4.length,
     firstH4: h4[0].datetime_et,
     lastH4: h4[h4.length - 1].datetime_et,
     incompleteWindowsSkipped: incompleteFinalWindows,
-    partialWindowsSkipped: partialWindowsSkipped.slice(0, 100),
+    partialWindowsSkipped,
     emptyWindowsSkipped,
-    note: "Run tests/crt-gc-2025-data-validation.cjs next; DERIVED_PENDING_VALIDATION is not a PASS."
+    skippedWindowTotals: {
+      partial: partialWindowsSkipped.length,
+      empty: emptyWindowsSkipped.length,
+      byReason: {
+        ...skippedByReason,
+        EMPTY_WINDOW: emptyWindowsSkipped.length
+      }
+    },
+    skippedWindowsByMonth: [...partialWindowsSkipped, ...emptyWindowsSkipped].reduce((acc, item) => {
+      const month = item.sessionDate.slice(0, 7);
+      if (!acc[month]) acc[month] = {};
+      acc[month][item.reason] = (acc[month][item.reason] || 0) + 1;
+      return acc;
+    }, {}),
+    note: "The complete skip ledger is included. SCHEDULED_3H_FINAL_SESSION is a 3-hour session segment, not an H4 candle. UNCLASSIFIED_PARTIAL and EMPTY_WINDOW require schedule/source review. Run tests/crt-gc-2025-data-validation.cjs next; derivation status is not a validation PASS."
   };
   fs.writeFileSync("crt-gc-h4-derivation-report.json", JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report, null, 2));

@@ -1,0 +1,143 @@
+"use strict";
+
+/**
+ * Derive complete 4-hour COMEX GC candles from 15-minute candles.
+ * Session anchor: 18:00 America/New_York wall-clock time.
+ * Full 4-hour windows only; the final shortened session window is excluded.
+ * DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED
+ */
+const fs = require("node:fs");
+
+const input = "data/GC_2025_M15.csv";
+const output = "data/GC_2025_H4_derived.csv";
+
+function parseCsv(text) {
+  const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+  const headers = lines.shift().split(",").map(x => x.trim());
+  const needed = ["datetime_et", "open", "high", "low", "close", "volume"];
+  for (const key of needed) {
+    if (!headers.includes(key)) throw new Error("Missing M15 column: " + key);
+  }
+  const ix = Object.fromEntries(headers.map((h, i) => [h, i]));
+  return lines.map((line, i) => {
+    const c = line.split(",");
+    if (c.length !== headers.length) throw new Error("Malformed M15 CSV row " + (i + 2));
+    const t = c[ix.datetime_et].trim();
+    if (!/^2025-\d{2}-\d{2} \d{2}:\d{2}$/.test(t)) throw new Error("Bad datetime_et: " + t);
+    const [date, clock] = t.split(" ");
+    const [hour, minute] = clock.split(":").map(Number);
+    if (minute % 15 !== 0) throw new Error("M15 timestamp is not on a 15-minute boundary: " + t);
+    const row = { datetime_et: t };
+    for (const k of ["open", "high", "low", "close", "volume"]) {
+      row[k] = Number(c[ix[k]]);
+      if (!Number.isFinite(row[k])) throw new Error("Invalid " + k + " at " + t);
+    }
+    if (row.high < Math.max(row.open, row.close, row.low) ||
+        row.low > Math.min(row.open, row.close, row.high) || row.volume < 0) {
+      throw new Error("Invalid OHLCV at " + t);
+    }
+    return { ...row, sessionDate: date, hour, minute };
+  });
+}
+function shiftDate(date, days) {
+  const [y, m, d] = date.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+function plusMinutes(date, minutes) {
+  const [y, m, d] = date.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 18, minutes));
+  const pad = n => String(n).padStart(2, "0");
+  return dt.getUTCFullYear() + "-" + pad(dt.getUTCMonth() + 1) + "-" +
+    pad(dt.getUTCDate()) + " " + pad(dt.getUTCHours()) + ":" + pad(dt.getUTCMinutes());
+}
+function csvCell(v) { return String(v); }
+
+try {
+  if (!fs.existsSync(input)) throw new Error("Missing source file " + input);
+  const rows = parseCsv(fs.readFileSync(input, "utf8"));
+  if (!rows.length) throw new Error("M15 source has no rows");
+  const seen = new Set();
+  for (let i = 0; i < rows.length; i++) {
+    const t = rows[i].datetime_et;
+    if (seen.has(t)) throw new Error("Duplicate M15 timestamp: " + t);
+    seen.add(t);
+    if (i && t <= rows[i - 1].datetime_et) throw new Error("M15 timestamps are not strictly chronological at " + t);
+  }
+
+  const sessions = new Map();
+  for (const row of rows) {
+    let sessionDate, minutesFromOpen;
+    if (row.hour >= 18) {
+      sessionDate = row.sessionDate;
+      minutesFromOpen = (row.hour - 18) * 60 + row.minute;
+    } else if (row.hour < 17) {
+      sessionDate = shiftDate(row.sessionDate, -1);
+      minutesFromOpen = (row.hour + 6) * 60 + row.minute;
+    } else {
+      throw new Error("Unexpected candle during the 17:00-18:00 ET session break: " + row.datetime_et);
+    }
+    const slot = Math.floor(minutesFromOpen / 240);
+    const key = sessionDate + "|" + slot;
+    if (!sessions.has(sessionDate)) sessions.set(sessionDate, new Map());
+    const bucket = sessions.get(sessionDate);
+    if (!bucket.has(slot)) bucket.set(slot, []);
+    bucket.get(slot).push(row);
+  }
+
+  const h4 = [];
+  let incompleteFinalWindows = 0;
+  for (const [sessionDate, slots] of [...sessions.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const slotNumbers = [...slots.keys()].sort((a, b) => a - b);
+    const maxSlot = slotNumbers[slotNumbers.length - 1];
+    for (let slot = 0; slot <= maxSlot; slot++) {
+      const group = slots.get(slot) || [];
+      if (group.length !== 16) {
+        if (slot === maxSlot && group.length > 0 && group.length < 16) {
+          incompleteFinalWindows++;
+          continue;
+        }
+        throw new Error("Incomplete or missing internal H4 window for session " + sessionDate +
+          ", slot " + slot + ": found " + group.length + " M15 candles, expected 16");
+      }
+      const start = plusMinutes(sessionDate, slot * 240);
+      for (let i = 0; i < 16; i++) {
+        const expected = plusMinutes(sessionDate, slot * 240 + i * 15);
+        if (group[i].datetime_et !== expected) {
+          throw new Error("M15 gap/misalignment in H4 window " + start +
+            ": expected " + expected + ", found " + group[i].datetime_et);
+        }
+      }
+      h4.push({
+        datetime_et: start,
+        open: group[0].open,
+        high: Math.max(...group.map(x => x.high)),
+        low: Math.min(...group.map(x => x.low)),
+        close: group[15].close,
+        volume: group.reduce((sum, x) => sum + x.volume, 0)
+      });
+    }
+  }
+  if (!h4.length) throw new Error("No complete H4 windows could be derived");
+  const header = "datetime_et,open,high,low,close,volume";
+  const body = h4.map(r => [r.datetime_et, r.open, r.high, r.low, r.close, r.volume].map(csvCell).join(","));
+  fs.writeFileSync(output, [header, ...body].join("\n") + "\n");
+  const report = {
+    status: "DERIVED_PENDING_VALIDATION",
+    source: input,
+    output,
+    sessionAnchor: "18:00 America/New_York wall-clock time",
+    construction: "Five possible complete 4-hour windows are aligned to each 18:00 ET session; the final shortened/partial window is excluded.",
+    m15Rows: rows.length,
+    h4Rows: h4.length,
+    firstH4: h4[0].datetime_et,
+    lastH4: h4[h4.length - 1].datetime_et,
+    incompleteFinalWindowsExcluded: incompleteFinalWindows,
+    note: "Run tests/crt-gc-2025-data-validation.cjs next; DERIVED_PENDING_VALIDATION is not a PASS."
+  };
+  fs.writeFileSync("crt-gc-h4-derivation-report.json", JSON.stringify(report, null, 2) + "\n");
+  console.log(JSON.stringify(report, null, 2));
+} catch (error) {
+  console.error("H4 DERIVATION FAILED:", error.message);
+  process.exitCode = 1;
+}

@@ -1,6 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 const {resolveCrtTbsTrade}=require("../crt-tbs-replay-outcomes");
+const {evaluateCRTTbsModel1}=require("../crt-tbs-model1");
 const signal={
  signal:"BUY",entry:100,stopLoss:90,rr:1,
  targets:{tp1:105,tp2:110}
@@ -36,5 +37,32 @@ const sell=resolveCrtTbsTrade({...signal,signal:"SELL",entry:100,stopLoss:110,
  targets:{tp1:95,tp2:90}},[bar(60000,99,89)],opts);
 assert.equal(sell.status,"TP1_AND_TP2");
 assert.equal(sell.resultR,0.75);
+
+
+// End-to-end signal-to-ledger path: the real Model #1 evaluator approves the
+// fully evidenced candidate, then the replay resolver records its outcome.
+const baseTime=Date.parse("2026-12-08T08:00:00Z");
+const minute=(n)=>baseTime+n*60000;
+const candle=(n,open,high,low,close)=>({timestamp:minute(n),open,high,low,close,completed:true});
+const evaluated=evaluateCRTTbsModel1({
+  reference:candle(0,91,110,90,108),
+  sweep:{...candle(1,92,104,88,96),closeTimestamp:minute(2)},
+  tbs:candle(2,95,103,87,98),
+  model1:candle(3,94,98,93,97),
+  triggerCandle:candle(4,97,100,96,99),
+  direction:"BUY",higherTimeframeDirection:"BUY",
+  mode:"INTRADAY",htfTimeframe:"H4",ltfTimeframe:"M15",
+  sweepCloseTimestamp:minute(2),referenceCandleSelected:true,
+  pullbackConfirmed:true,pointOfInterestConfirmed:true,mssConfirmed:true,
+  keyLevelType:"FVG",ltfCandles:[
+    candle(2,95,103,87,98),candle(3,94,98,93,97),candle(4,97,100,96,99)
+  ],options:{minimumRR:0.5,stopBufferAtrMultiplier:0}
+});
+assert.equal(evaluated.signal,"BUY",evaluated.reason);
+const integrated=resolveCrtTbsTrade(evaluated,[bar(5,111,99)],{
+  mode:"INTRADAY",triggerTimestamp:minute(4),endTimestamp:minute(20),timeframeMs:60000
+});
+assert.equal(integrated.status,"TP1_AND_TP2");
+assert.equal(integrated.resultR,0.75);
 
 console.log("CRT TBS replay outcome tests passed");

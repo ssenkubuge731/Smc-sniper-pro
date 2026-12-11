@@ -33,19 +33,28 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const page = 'https://trading-commodity.com/download/gc/';
+          const base = 'https://trading-commodity.com';
+          const page = base + '/download/gc/';
           const response = await fetch(page, { headers: { 'user-agent': 'SMC-Sniper-Pro-Research/1.0' } });
           if (!response.ok) throw new Error(`Source page returned HTTP ${response.status}`);
           const html = await response.text();
           fs.writeFileSync('crt-gc-source-page.html', html);
+          const match = html.match(/<script src="([^"]*dl_static\.js[^"]*)"/i);
+          if (!match) throw new Error('Could not locate the official download interface script');
+          const scriptUrl = new URL(match[1], base).href;
+          const scriptResponse = await fetch(scriptUrl, { headers: { 'user-agent': 'SMC-Sniper-Pro-Research/1.0' } });
+          if (!scriptResponse.ok) throw new Error(`Download script returned HTTP ${scriptResponse.status}`);
+          const script = await scriptResponse.text();
+          fs.writeFileSync('crt-gc-download-interface.js', script);
           const report = [
             `source=${page}`,
-            `http_status=${response.status}`,
-            `html_bytes=${Buffer.byteLength(html)}`,
-            `form_tag_count=${(html.match(/<form/gi) || []).length}`,
-            `select_tag_count=${(html.match(/<select/gi) || []).length}`,
-            `script_tag_count=${(html.match(/<script/gi) || []).length}`,
-            'Raw page saved as crt-gc-source-page.html for inspection.'
+            `page_http_status=${response.status}`,
+            `page_html_bytes=${Buffer.byteLength(html)}`,
+            `script=${scriptUrl}`,
+            `script_http_status=${scriptResponse.status}`,
+            `script_bytes=${Buffer.byteLength(script)}`,
+            '--- download-related source lines ---',
+            ...script.split('\n').filter(line => /fetch\(|URLSearchParams|data-tf|data-days|download|\.csv|api\//i.test(line))
           ].join('\n');
           fs.writeFileSync('crt-gc-source-discovery.txt', report);
           console.log(report);
@@ -63,6 +72,7 @@ jobs:
           name: crt-gc-2025-source-and-data-validation
           path: |
             crt-gc-source-page.html
+            crt-gc-download-interface.js
             crt-gc-source-discovery.txt
             crt-gc-2025-data-validation.json
           if-no-files-found: warn

@@ -84,7 +84,7 @@ const evaluated=evaluateCRTTbsModel1({
   ],options:{minimumRR:0.5,stopBufferAtrMultiplier:0}
 });
 assert.equal(evaluated.signal,"BUY",evaluated.reason);
-const integrated=resolveCrtTbsTrade(evaluated,[candle(5,100,111,99,100)],{
+const integrated=resolveCrtTbsTrade(evaluated,[candle(5,101,111,101,105)],{
   mode:"INTRADAY",triggerTimestamp:minute(4),endTimestamp:minute(20),timeframeMs:60000
 });
 assert.equal(integrated.status,"TP1_AND_TP2");

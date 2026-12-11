@@ -192,7 +192,7 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
     const ltfEvidence=after.filter(c=>c.timestamp<=trigger.timestamp);
     const evaluated=evaluateCRTTbsModel1({
       reference:ref,sweep,tbs,model1,triggerCandle:trigger,direction:side,
-      mode,htfTimeframe:htf,lftTimeframe:ltf,
+      mode,htfTimeframe:htf,ltfTimeframe:ltf,
       higherTimeframeDirection:annotation.higherTimeframeDirectionAligned?side:null,
       referenceCandleSelected:annotation.referenceCandleSelected,
       pullbackConfirmed:annotation.pullbackConfirmed,

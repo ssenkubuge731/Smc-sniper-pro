@@ -25,6 +25,31 @@ const breakeven=resolveCrtTbsTrade(signal,[bar(60000,106,101),bar(120000,104,99)
 assert.equal(breakeven.status,"BREAKEVEN_AFTER_TP1");
 assert.equal(breakeven.resultR,0.25);
 
+// Same candle touches TP1 and the newly activated breakeven stop: book
+// the TP1 half, then conservatively close the runner at entry (BUY).
+const sameCandleBuyBE=resolveCrtTbsTrade(signal,[bar(60000,106,99)],opts);
+assert.equal(sameCandleBuyBE.status,"BREAKEVEN_AFTER_TP1");
+assert.equal(sameCandleBuyBE.resultR,0.25);
+assert.equal(sameCandleBuyBE.exitPrice,100);
+assert.equal(sameCandleBuyBE.outcomeRule,"TP1_PARTIAL_THEN_SAME_CANDLE_BREAKEVEN_STOP_FIRST");
+
+// Even if TP2 is also inside that candle, unknown OHLC ordering means
+// breakeven wins for the runner rather than assuming the more favorable TP2.
+const sameCandleBuyBEAndTP2=resolveCrtTbsTrade(signal,[bar(60000,111,99)],opts);
+assert.equal(sameCandleBuyBEAndTP2.status,"BREAKEVEN_AFTER_TP1");
+assert.equal(sameCandleBuyBEAndTP2.resultR,0.25);
+
+// Mirror both ambiguous cases for SELL (entry touched by the candle high).
+const sellSignal={...signal,signal:"SELL",entry:100,stopLoss:110,
+ targets:{tp1:95,tp2:90}};
+const sameCandleSellBE=resolveCrtTbsTrade(sellSignal,[bar(60000,101,94)],opts);
+assert.equal(sameCandleSellBE.status,"BREAKEVEN_AFTER_TP1");
+assert.equal(sameCandleSellBE.resultR,0.25);
+assert.equal(sameCandleSellBE.exitPrice,100);
+const sameCandleSellBEAndTP2=resolveCrtTbsTrade(sellSignal,[bar(60000,101,89)],opts);
+assert.equal(sameCandleSellBEAndTP2.status,"BREAKEVEN_AFTER_TP1");
+assert.equal(sameCandleSellBEAndTP2.resultR,0.25);
+
 // A trade unresolved at the replay boundary remains open, not fabricated as a loss.
 const open=resolveCrtTbsTrade(signal,[bar(60000,104,99)],{
  ...opts,endTimestamp:180000

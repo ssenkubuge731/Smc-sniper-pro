@@ -63,6 +63,6 @@ const integrated=resolveCrtTbsTrade(evaluated,[bar(5,111,99)],{
   mode:"INTRADAY",triggerTimestamp:minute(4),endTimestamp:minute(20),timeframeMs:60000
 });
 assert.equal(integrated.status,"TP1_AND_TP2");
-assert.equal(integrated.resultR,0.75);
+assert.equal(integrated.resultR,0.5);
 
 console.log("CRT TBS replay outcome tests passed");

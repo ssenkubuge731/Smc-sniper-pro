@@ -8,6 +8,7 @@ on:
       - "data/GC_2025_M15.csv"
       - "data/GC_2025_H4_derived.csv"
       - "tests/crt-gc-2025-data-validation.cjs"
+      - "scripts/derive-crt-gc-h4.cjs"
       - ".github/workflows/crt-gc-2025-data-validation.yml"
   workflow_dispatch:
 

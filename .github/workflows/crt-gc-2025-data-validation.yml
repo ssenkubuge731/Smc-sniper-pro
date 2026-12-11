@@ -1,0 +1,41 @@
+name: CRT GC 2025 dataset validation
+
+on:
+  push:
+    branches:
+      - review/crt-gc-2025-data-connect-20261211
+    paths:
+      - "data/GC_2025_M15.csv"
+      - "data/GC_2025_H4_derived.csv"
+      - "tests/crt-gc-2025-data-validation.cjs"
+      - ".github/workflows/crt-gc-2025-data-validation.yml"
+  pull_request:
+    branches:
+      - review/crt-replay-ledger-fix-20261211
+      - review/crt-tbs-model1-fix-20261208
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-gc-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out review branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate GC 2025 M15 and H4 datasets
+        run: node tests/crt-gc-2025-data-validation.cjs
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crt-gc-2025-data-validation
+          path: crt-gc-2025-data-validation.json
+          if-no-files-found: warn
+          retention-days: 30

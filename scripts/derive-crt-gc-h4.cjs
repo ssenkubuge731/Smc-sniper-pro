@@ -101,6 +101,51 @@ try {
       row.datetime_et === plusMinutes(sessionDate, slot * 240 + i * 15)
     ) && group[0].datetime_et === start;
   }
+  // CME's 2025 MEP calendar identifies these holiday dates. The calendar is
+  // evidence of the holiday date, not the product-specific GC trading hours;
+  // labels below therefore describe observed source coverage, not verified
+  // exchange close/open times.
+  const holidayDates = {
+    "2025-01-20": "MARTIN_LUTHER_KING_DAY",
+    "2025-02-17": "PRESIDENTS_DAY",
+    "2025-05-26": "MEMORIAL_DAY",
+    "2025-06-19": "JUNETEENTH",
+    "2025-07-04": "INDEPENDENCE_DAY",
+    "2025-09-01": "LABOR_DAY",
+    "2025-11-27": "THANKSGIVING",
+    "2025-11-28": "THANKSGIVING",
+    "2025-12-24": "CHRISTMAS_EVE"
+  };
+  function classifyPartialWindow(group, sessionDate, slot) {
+    const firstDate = group[0].datetime_et.slice(0, 10);
+    const holiday = holidayDates[firstDate];
+    if (holiday === "THANKSGIVING" && firstDate === "2025-11-28" && slot === 3) {
+      return {
+        reason: "THANKSGIVING_DELAYED_OPEN_OBSERVED",
+        holiday,
+        classificationNote: "Six M15 bars are present from 08:30-09:45 ET in the 06:00-10:00 window. This is consistent with a delayed post-Thanksgiving session start; exact GC schedule hours remain unverified."
+      };
+    }
+    if (holiday === "THANKSGIVING" && firstDate === "2025-11-28" && slot === 5) {
+      return {
+        reason: "THANKSGIVING_SHORT_FINAL_SESSION_OBSERVED",
+        holiday,
+        classificationNote: "Three M15 bars are present from 14:00-14:30 ET in the 14:00-18:00 window. This is a partial final session segment; exact GC close time remains unverified."
+      };
+    }
+    if (holiday) {
+      return {
+        reason: "HOLIDAY_DATE_PARTIAL_OBSERVED",
+        holiday,
+        classificationNote: "The source has a partial M15 window on a CME-listed 2025 holiday date. The CME holiday calendar confirms the date, but not the exact GC trading hours; do not assume the missing interval was scheduled closure."
+      };
+    }
+    return {
+      reason: "UNCLASSIFIED_PARTIAL",
+      holiday: null,
+      classificationNote: "No matching CME-listed 2025 holiday date; investigate source-data gap or product schedule."
+    };
+  }
   for (const [sessionDate, slots] of [...sessions.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const slotNumbers = [...slots.keys()].sort((a, b) => a - b);
     const maxSlot = slotNumbers[slotNumbers.length - 1];
@@ -114,13 +159,19 @@ try {
           slot,
           start: plusMinutes(sessionDate, slot * 240),
           end: plusMinutes(sessionDate, (slot + 1) * 240),
-          reason: "EMPTY_WINDOW"
+          reason: sessionDate === "2025-11-27" && (slot === 1 || slot === 2)
+            ? "THANKSGIVING_CLOSURE_GAP_CANDIDATE" : "EMPTY_WINDOW",
+          holiday: sessionDate === "2025-11-27" && (slot === 1 || slot === 2) ? "THANKSGIVING" : null,
+          classificationNote: sessionDate === "2025-11-27" && (slot === 1 || slot === 2)
+            ? "No source M15 bars in this interval within the Thanksgiving holiday session. CME's 2025 calendar marks Thanksgiving; exact GC closure/reopen hours must still be checked against product-specific hours."
+            : "No source M15 bars; no schedule-based classification is established."
         });
         continue;
       }
       if (group.length !== 16) {
         incompleteFinalWindows++;
         const shortened = isExpectedShortFinalSession(group, sessionDate, slot);
+        const holidayClass = classifyPartialWindow(group, sessionDate, slot);
         recordSkipped({
           sessionDate,
           slot,
@@ -130,10 +181,11 @@ try {
           expectedM15: 16,
           first: group[0]?.datetime_et || null,
           last: group[group.length - 1]?.datetime_et || null,
-          reason: shortened ? "SCHEDULED_3H_FINAL_SESSION" : "UNCLASSIFIED_PARTIAL",
+          reason: shortened ? "SCHEDULED_3H_FINAL_SESSION" : holidayClass.reason,
+          holiday: shortened ? null : holidayClass.holiday,
           classificationNote: shortened
             ? "Exactly 12 contiguous M15 bars cover 14:00-17:00 ET; not a standard 4-hour candle."
-            : "Not classified as the regular shortened final session; inspect exchange holiday/early-close schedule or source-data gap."
+            : holidayClass.classificationNote
         });
         continue;
       }
@@ -160,7 +212,7 @@ try {
   const body = h4.map(r => [r.datetime_et, r.open, r.high, r.low, r.close, r.volume].map(csvCell).join(","));
   fs.writeFileSync(output, [header, ...body].join("\n") + "\n");
   const report = {
-    reportVersion: 2,
+    reportVersion: 3,
     status: partialWindowsSkipped.length || emptyWindowsSkipped.length ? "DERIVED_WITH_GAPS_PENDING_VALIDATION" : "DERIVED_COMPLETE_PENDING_VALIDATION",
     source: input,
     output,
@@ -188,7 +240,7 @@ try {
       acc[month][item.reason] = (acc[month][item.reason] || 0) + 1;
       return acc;
     }, {}),
-    note: "The complete skip ledger is included. SCHEDULED_3H_FINAL_SESSION is a 3-hour session segment, not an H4 candle. UNCLASSIFIED_PARTIAL and EMPTY_WINDOW require schedule/source review. Run tests/crt-gc-2025-data-validation.cjs next; derivation status is not a validation PASS."
+    note: "The complete skip ledger is included. SCHEDULED_3H_FINAL_SESSION is a 3-hour session segment, not an H4 candle. Holiday classifications match observed source coverage to CME-listed 2025 holiday dates but do not certify exact GC trading hours. Thanksgiving closure gaps remain candidates pending product-specific schedule confirmation. Run tests/crt-gc-2025-data-validation.cjs next; derivation status is not a validation PASS."
   };
   fs.writeFileSync("crt-gc-h4-derivation-report.json", JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report, null, 2));

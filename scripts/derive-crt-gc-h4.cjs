@@ -229,10 +229,10 @@ try {
     skippedWindowTotals: {
       partial: partialWindowsSkipped.length,
       empty: emptyWindowsSkipped.length,
-      byReason: {
-        ...skippedByReason,
-        EMPTY_WINDOW: emptyWindowsSkipped.length
-      }
+      byReason: [...partialWindowsSkipped, ...emptyWindowsSkipped].reduce((acc, item) => {
+        acc[item.reason] = (acc[item.reason] || 0) + 1;
+        return acc;
+      }, {})
     },
     skippedWindowsByMonth: [...partialWindowsSkipped, ...emptyWindowsSkipped].reduce((acc, item) => {
       const month = item.sessionDate.slice(0, 7);

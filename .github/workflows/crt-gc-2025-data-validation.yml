@@ -9,10 +9,6 @@ on:
       - "data/GC_2025_H4_derived.csv"
       - "tests/crt-gc-2025-data-validation.cjs"
       - ".github/workflows/crt-gc-2025-data-validation.yml"
-  pull_request:
-    branches:
-      - review/crt-replay-ledger-fix-20261211
-      - review/crt-tbs-model1-fix-20261208
   workflow_dispatch:
 
 permissions:

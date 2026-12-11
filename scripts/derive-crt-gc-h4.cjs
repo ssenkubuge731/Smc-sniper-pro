@@ -87,6 +87,7 @@ try {
 
   const h4 = [];
   let incompleteFinalWindows = 0;
+  let partialWindowsSkipped = [];
   let emptyWindowsSkipped = 0;
   for (const [sessionDate, slots] of [...sessions.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const slotNumbers = [...slots.keys()].sort((a, b) => a - b);
@@ -100,12 +101,15 @@ try {
         continue;
       }
       if (group.length !== 16) {
-        if (slot === maxSlot && group.length < 16) {
-          incompleteFinalWindows++;
-          continue;
-        }
-        throw new Error("Partial internal H4 window for session " + sessionDate +
-          ", slot " + slot + ": found " + group.length + " M15 candles, expected 16");
+        incompleteFinalWindows++;
+        partialWindowsSkipped.push({
+          sessionDate,
+          slot,
+          foundM15: group.length,
+          first: group[0]?.datetime_et || null,
+          last: group[group.length - 1]?.datetime_et || null
+        });
+        continue;
       }
       const start = plusMinutes(sessionDate, slot * 240);
       for (let i = 0; i < 16; i++) {
@@ -130,7 +134,7 @@ try {
   const body = h4.map(r => [r.datetime_et, r.open, r.high, r.low, r.close, r.volume].map(csvCell).join(","));
   fs.writeFileSync(output, [header, ...body].join("\n") + "\n");
   const report = {
-    status: "DERIVED_PENDING_VALIDATION",
+    status: partialWindowsSkipped.length || emptyWindowsSkipped ? "DERIVED_WITH_GAPS_PENDING_VALIDATION" : "DERIVED_COMPLETE_PENDING_VALIDATION",
     source: input,
     output,
     sessionAnchor: "18:00 America/New_York wall-clock time",
@@ -140,7 +144,8 @@ try {
     h4Rows: h4.length,
     firstH4: h4[0].datetime_et,
     lastH4: h4[h4.length - 1].datetime_et,
-    incompleteFinalWindowsExcluded: incompleteFinalWindows,
+    incompleteWindowsSkipped: incompleteFinalWindows,
+    partialWindowsSkipped: partialWindowsSkipped.slice(0, 100),
     emptyWindowsSkipped,
     note: "Run tests/crt-gc-2025-data-validation.cjs next; DERIVED_PENDING_VALIDATION is not a PASS."
   };

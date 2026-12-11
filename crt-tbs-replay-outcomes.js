@@ -32,29 +32,46 @@ function resolveCrtTbsTrade(signal, candles, options = {}) {
   let partial = 0, tp1Hit = false, lastBar = null;
   for (const bar of bars) {
     lastBar = bar;
-    const stopHit = side === "BUY" ? bar.low <= (tp1Hit ? signal.entry : signal.stopLoss)
-      : bar.high >= (tp1Hit ? signal.entry : signal.stopLoss);
+    const initialStopHit = !tp1Hit && (side === "BUY"
+      ? bar.low <= signal.stopLoss : bar.high >= signal.stopLoss);
     const tp1HitNow = !tp1Hit && (side === "BUY" ? bar.high >= tp1 : bar.low <= tp1);
     const tp2HitNow = side === "BUY" ? bar.high >= tp2 : bar.low <= tp2;
-    // Ambiguous same-candle stop/target is always resolved stop-first.
-    if (stopHit) {
-      return { status: tp1Hit ? "BREAKEVEN_AFTER_TP1" : "STOP_LOSS",
-        resultR: Number((tp1Hit ? partial : -1).toFixed(6)), partialRealizedR: Number(partial.toFixed(6)),
-        exitTimestamp: bar.timestamp, exitPrice: tp1Hit ? signal.entry : signal.stopLoss,
+    const breakevenTouched = side === "BUY"
+      ? bar.low <= signal.entry : bar.high >= signal.entry;
+
+    // Before TP1, an original-stop touch wins any same-candle ambiguity.
+    if (initialStopHit) {
+      return { status: "STOP_LOSS", resultR: -1, partialRealizedR: 0,
+        exitTimestamp: bar.timestamp, exitPrice: signal.stopLoss,
         riskPriceUnits: risk, rr: signal.rr, stopLoss: signal.stopLoss,
-        tp1Hit, outcomeRule: "STOP_FIRST" };
+        tp1Hit: false, outcomeRule: "STOP_FIRST" };
     }
+
     if (tp1HitNow) {
       tp1Hit = true;
       partial = firstR;
-      if (tp2HitNow) {
-        const total = partial + secondR;
-        return { status: "TP1_AND_TP2", resultR: Number(total.toFixed(6)),
-          partialRealizedR: Number(partial.toFixed(6)), exitTimestamp: bar.timestamp,
-          exitPrice: tp2, riskPriceUnits: risk, rr: signal.rr,
-          stopLoss: signal.stopLoss, tp1Hit: true, outcomeRule: "TARGETS_IN_PRICE_ORDER" };
-      }
-    } else if (tp1Hit && tp2HitNow) {
+    }
+
+    // OHLC cannot reveal whether TP1 or the new breakeven stop was touched
+    // first. Once TP1 is touched in this candle, conservatively book its
+    // half-position and close the runner at entry if entry was also touched.
+    // This takes priority over TP2 on the same candle.
+    if (tp1Hit && breakevenTouched) {
+      return { status: "BREAKEVEN_AFTER_TP1", resultR: Number(partial.toFixed(6)),
+        partialRealizedR: Number(partial.toFixed(6)), exitTimestamp: bar.timestamp,
+        exitPrice: signal.entry, riskPriceUnits: risk, rr: signal.rr,
+        stopLoss: signal.stopLoss, tp1Hit: true,
+        outcomeRule: "TP1_PARTIAL_THEN_SAME_CANDLE_BREAKEVEN_STOP_FIRST" };
+    }
+
+    if (tp1HitNow && tp2HitNow) {
+      const total = partial + secondR;
+      return { status: "TP1_AND_TP2", resultR: Number(total.toFixed(6)),
+        partialRealizedR: Number(partial.toFixed(6)), exitTimestamp: bar.timestamp,
+        exitPrice: tp2, riskPriceUnits: risk, rr: signal.rr,
+        stopLoss: signal.stopLoss, tp1Hit: true, outcomeRule: "TARGETS_IN_PRICE_ORDER" };
+    }
+    if (tp1Hit && !tp1HitNow && tp2HitNow) {
       const total = partial + secondR;
       return { status: "TP2", resultR: Number(total.toFixed(6)),
         partialRealizedR: Number(partial.toFixed(6)), exitTimestamp: bar.timestamp,

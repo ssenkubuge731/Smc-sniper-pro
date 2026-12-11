@@ -99,6 +99,8 @@ jobs:
           fs.writeFileSync('crt-gc-m15-quick-check.json', JSON.stringify({ rows: lines.length - 1, header: lines[0], bytes: fs.statSync(p).size }, null, 2));
           console.log(`CSV structure check passed: ${lines.length - 1} data rows`);
           NODE
+      - name: Derive session-aligned H4 candles from M15
+        run: node scripts/derive-crt-gc-h4.cjs
       - name: Run full M15/H4 integrity validation when H4 is present
         run: |
           if [ -f data/GC_2025_H4_derived.csv ]; then
@@ -117,6 +119,7 @@ jobs:
             crt-gc-download-report.json
             crt-gc-m15-quick-check.json
             crt-gc-data-validation-status.json
+            crt-gc-h4-derivation-report.json
             crt-gc-2025-data-validation.json
           if-no-files-found: warn
           retention-days: 30

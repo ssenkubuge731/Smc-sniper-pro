@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { evaluateCRTTbsModel1 } = require("../crt-tbs-model1.js");
+const { resolveCrtTbsTrade } = require("../crt-tbs-replay-outcomes.js");
 const ARCHIVE_URL = "https://raw.githubusercontent.com/sepaulresearch/market-datasets/main/data/xauusd/xauusd_raw_spread_multitf.zip";
 const FROM = Date.parse(process.env.CRT_BACKTEST_FROM || "2025-01-01T00:00:00Z");
 const TO = Date.parse(process.env.CRT_BACKTEST_TO || "2026-01-01T00:00:00Z");
@@ -132,7 +133,7 @@ function summarize(trades){
     totalBookedRIncludingOpenPartials:Number((net+openPartialR).toFixed(3)),
     spreadAwareOpenPartialR:Number(netOpenPartialR.toFixed(3)),
     maxDrawdownR:Number(dd.toFixed(3)),
-    spreadCostMode:HAS_VERIFIED_SPREAD_CONVERSION?"explicit spread-price conversion; broker verification still required":"disabled until dataset spread unit is verified",
+    spreadCostMode:HAS_VERIFIED_SPREAD_CONVERSION?"gross-only replay; spread costs are not deducted from these results":"gross-only replay; spread costs are not deducted from these results",
     spreadAwareTrades:spreadAwareResolved.length,
     spreadAwareWinRatePct:spreadAwareResolved.length?Number((spreadAwareWins/spreadAwareResolved.length*100).toFixed(2)):null,
     spreadAwareExpectancyR:spreadAwareResolved.length?Number((spreadAwareR/spreadAwareResolved.length).toFixed(4)):null,
@@ -178,17 +179,62 @@ function runPair({mode,htf,ltf,htfBars,ltfBars}){
         annotation?.review?.status==="REJECTED"?"REJECTED":"WAIT",
       stage:contextVerified?"MODEL1_CONTEXT_QUALIFIED":"MODEL1_BREAK_CLOSE_CANDIDATE"};
     candidates.push(candidate);
-    if(contextVerified) qualifiedContextCount++;
-    else {
+    if(!contextVerified) {
       const reason=annotation?.review?.status==="REJECTED"?"CRT_REPLAY_CONTEXT_ANNOTATION_REJECTED":
         evidenceRecord?"CRT_REPLAY_CONTEXT_ANNOTATION_INCOMPLETE_OR_MISMATCHED":
         "CRT_REPLAY_CONTEXT_EVIDENCE_UNAVAILABLE";
       waits[reason]=(waits[reason]||0)+1;
+      continue;
     }
+
+    // Context must be human-verified before the source-aligned evaluator can
+    // approve a signal. OHLC structure alone never promotes a candidate.
+    const ltfEvidence=after.filter(c=>c.timestamp<=trigger.timestamp);
+    const evaluated=evaluateCRTTbsModel1({
+      reference:ref,sweep,tbs,model1,triggerCandle:trigger,direction:side,
+      mode,htfTimeframe:htf,ltfTimeframe:ltf,
+      higherTimeframeDirection:annotation.higherTimeframeDirectionAligned?side:null,
+      referenceCandleSelected:annotation.referenceCandleSelected,
+      pullbackConfirmed:annotation.pullbackConfirmed,
+      pointOfInterestConfirmed:annotation.pointOfInterestConfirmed,
+      mssConfirmed:annotation.contextMssConfirmed,
+      keyLevelType:annotation.pointOfInterestType,
+      sweepCloseTimestamp:closeTime(sweep,htf),
+      ltfCandles:ltfEvidence,
+      atrCandles:ltfBars.filter(c=>c.timestamp<=tbs.timestamp),
+      options:{minimumRR:2,stopBufferAtrMultiplier:STOP_BUFFER_ATR_MULTIPLIER,stopBufferAtrPeriod:14}
+    });
+    if(!["BUY","SELL"].includes(evaluated.signal)) {
+      waits[evaluated.reason||"CRT_TBS_EVALUATOR_WAIT"]=(waits[evaluated.reason||"CRT_TBS_EVALUATOR_WAIT"]||0)+1;
+      candidate.evaluatorStatus="WAIT";
+      candidate.evaluatorReason=evaluated.reason||"CRT_TBS_EVALUATOR_WAIT";
+      continue;
+    }
+    qualifiedContextCount++;
+    const outcome=resolveCrtTbsTrade(evaluated,ltfBars,{
+      mode,triggerTimestamp:trigger.timestamp,endTimestamp:TO,
+      timeframeMs:TF[ltf]
+    });
+    trades.push({
+      key,mode,timeframePair:htf+"->"+ltf,direction:side,
+      referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,
+      tbsTimestamp:tbs.timestamp,model1Timestamp:model.timestamp,
+      triggerTimestamp:trigger.timestamp,entry:evaluated.entry,
+      stopLoss:evaluated.stopLoss,tp1:evaluated.targets.tp1,tp2:evaluated.targets.tp2,
+      rr:evaluated.rr,riskPriceUnits:Math.abs(evaluated.entry-evaluated.stopLoss),
+      stopBuffer:evaluated.stopBuffer,contextEvidenceStatus:"VERIFIED",
+      resultR:outcome.resultR,partialRealizedR:outcome.partialRealizedR||0,
+      outcomeStatus:outcome.status,exitTimestamp:outcome.exitTimestamp??null,
+      exitPrice:outcome.exitPrice??null,tp1Hit:outcome.tp1Hit===true,
+      outcomeRule:outcome.outcomeRule||"CHRONOLOGICAL_CANDLE_REPLAY"
+    });
+    candidate.evaluatorStatus=evaluated.signal;
+    candidate.evaluatorReason=evaluated.reason;
+    candidate.tradeStatus=outcome.status;
   }
   return {mode,timeframePair:htf+"->"+ltf,referencesChecked:refs,
     htfSweepCandidates:htfSweeps,tbsCandidates:tbsCount,model1Candidates:modelCount,
-    breakoutCloseCandidates:triggerCount,finalQualifiedSignals:qualifiedContextCount,
+    breakoutCloseCandidates:triggerCount,finalQualifiedSignals:qualifiedContextCount,tradeLedgerSignals:trades.length,
     summary:summarize(trades),waitReasons:waits,sampleCandidates:candidates.slice(0,20),candidates,trades};
 }
 const temp=await mkdtemp(join(tmpdir(),"crt-tbs-model1-"));
@@ -236,8 +282,8 @@ try{
       M15:spreadStatsByYear(m15),H1:spreadStatsByYear(h1)},
     pooledSpreadMedianPoints:percentile(spreadValues,0.5),pooledSpreadP95Points:percentile(spreadValues,0.95),
     pooledSpreadMaxPoints:spreadValues.length?spreadValues.at(-1):null,
-    spreadPricePerPoint:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,
-    costModel:HAS_VERIFIED_SPREAD_CONVERSION?"bid/ask spread approximation enabled; commission, slippage and swap remain unmodeled":"spread-point price conversion unknown; provisional bid-chart outcomes only, no net performance reported"};
+    spreadPricePerPointConfigured:HAS_VERIFIED_SPREAD_CONVERSION?SPREAD_PRICE_PER_POINT:null,
+    costModel:"gross-only outcomes; spread, commission, slippage and swap are not deducted. A configured spread conversion is recorded for audit but is not yet applied to fills."};
   for(const [name,bars] of [["M1",m1],["M5",m5],["M15",m15],["H1",h1],["H4",h4]])
     console.log(JSON.stringify({dataset:name,candles:bars.length,from:bars[0]?new Date(bars[0].timestamp).toISOString():null,to:bars.at(-1)?new Date(bars.at(-1).timestamp).toISOString():null}));
   const pairs=[
@@ -248,17 +294,23 @@ try{
     {mode:"SCALPING",htf:"M15",ltf:"M1",htfBars:m15,ltfBars:m1}
   ];
   const results=pairs.map(runPair);
+  for(const result of results){
+    assert.equal(result.finalQualifiedSignals,result.trades.length,
+      "Every qualified CRT signal must have exactly one trade-ledger row");
+    assert.equal(result.tradeLedgerSignals,result.summary.signals,
+      "Trade-ledger count must match the performance summary");
+  }
   const report={report:"CRT PDF TBS Model #1 XAUUSD historical replay",period:{from:new Date(FROM).toISOString(),to:new Date(TO).toISOString(),barCloseBoundaryEnforced:true},dataQuality,
     dataset:"sepaulresearch XAUUSD raw-spread multi-timeframe archive",source:ARCHIVE_URL,
     aggregation:{H4:"four contiguous UTC hourly bars",D1:"not replayed: no native D1 source or verified market-day/session boundary"},
     unsupportedTimeframePairs:[{pair:"D1->H1",reason:"native D1 candles or verified session-boundary aggregation are required"},
       {pair:"D1->H4",reason:"native D1 candles or verified session-boundary aggregation are required"}],
-    caveats:["External OTC history, not user's broker feed.","Bid OHLC is the source chart. BUY entries are adjusted to ask and SELL exits to ask only with an explicit verified spread conversion. Without it, outcomes are provisional bid-chart results and net performance is withheld. Commission, slippage and swap remain unmodeled.",
+    caveats:["External OTC history, not user's broker feed.","Bid OHLC is the source chart. This replay reports gross outcomes only; no spread, commission, slippage or swap adjustment is applied, even if a spread conversion environment value is supplied. Net performance is withheld until execution-cost handling is implemented and verified.",
       "Every confirmation and exit candle must close within the requested test period; post-period bars cannot resolve trades.",
       "Model #1 is evaluated independently as TBS -> dominant Model #1 candle -> later completed close-break; the generic post-TBS LTF MSS/displacement/FVG/OB-retest entry method is not imposed.",
-      "HTF reference-selection, direction, pullback, POI and context-MSS gates are read only from the verified annotation sidecar. Missing, rejected, incomplete or mismatched records remain WAIT; qualified context candidates are not counted as backtested trades.",
+      "HTF reference-selection, direction, pullback, POI and context-MSS gates are read only from the verified annotation sidecar. Missing, rejected, incomplete or mismatched records remain WAIT. Verified candidates are passed through evaluateCRTTbsModel1 and only accepted signals enter the outcome ledger.",
       "D1 pairs are excluded rather than fabricated from UTC H1 bars because the archive does not specify the broker's daily session boundary; supply native D1 candles or a verified session timezone to test them.",
-      "A same-candle stop and target is conservatively a stop-first loss.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","No live trading or broker execution."],
+      "A same-candle stop and target is conservatively a stop-first loss. TP1 books half-position R and moves the runner stop to entry; TP2 books the remaining half.","Open runners remain unresolved; TP1 partials on those trades are reported separately and excluded from resolved-trade win rate and expectancy. Trades still open at the period boundary are not force-closed.","HTF Candle 2 is now strictly the immediately following completed HTF candle; later candles cannot substitute as Candle 2.","No live trading or broker execution."],
     replayQualification:{model1Trigger:"TBS -> first later directional dominant-body Model #1 candle -> first later completed close beyond Model #1 high/low",
       contextGates:["reference selected","HTF direction aligned","pullback confirmed","POI confirmed","context MSS confirmed"],
       contextEvidenceAvailable:CONTEXT_ANNOTATIONS.size>0,verifiedAnnotationRecords:[...CONTEXT_ANNOTATIONS.values()].filter(x=>x.complete).length,qualifiedContextCandidates:results.reduce((sum,r)=>sum+r.finalQualifiedSignals,0),annotationFile:String(ANNOTATION_PATH),policy:"Only VERIFIED annotations with explicit evidence, matching reference/sweep timestamps and matching timeframe pair qualify. Missing, rejected, incomplete or mismatched records remain WAIT."},
@@ -283,7 +335,7 @@ try{
     stopBufferAudit:{method:"SMA ATR of true range from the last 14 completed LTF candles through the TBS candle",period:14,
       multiplier:STOP_BUFFER_ATR_MULTIPLIER,baseline:STOP_BUFFER_ATR_MULTIPLIER===0,
       note:"Positive values place the stop beyond the TBS extreme; candidate values are sensitivity tests, not an approved production setting."},
-    assumptions:{tbs:"First lower-timeframe candle after HTF sweep close that trades through CRT boundary and closes back inside.",model1:"First later directional candle whose body exceeds each wick.",entry:"First later completed candle close beyond Model #1 high/low.",stop:"TBS extreme.",tp1:"Close 50% at CRT equilibrium.",tp2:"Close remaining 50% at opposite CRT boundary after moving runner stop to breakeven.",outcomeModel:"TP1 partial then breakeven runner; conservative stop-first for same-candle ambiguity.",minimumRR:"2.0R minimum to TP2.",maxHold:"24h for SCALPING, 5 days for INTRADAY."},
+    assumptions:{tbs:"First lower-timeframe candle after HTF sweep close that trades through CRT boundary and closes back inside.",model1:"First later directional candle whose body exceeds each wick.",entry:"First later completed candle close beyond Model #1 high/low.",stop:"TBS extreme.",tp1:"Close 50% at CRT equilibrium.",tp2:"Close remaining 50% at opposite CRT boundary after moving runner stop to breakeven.",outcomeModel:"50% TP1 realization; remaining 50% runner moves to breakeven and exits at TP2 or breakeven; stop-first on same-candle stop/target ambiguity; 24h scalping and 5-day intraday expiry only when expiry is inside the replay window.",minimumRR:"2.0R minimum to TP2.",maxHold:"24h for SCALPING, 5 days for INTRADAY."},
     results:results.map(r=>({...r,tradeLedger:r.trades}))};
   await writeFile(join(process.cwd(),"crt-tbs-model1-report.json"),JSON.stringify(report,null,2)+String.fromCharCode(10));
   console.log("CRT_TBS_MODEL1_REPORT "+JSON.stringify(report));

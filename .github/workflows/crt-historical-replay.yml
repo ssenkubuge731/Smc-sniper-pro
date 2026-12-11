@@ -5,6 +5,7 @@ on:
     branches:
       - review/crt-entry-models-optional-zones-20261203
       - review/crt-tbs-model1-fix-20261208
+      - review/crt-replay-ledger-fix-20261211
   pull_request:
     branches:
       - main

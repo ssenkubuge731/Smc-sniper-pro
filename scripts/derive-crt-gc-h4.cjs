@@ -160,6 +160,7 @@ try {
   const body = h4.map(r => [r.datetime_et, r.open, r.high, r.low, r.close, r.volume].map(csvCell).join(","));
   fs.writeFileSync(output, [header, ...body].join("\n") + "\n");
   const report = {
+    reportVersion: 2,
     status: partialWindowsSkipped.length || emptyWindowsSkipped.length ? "DERIVED_WITH_GAPS_PENDING_VALIDATION" : "DERIVED_COMPLETE_PENDING_VALIDATION",
     source: input,
     output,

@@ -134,6 +134,7 @@ try {
     source: input,
     output,
     sessionAnchor: "18:00 America/New_York wall-clock time",
+    timestampHandling: "Eastern wall-clock timestamps are grouped as supplied; they are not converted to UTC.",
     construction: "Five possible complete 4-hour windows are aligned to each 18:00 ET session; the final shortened/partial window is excluded.",
     m15Rows: rows.length,
     h4Rows: h4.length,

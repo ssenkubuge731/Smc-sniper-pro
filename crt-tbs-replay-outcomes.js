@@ -39,7 +39,7 @@ function resolveCrtTbsTrade(signal, candles, options = {}) {
     // Ambiguous same-candle stop/target is always resolved stop-first.
     if (stopHit) {
       return { status: tp1Hit ? "BREAKEVEN_AFTER_TP1" : "STOP_LOSS",
-        resultR: Number(partial.toFixed(6)), partialRealizedR: Number(partial.toFixed(6)),
+        resultR: Number((tp1Hit ? partial : -1).toFixed(6)), partialRealizedR: Number(partial.toFixed(6)),
         exitTimestamp: bar.timestamp, exitPrice: tp1Hit ? signal.entry : signal.stopLoss,
         riskPriceUnits: risk, rr: signal.rr, stopLoss: signal.stopLoss,
         tp1Hit, outcomeRule: "STOP_FIRST" };

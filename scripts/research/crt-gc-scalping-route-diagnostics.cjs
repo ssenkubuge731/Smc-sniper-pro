@@ -7,7 +7,7 @@
  */
 const fs=require("node:fs");
 const path=require("node:path");
-const {parseCsv}=require("../crt-gc-tbs-model1-replay.cjs");
+const {parseCsv,isAmbiguousEasternFallback}=require("../crt-gc-tbs-model1-replay.cjs");
 const ROOT=path.resolve(__dirname,"../..");
 const M15_FILE=process.env.CRT_GC_M15_CSV||ROOT+"/data/GC_2025_M15.csv";
 const M1_FILE=process.env.CRT_GC_M1_CSV||ROOT+"/data/GC_2025_M1.csv";
@@ -27,7 +27,7 @@ function parseLower(file,tf){
   const c=line.split(","),stamp=(c[ix[tk]]||"").trim();
   const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(stamp);
   if(!m){malformed++;continue;}
-  if(m[1]==="2025"&&m[2]==="11"&&m[3]==="02"&&m[4]==="01"){ambiguousDstRows++;continue;}
+  if(isAmbiguousEasternFallback(stamp)){ambiguousDstRows++;continue;}
   const vals={};for(const k of ["open","high","low","close","volume"])if(ix[k]!==undefined)vals[k]=Number(c[ix[k]]);
   if(!["open","high","low","close"].every(k=>Number.isFinite(vals[k]))||(vals.volume!==undefined&&!Number.isFinite(vals.volume))){malformed++;continue;}
   if(vals.high<Math.max(vals.open,vals.close,vals.low)||vals.low>Math.min(vals.open,vals.close,vals.high)||(vals.volume!==undefined&&vals.volume<0)){malformed++;continue;}
@@ -80,7 +80,7 @@ function main(){
  const m15=parseCsv(fs.readFileSync(M15_FILE,"utf8"));
  const h1=aggregateH1(m15),m1=parseLower(M1_FILE,"M1"),m5=parseLower(M5_FILE,"M5");
  const routes=[scan(h1.candles,m5.candles,HOUR,5*MIN,"H1->M5"),scan(m15,m1.candles,15*MIN,MIN,"M15->M1")];
- const report={status:"CRT_CONTEXT_AND_LTF_CONFIRMATION_DIAGNOSTICS",market:"COMEX GC continuous front-month, provider-described roll-adjusted",period:"2025 calendar year",sourceRows:{M15:m15.length,H1:h1.candles.length,H1PartialHoursExcluded:h1.partialHours,M5:m5.candles.length,M1:m1.candles.length},routes,performance:{winRatePct:null,expectancyR:null,profitFactor:null},methodology:["Context is mechanically verified only when the immediate C2 sweeps exactly one side of C1 and its close is strictly back inside C1 range.","LTF confirmation calls the same findConfirmation function used by the full outcome replay: confirmed fractal MSS, displacement, FVG/OB selection and retest directional close.","LTF data must have an exact first bar at the C2 close and remain in one contiguous segment; gaps are not bridged.","This is mechanical rule validation, not discretionary weekly/daily bias or human chart review.","Counts are setup diagnostics, not performance metrics; trade outcomes remain in the paired-stop replay.","Provider intraday data is described as continuous and roll-adjusted; not independently certified raw-contract execution prices.","DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED."]};
+ const report={status:"CRT_CONTEXT_AND_LTF_CONFIRMATION_DIAGNOSTICS",market:"COMEX GC continuous front-month, provider-described roll-adjusted",period:process.env.CRT_GC_PERIOD_LABEL||"unspecified period",sourceRows:{M15:m15.length,H1:h1.candles.length,H1PartialHoursExcluded:h1.partialHours,M5:m5.candles.length,M1:m1.candles.length},routes,performance:{winRatePct:null,expectancyR:null,profitFactor:null},methodology:["Context is mechanically verified only when the immediate C2 sweeps exactly one side of C1 and its close is strictly back inside C1 range.","LTF confirmation calls the same findConfirmation function used by the full outcome replay: confirmed fractal MSS, displacement, FVG/OB selection and retest directional close.","LTF data must have an exact first bar at the C2 close and remain in one contiguous segment; gaps are not bridged.","This is mechanical rule validation, not discretionary weekly/daily bias or human chart review.","Counts are setup diagnostics, not performance metrics; trade outcomes remain in the paired-stop replay.","Provider intraday data is described as continuous and roll-adjusted; not independently certified raw-contract execution prices.","DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED."]};
  fs.writeFileSync(REPORT,JSON.stringify(report,null,2)+"\n");
  console.log(JSON.stringify({report:REPORT,sourceRows:report.sourceRows,routes:routes.map(({route,counts})=>({route,counts}))},null,2));
 }

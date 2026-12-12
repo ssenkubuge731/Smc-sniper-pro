@@ -39,8 +39,9 @@ function findConfirmation(c1,c2,ltf,ltfMs){
  const bars=after.filter(c=>c.timestamp<end);
  if(bars.length<CFG.pivotLeft+CFG.pivotRight+6)return {status:"INSUFFICIENT_POST_SWEEP_BARS"};
  let mss=null,disp=null,zone=null,zoneIndex=-1,lastPivot=null;
- for(let i=CFG.pivotLeft+CFG.pivotRight+2;i<bars.length;i++){
-  const confirmedIndex=i-CFG.pivotRight;
+ for(let i=CFG.pivotLeft+CFG.pivotRight+3;i<bars.length;i++){
+  // Confirm the pivot using completed bars strictly before the MSS candle.
+  const confirmedIndex=i-CFG.pivotRight-1;
   if(confirmedIndex>=CFG.pivotLeft&&pivotAt(bars,confirmedIndex,side==="BUY"?"HIGH":"LOW"))lastPivot={index:confirmedIndex,candle:bars[confirmedIndex]};
   const pivot=lastPivot;
   if(!pivot)continue;

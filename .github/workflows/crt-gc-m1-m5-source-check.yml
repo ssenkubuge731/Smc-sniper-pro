@@ -7,6 +7,9 @@ on:
     paths:
       - ".github/workflows/crt-gc-m1-m5-source-check.yml"
       - "scripts/research/crt-gc-m1-m5-data-audit.mjs"
+      - "scripts/research/crt-gc-scalping-route-diagnostics.mjs"
+      - "tests/crt-gc-scalping-route-diagnostics.test.cjs"
+      - "scripts/crt-gc-tbs-model1-replay.cjs"
   workflow_dispatch:
 
 permissions:
@@ -92,6 +95,7 @@ jobs:
           results.push(await download('1m', 'M1'));
           // Respect the provider's one-file-at-a-time fair-use instruction.
           results.push(await download('5m', 'M5'));
+          results.push(await download('15m', 'M15'));
           const report = {
             status: 'SOURCE_FILES_DOWNLOADED_STRUCTURE_CHECK_PASSED',
             market: 'COMEX GC continuous front-month intraday series',
@@ -113,6 +117,14 @@ jobs:
           NODE
       - name: Audit timestamps, OHLC, duplicates, gaps, DST and M1-to-M5 consistency
         run: node scripts/research/crt-gc-m1-m5-data-audit.mjs
+      - name: Test GC H1-to-M5 and M15-to-M1 route diagnostics
+        run: node tests/crt-gc-scalping-route-diagnostics.test.cjs
+      - name: Run independent GC scalping route diagnostics
+        env:
+          CRT_GC_M1_CSV: /tmp/crt-gc/GC_2025_M1.csv
+          CRT_GC_M5_CSV: /tmp/crt-gc/GC_2025_M5.csv
+          CRT_GC_M15_CSV: /tmp/crt-gc/GC_2025_M15.csv
+        run: node scripts/research/crt-gc-scalping-route-diagnostics.mjs
       - name: Upload metadata reports only (never raw market data)
         if: always()
         uses: actions/upload-artifact@v4
@@ -121,5 +133,6 @@ jobs:
           path: |
             crt-gc-m1-m5-source-check.json
             crt-gc-m1-m5-data-audit.json
+            crt-gc-scalping-route-diagnostics.json
           if-no-files-found: warn
           retention-days: 14

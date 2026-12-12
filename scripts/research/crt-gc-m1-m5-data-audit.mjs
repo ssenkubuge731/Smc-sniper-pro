@@ -91,7 +91,11 @@ function audit(label, path, expectedMinutes) {
     exactCounts.set(r.rawTime, (exactCounts.get(r.rawTime) || 0) + 1);
     if (i) {
       const delta = r.key - rows[i-1].key;
-      if (delta <= 0) {\n        const a = rows[i-1], b = r;\n        const fallBackPair = !a.explicitOffset && !b.explicitOffset && a.y === 2025 && b.y === 2025 && a.mo === 11 && b.mo === 11 && a.day === 2 && b.day === 2 && a.hour === 1 && b.hour === 1;\n        if (fallBackPair) dstFallBackTransitions++; else nonMonotonic++;\n      }
+      if (delta <= 0) {
+        const a = rows[i-1], b = r;
+        const fallBackPair = !a.explicitOffset && !b.explicitOffset && a.y === 2025 && b.y === 2025 && a.mo === 11 && b.mo === 11 && a.day === 2 && b.day === 2 && a.hour === 1 && b.hour === 1;
+        if (fallBackPair) dstFallBackTransitions++; else nonMonotonic++;
+      }
       else if (delta > expectedMinutes) gaps.push({ minutes: delta, from: rows[i-1].rawTime, to: r.rawTime });
     }
   }

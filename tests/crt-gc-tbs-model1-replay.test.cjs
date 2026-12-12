@@ -31,4 +31,12 @@ assert.equal(scan.counts.trades,0);
 assert.equal(scan.candidates[0].contextEvidenceStatus,"WAIT");
 assert.equal(scan.waitReasons.CONTEXT_EVIDENCE_UNAVAILABLE,1);
 
+
+// A later session after a weekend/omitted short-session window is not the
+// immediately following H4 candle and must not generate a CRT setup.
+const gapScan=scanCandidates([ref,{...sweep,timestamp:base+56*3600000}],ltf,new Map());
+assert.equal(gapScan.counts.htfSweepCandidates,0);
+assert.equal(gapScan.counts.trades,0);
+assert.equal(gapScan.waitReasons.H4_SEQUENCE_GAP,1);
+
 console.log("GC CRT replay unit tests passed");

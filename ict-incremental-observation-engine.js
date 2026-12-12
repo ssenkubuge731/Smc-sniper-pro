@@ -50,8 +50,11 @@ class IncrementalICTObservationEngine {
     for (const sequence of this.activeSequences) {
       this._advanceSequence(sequence, candle, index);
       this._syncEligibleSequence(sequence);
+      // A stale FVG is no longer eligible, but the setup must remain under
+      // lightweight monitoring until the sweep extreme is breached. Full
+      // recomputation still gives that structural invalidation precedence.
       if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
-          ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
+          sequence.setupLifecycle?.status === "INVALIDATED")) {
         nextActive.push(sequence);
       }
     }

@@ -57,7 +57,7 @@ function loadAnnotations(file){
 }
 function scanCandidates(h4,m15,annotations){
  const candidates=[],trades=[],waits={};const wait=k=>waits[k]=(waits[k]||0)+1;let sweeps=0,tbsN=0,models=0,triggers=0;
- for(let i=0;i<h4.length-1;i++){const ref=h4[i],sweep=h4[i+1],buy=sweep.low<ref.low&&sweep.close>ref.low&&sweep.close<ref.high,sell=sweep.high>ref.high&&sweep.close<ref.high&&sweep.close>ref.low;if(buy===sell)continue;
+ for(let i=0;i<h4.length-1;i++){const ref=h4[i],sweep=h4[i+1];if(sweep.timestamp-ref.timestamp!==TF_MS.H4){wait("H4_SEQUENCE_GAP");continue;}const buy=sweep.low<ref.low&&sweep.close>ref.low&&sweep.close<ref.high,sell=sweep.high>ref.high&&sweep.close<ref.high&&sweep.close>ref.low;if(buy===sell)continue;
  const side=buy?"BUY":"SELL";sweeps++;const sweepClose=sweep.timestamp+TF_MS.H4,after=m15.slice(lowerBound(m15,sweepClose),lowerBound(m15,sweepClose+6*3600000));
  const isTbs=c=>side==="BUY"?c.low<ref.low&&c.close>ref.low&&c.close<ref.high:c.high>ref.high&&c.close<ref.high&&c.close>ref.low;
  const tbs=after.find(isTbs);if(!tbs){wait("TBS_NOT_FOUND");continue;}tbsN++;

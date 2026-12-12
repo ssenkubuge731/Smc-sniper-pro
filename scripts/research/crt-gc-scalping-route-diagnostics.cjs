@@ -8,7 +8,6 @@
 const fs=require("node:fs");
 const path=require("node:path");
 const {parseCsv}=require("../crt-gc-tbs-model1-replay.cjs");
-const {classifySweep,findConfirmation}=require("./crt-gc-full-confirmation-replay.cjs");
 const ROOT=path.resolve(__dirname,"../..");
 const M15_FILE=process.env.CRT_GC_M15_CSV||ROOT+"/data/GC_2025_M15.csv";
 const M1_FILE=process.env.CRT_GC_M1_CSV||ROOT+"/data/GC_2025_M1.csv";
@@ -53,6 +52,7 @@ function contiguousSegments(candles,interval){
  if(seg.length)out.push(seg);return out;
 }
 function scan(htf,ltf,htfMs,ltfMs,name){
+ const {classifySweep,findConfirmation}=require("./crt-gc-full-confirmation-replay.cjs");
  const segments=contiguousSegments(ltf,ltfMs);
  const counts={c1C2Pairs:0,contextVerified:0,ltfBarsAvailable:0,mssDisplacementConfirmed:0,poiRetestConfirmed:0,confirmedMechanicalSetups:0,sequenceGaps:0,otherRejected:0};
  const candidates=[];

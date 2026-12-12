@@ -7,7 +7,7 @@ on:
     paths:
       - ".github/workflows/crt-gc-m1-m5-source-check.yml"
       - "scripts/research/crt-gc-m1-m5-data-audit.mjs"
-      - "scripts/research/crt-gc-scalping-route-diagnostics.mjs"
+      - "scripts/research/crt-gc-scalping-route-diagnostics.cjs"
       - "tests/crt-gc-scalping-route-diagnostics.test.cjs"
       - "scripts/crt-gc-tbs-model1-replay.cjs"
   workflow_dispatch:
@@ -124,7 +124,7 @@ jobs:
           CRT_GC_M1_CSV: /tmp/crt-gc/GC_2025_M1.csv
           CRT_GC_M5_CSV: /tmp/crt-gc/GC_2025_M5.csv
           CRT_GC_M15_CSV: /tmp/crt-gc/GC_2025_M15.csv
-        run: node scripts/research/crt-gc-scalping-route-diagnostics.mjs
+        run: node scripts/research/crt-gc-scalping-route-diagnostics.cjs
       - name: Upload metadata reports only (never raw market data)
         if: always()
         uses: actions/upload-artifact@v4

@@ -8,6 +8,8 @@ on:
       - ".github/workflows/crt-gc-m1-m5-source-check.yml"
       - "scripts/research/crt-gc-m1-m5-data-audit.mjs"
       - "scripts/research/crt-gc-scalping-route-diagnostics.cjs"
+      - "scripts/research/crt-gc-full-confirmation-replay.cjs"
+      - "tests/crt-gc-full-confirmation-replay.test.cjs"
       - "tests/crt-gc-scalping-route-diagnostics.test.cjs"
       - "scripts/crt-gc-tbs-model1-replay.cjs"
   workflow_dispatch:
@@ -119,12 +121,20 @@ jobs:
         run: node scripts/research/crt-gc-m1-m5-data-audit.mjs
       - name: Test GC H1-to-M5 and M15-to-M1 route diagnostics
         run: node tests/crt-gc-scalping-route-diagnostics.test.cjs
+      - name: Test full CRT confirmation and paired-stop replay
+        run: node tests/crt-gc-full-confirmation-replay.test.cjs
       - name: Run independent GC scalping route diagnostics
         env:
           CRT_GC_M1_CSV: /tmp/crt-gc/GC_2025_M1.csv
           CRT_GC_M5_CSV: /tmp/crt-gc/GC_2025_M5.csv
           CRT_GC_M15_CSV: /tmp/crt-gc/GC_2025_M15.csv
         run: node scripts/research/crt-gc-scalping-route-diagnostics.cjs
+      - name: Run full CRT confirmation and paired-stop outcome replay
+        env:
+          CRT_GC_M1_CSV: /tmp/crt-gc/GC_2025_M1.csv
+          CRT_GC_M5_CSV: /tmp/crt-gc/GC_2025_M5.csv
+          CRT_GC_M15_CSV: /tmp/crt-gc/GC_2025_M15.csv
+        run: node scripts/research/crt-gc-full-confirmation-replay.cjs
       - name: Upload metadata reports only (never raw market data)
         if: always()
         uses: actions/upload-artifact@v4
@@ -134,5 +144,6 @@ jobs:
             crt-gc-m1-m5-source-check.json
             crt-gc-m1-m5-data-audit.json
             crt-gc-scalping-route-diagnostics.json
+            crt-gc-full-confirmation-replay.json
           if-no-files-found: warn
           retention-days: 14

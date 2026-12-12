@@ -1,0 +1,115 @@
+name: CRT GC M1 M5 source check (research only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out research branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download one 2025 M1 file and one 2025 M5 file
+        run: |
+          mkdir -p /tmp/crt-gc
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { createHash } from 'node:crypto';
+
+          const base = 'https://trading-commodity.com';
+          const page = base + '/download/gc/';
+          const ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+          const pageResponse = await fetch(page, { headers: { 'user-agent': ua } });
+          if (!pageResponse.ok) throw new Error(`Source page HTTP ${pageResponse.status}`);
+          const cookies = pageResponse.headers.getSetCookie().map(v => v.split(';')[0]).filter(Boolean).join('; ');
+          const common = {
+            'user-agent': ua, referer: page, origin: base,
+            accept: 'application/json, text/plain, */*',
+            'sec-fetch-site': 'same-origin', 'cache-control': 'no-store',
+            ...(cookies ? { cookie: cookies } : {})
+          };
+
+          async function download(tf, label) {
+            const q = new URLSearchParams({ kind: 'intra', id: 'GC', tf, ext: '0', from: '2025-01-01', to: '2025-12-31' });
+            const ticketUrl = base + '/api/dl/ticket?' + q.toString();
+            async function ask(extra = '') {
+              const r = await fetch(ticketUrl + extra, { headers: common, redirect: 'follow' });
+              const body = await r.text();
+              let json;
+              try { json = JSON.parse(body); } catch { throw new Error(`${label} ticket HTTP ${r.status}: ${body.slice(0, 250)}`); }
+              if (!r.ok) throw new Error(`${label} ticket HTTP ${r.status}: ${JSON.stringify(json)}`);
+              return json;
+            }
+            let ticket = await ask();
+            if (!ticket.url) {
+              if (!ticket.pow?.c || !ticket.pow?.bits) throw new Error(`${label}: ticket has no URL or proof-of-work challenge`);
+              const rand = String(ticket.pow.c).split('.')[2] || '';
+              const shift = 32 - Math.max(1, Math.min(30, Number(ticket.pow.bits) || 1));
+              let n = 0;
+              for (;; n++) {
+                const digest = createHash('sha256').update(rand + ':' + n).digest();
+                if ((digest.readUInt32BE(0) >>> shift) === 0) break;
+                if (n > 50000000) throw new Error(`${label}: proof-of-work safety limit reached`);
+              }
+              ticket = await ask('&c=' + encodeURIComponent(ticket.pow.c) + '&n=' + n);
+            }
+            if (!ticket.url) throw new Error(`${label}: no download URL returned`);
+            const url = new URL('/' + String(ticket.url).replace(/^\//, ''), base).href;
+            const response = await fetch(url, { headers: { ...common, accept: 'text/csv,application/octet-stream,*/*' } });
+            if (!response.ok) throw new Error(`${label} CSV HTTP ${response.status}`);
+            const bytes = Buffer.from(await response.arrayBuffer());
+            const head = bytes.subarray(0, 500).toString('utf8').replace(/^\uFEFF/, '');
+            if (bytes.length < 1000 || !/open/i.test(head) || !/high/i.test(head) || !/low/i.test(head) || !/close/i.test(head)) {
+              throw new Error(`${label}: downloaded response does not look like OHLC CSV`);
+            }
+            // Raw bars stay on this ephemeral runner and are never committed or uploaded.
+            const path = `/tmp/crt-gc/GC_2025_${label}.csv`;
+            fs.writeFileSync(path, bytes);
+            const rows = fs.readFileSync(path, 'utf8').trim().split(/\r?\n/);
+            if (rows.length < 1000) throw new Error(`${label}: unexpectedly few rows (${rows.length - 1})`);
+            return {
+              timeframe: label, requestedTf: tf, bytes: bytes.length, dataRows: rows.length - 1,
+              header: rows[0], sha256: createHash('sha256').update(bytes).digest('hex'),
+              providerFileName: ticket.name || null
+            };
+          }
+
+          const results = [];
+          results.push(await download('1m', 'M1'));
+          // Respect the provider's one-file-at-a-time fair-use instruction.
+          results.push(await download('5m', 'M5'));
+          const report = {
+            status: 'SOURCE_FILES_DOWNLOADED_STRUCTURE_CHECK_PASSED',
+            market: 'COMEX GC continuous front-month intraday series',
+            period: '2025-01-01 through 2025-12-31',
+            priceSeries: 'Provider describes its intraday download as continuous and roll-adjusted; not verified raw contract prices.',
+            timeZone: 'US Eastern',
+            rawCsvPersisted: false,
+            rawCsvUploaded: false,
+            results,
+            limitations: [
+              'This is a source retrieval and basic CSV structure check, not CRT strategy validation.',
+              'Do not interpret historical adjusted price levels as exact traded contract prices.',
+              'No missing bars are interpolated; session gaps require a separate market-calendar-aware audit.',
+              'No performance, win rate, or confirmed trade claim is produced by this workflow.'
+            ]
+          };
+          fs.writeFileSync('crt-gc-m1-m5-source-check.json', JSON.stringify(report, null, 2));
+          console.log(JSON.stringify(report, null, 2));
+          NODE
+      - name: Upload metadata report only (never raw market data)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crt-gc-m1-m5-source-check
+          path: crt-gc-m1-m5-source-check.json
+          if-no-files-found: warn
+          retention-days: 14

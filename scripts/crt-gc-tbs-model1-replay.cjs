@@ -56,7 +56,7 @@ function loadAnnotations(file){
  map.set(key,{annotation:a,complete});}return map;
 }
 function scanCandidates(h4,m15,annotations){
- const candidates=[],trades=[],waits={};const wait=k=>waits[k]=(waits[k]||0)+1;let sweeps=0,tbsN=0,models=0,triggers=0;
+ const candidates=[],trades=[],waits={};const wait=k=>waits[k]=(waits[k]||0)+1;let sweeps=0,tbsN=0,models=0,triggers=0,riskQualified=0,riskRejected=0;
  for(let i=0;i<h4.length-1;i++){const ref=h4[i],sweep=h4[i+1];if(sweep.timestamp-ref.timestamp!==TF_MS.H4){wait("H4_SEQUENCE_GAP");continue;}const buy=sweep.low<ref.low&&sweep.close>ref.low&&sweep.close<ref.high,sell=sweep.high>ref.high&&sweep.close<ref.high&&sweep.close>ref.low;if(buy===sell)continue;
  const side=buy?"BUY":"SELL";sweeps++;const sweepClose=sweep.timestamp+TF_MS.H4,after=m15.slice(lowerBound(m15,sweepClose),lowerBound(m15,sweepClose+6*3600000));
  const isTbs=c=>side==="BUY"?c.low<ref.low&&c.close>ref.low&&c.close<ref.high:c.high>ref.high&&c.close<ref.high&&c.close>ref.low;
@@ -64,13 +64,21 @@ function scanCandidates(h4,m15,annotations){
  const model=after.find(c=>c.timestamp>tbs.timestamp&&dominant(c)&&(side==="BUY"?c.close>c.open:c.close<c.open));if(!model){wait("MODEL1_NOT_FOUND");continue;}models++;
  const trigger=after.find(c=>c.timestamp>model.timestamp&&(side==="BUY"?c.close>model.high:c.close<model.low));if(!trigger){wait("MODEL1_BREAK_CLOSE_NOT_FOUND");continue;}triggers++;
  const key=sweep.timestamp+"|"+side,record=annotations.get(key),a=record?.annotation,verified=Boolean(record?.complete&&a.referenceTimestamp===ref.timestamp);
- const candidate={direction:side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,entryCandidate:trigger.close,contextEvidenceStatus:verified?"VERIFIED":a?.review?.status==="REJECTED"?"REJECTED":"WAIT"};candidates.push(candidate);
+ const entry=trigger.close,stopLoss=side==="BUY"?tbs.low-0:tbs.high+0,risk=Math.abs(entry-stopLoss),tp1=(ref.high+ref.low)/2,tp2=side==="BUY"?ref.high:ref.low;
+ let preflightReason=null,preEntryStopBreach=null;
+ if(!(risk>0)||(side==="BUY"?stopLoss>=entry:stopLoss<=entry))preflightReason="CRT_TBS_INVALID_STOP_GEOMETRY";
+ if(!preflightReason){preEntryStopBreach=after.find(c=>c.timestamp>tbs.timestamp&&c.timestamp<trigger.timestamp&&(side==="BUY"?c.low<=stopLoss:c.high>=stopLoss));if(preEntryStopBreach)preflightReason="CRT_TBS_STOP_BREACHED_BEFORE_ENTRY";}
+ if(!preflightReason&&!(side==="BUY"?tp1>entry&&tp2>entry:tp1<entry&&tp2<entry))preflightReason="CRT_TBS_TARGETS_NOT_AHEAD";
+ const rr=risk>0?Math.abs(tp2-entry)/risk:null;
+ if(!preflightReason&&rr<MINIMUM_RR)preflightReason="CRT_TBS_MINIMUM_RR_NOT_MET";
+ const candidate={direction:side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,entryCandidate:entry,stopCandidate:stopLoss,tp1Candidate:tp1,tp2Candidate:tp2,rrCandidate:rr,preflightStatus:preflightReason?"REJECTED":"PASS",preflightReason,contextEvidenceStatus:preflightReason?"NOT_REQUIRED_RISK_REJECTED":verified?"VERIFIED":a?.review?.status==="REJECTED"?"REJECTED":"WAIT"};candidates.push(candidate);
+ if(preflightReason){riskRejected++;wait(preflightReason);continue;}riskQualified++;
  if(!verified){wait(a?.review?.status==="REJECTED"?"CONTEXT_ANNOTATION_REJECTED":record?"CONTEXT_ANNOTATION_INCOMPLETE_OR_MISMATCHED":"CONTEXT_EVIDENCE_UNAVAILABLE");continue;}
  const ltf=after.filter(c=>c.timestamp<=trigger.timestamp),evaluated=evaluateCRTTbsModel1({reference:ref,sweep,tbs,model1:model,triggerCandle:trigger,direction:side,mode:"INTRADAY",htfTimeframe:"H4",ltfTimeframe:"M15",higherTimeframeDirection:a.higherTimeframeDirectionAligned?side:null,referenceCandleSelected:a.referenceCandleSelected,pullbackConfirmed:a.pullbackConfirmed,pointOfInterestConfirmed:a.pointOfInterestConfirmed,mssConfirmed:a.contextMssConfirmed,keyLevelType:a.pointOfInterestType,sweepCloseTimestamp:sweepClose,ltfCandles:ltf,atrCandles:m15.filter(c=>c.timestamp<=tbs.timestamp),options:{minimumRR:MINIMUM_RR,stopBufferAtrMultiplier:STOP_BUFFER_ATR_MULTIPLIER,stopBufferAtrPeriod:14}});
  candidate.evaluatorStatus=evaluated.signal;candidate.evaluatorReason=evaluated.reason||null;if(!["BUY","SELL"].includes(evaluated.signal)){wait(evaluated.reason||"MODEL1_EVALUATOR_WAIT");continue;}
  const outcome=resolveCrtTbsTrade(evaluated,m15,{mode:"INTRADAY",triggerTimestamp:trigger.timestamp,endTimestamp:Date.UTC(2026,0,1),timeframeMs:TF_MS.M15});candidate.tradeStatus=outcome.status;
  trades.push({direction:side,referenceTimestamp:ref.timestamp,sweepTimestamp:sweep.timestamp,tbsTimestamp:tbs.timestamp,model1Timestamp:model.timestamp,triggerTimestamp:trigger.timestamp,entry:evaluated.entry,stopLoss:evaluated.stopLoss,tp1:evaluated.targets.tp1,tp2:evaluated.targets.tp2,rr:evaluated.rr,contextEvidenceStatus:"VERIFIED",outcomeStatus:outcome.status,resultR:outcome.resultR,partialRealizedR:outcome.partialRealizedR||0,exitTimestamp:outcome.exitTimestamp??null,exitPrice:outcome.exitPrice??null});}
- return {counts:{htfSweepCandidates:sweeps,tbsCandidates:tbsN,model1Candidates:models,breakoutCloseCandidates:triggers,humanVerifiedCandidates:candidates.filter(c=>c.contextEvidenceStatus==="VERIFIED").length,trades:trades.length},waitReasons:waits,candidates,trades};
+ return {counts:{htfSweepCandidates:sweeps,tbsCandidates:tbsN,model1Candidates:models,breakoutCloseCandidates:triggers,humanVerifiedCandidates:candidates.filter(c=>c.contextEvidenceStatus==="VERIFIED").length,riskQualifiedCandidates:riskQualified,preflightRejectedCandidates:riskRejected,trades:trades.length},waitReasons:waits,candidates,trades};
 }
 function summarize(trades){const done=trades.filter(t=>Number.isFinite(t.resultR)),wins=done.filter(t=>t.resultR>0).length,losses=done.length-wins,gw=done.filter(t=>t.resultR>0).reduce((s,t)=>s+t.resultR,0),gl=Math.abs(done.filter(t=>t.resultR<0).reduce((s,t)=>s+t.resultR,0));return {resolvedTrades:done.length,openTrades:trades.length-done.length,wins,losses,winRatePct:done.length?Number((wins/done.length*100).toFixed(2)):null,expectancyR:done.length?Number((done.reduce((s,t)=>s+t.resultR,0)/done.length).toFixed(4)):null,profitFactor:done.length?(gl?Number((gw/gl).toFixed(4)):gw?null:0):null,grossOnly:true,costsDeducted:false};}
 function main(){

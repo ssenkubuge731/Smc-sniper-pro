@@ -20,6 +20,7 @@ const FILES={M15:process.env.CRT_GC_M15_CSV||ROOT+"/data/GC_2025_M15.csv",M1:pro
 const REPORT=process.env.CRT_GC_FULL_REPLAY_REPORT||ROOT+"/crt-gc-full-confirmation-replay.json";
 const MIN=60000, HOUR=3600000, DAY=86400000;
 const CFG={setupWindowMs:6*HOUR, pivotLeft:2,pivotRight:2, displacementBodyVsAverage:1.5, displacementBodyFraction:0.65, displacementMaxOpposingWickFraction:0.2, averageBodyLookback:10, obLookback:5, minimumRR:2, maxTradeHours:24};
+function lowerBound(candles,timestamp){let lo=0,hi=candles.length;while(lo<hi){const mid=(lo+hi)>>>1;if(candles[mid].timestamp<timestamp)lo=mid+1;else hi=mid;}return lo;}
 function valid(c){return c&&[c.open,c.high,c.low,c.close,c.timestamp].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high);}
 function dirCandle(c,side){return side==="BUY"?c.close>c.open:c.close<c.open;}
 function body(c){return Math.abs(c.close-c.open);}
@@ -87,7 +88,7 @@ function resolveTrade(trade,bars,intervalMs,hasLaterDataAfterSegment=false){
   if(partial&&t2)return {status:"TP2",resultR:Number((realized+0.5*Math.abs(trade.tp2-trade.entry)/risk).toFixed(6)),exitTimestamp:c.timestamp,exitPrice:trade.tp2};
   prev=c.timestamp;
  }
- const last=bars.filter(x=>x.timestamp>=start&&x.timestamp<deadline).sort((a,b)=>a.timestamp-b.timestamp).at(-1);
+ const last=bars.filter(x=>x.timestamp>=start&&x.timestamp<deadline).at(-1);
  if(last&&last.timestamp+intervalMs>=deadline){const rem=side==="BUY"?(last.close-trade.entry)/risk:(trade.entry-last.close)/risk;return {status:"TIME_EXPIRY",resultR:Number((realized+(partial?0.5:1)*rem).toFixed(6)),exitTimestamp:last.timestamp,exitPrice:last.close};}
  return {status:hasLaterDataAfterSegment?"DATA_GAP_UNRESOLVED":"OPEN_AT_PERIOD_END",resultR:null,partialRealizedR:realized};
 }
@@ -104,7 +105,7 @@ function replayRoute(htf,ltf,htfMs,ltfMs,name){
   if(conf.retestTimestamp)counts.poiRetests++;
   if(conf.status!=="CONFIRMED_MECHANICAL_SETUP")continue;
   counts.confirmedSetups++;
-  for(const stop of conf.stops){const outcome=resolveTrade(stop,seg,ltfMs,seg[seg.length-1].timestamp<ltf[ltf.length-1].timestamp);setups.push({route:name,c1Timestamp:c1.timestamp,c2Timestamp:c2.timestamp,...stop,outcome});}
+  for(const stop of conf.stops){const futureStart=lowerBound(seg,stop.entryTimestamp+ltfMs),futureEnd=lowerBound(seg,stop.entryTimestamp+CFG.maxTradeHours*HOUR),futureBars=seg.slice(futureStart,futureEnd);const outcome=resolveTrade(stop,futureBars,ltfMs,seg[seg.length-1].timestamp<ltf[ltf.length-1].timestamp);setups.push({route:name,c1Timestamp:c1.timestamp,c2Timestamp:c2.timestamp,...stop,outcome});}
  }
  return {route:name,counts,stopModelSummaries:{structuralSwing:summarize(setups.filter(x=>x.stopModel==="STRUCTURAL_SWING")),c2SweepExtreme:summarize(setups.filter(x=>x.stopModel==="C2_SWEEP_EXTREME"))},setups};
 }
@@ -116,4 +117,4 @@ function main(){
  console.log(JSON.stringify({report:REPORT,sourceRows:report.sourceRows,routes:routes.map(r=>({route:r.route,counts:r.counts,stopModelSummaries:r.stopModelSummaries}))},null,2));
 }
 if(require.main===module){try{main();}catch(e){console.error("CRT FULL CONFIRMATION REPLAY FAILED:",e.stack||e);process.exitCode=1;}}
-module.exports={CFG,classifySweep,pivotAt,latestPivot,isDisplacement,fvgAt,obBefore,findConfirmation,resolveTrade,summarize,replayRoute};
+module.exports={CFG,classifySweep,pivotAt,latestPivot,isDisplacement,fvgAt,obBefore,findConfirmation,resolveTrade,summarize,replayRoute,lowerBound};

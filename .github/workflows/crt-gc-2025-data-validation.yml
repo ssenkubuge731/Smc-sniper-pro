@@ -12,6 +12,7 @@ on:
       - "scripts/derive-crt-gc-h4.cjs"
       - "scripts/crt-gc-tbs-model1-replay.cjs"
       - "tests/crt-gc-tbs-model1-replay.test.cjs"
+      - "data/crt-gc-context-annotations.example.json"
       - ".github/workflows/crt-gc-2025-data-validation.yml"
   workflow_dispatch:
 
@@ -133,5 +134,6 @@ jobs:
             crt-gc-h4-derivation-report.json
             crt-gc-2025-data-validation.json
             crt-gc-2025-model1-replay.json
+            data/crt-gc-context-annotations.example.json
           if-no-files-found: warn
           retention-days: 30

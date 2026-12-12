@@ -15,6 +15,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {parseCsv,easternWallClockToEpoch}=require("../crt-gc-tbs-model1-replay.cjs");
 const {parseLower,aggregateH1,contiguousSegments}=require("./crt-gc-scalping-route-diagnostics.cjs");
+const {classifyGcScheduledGap}=require("./crt-gc-session-calendar.cjs");
 const ROOT=path.resolve(__dirname,"../..");
 const FILES={M15:process.env.CRT_GC_M15_CSV||ROOT+"/data/GC_2025_M15.csv",M1:process.env.CRT_GC_M1_CSV||ROOT+"/data/GC_2025_M1.csv",M5:process.env.CRT_GC_M5_CSV||ROOT+"/data/GC_2025_M5.csv"};
 const REPORT=process.env.CRT_GC_FULL_REPLAY_REPORT||ROOT+"/crt-gc-full-confirmation-replay.json";
@@ -76,21 +77,58 @@ function resolveTrade(trade,bars,intervalMs,hasLaterDataAfterSegment=false){
  const start=trade.entryTimestamp+intervalMs,deadline=trade.entryTimestamp+CFG.maxTradeHours*HOUR;
  let partial=false,realized=0,prev=trade.entryTimestamp;
  const risk=trade.risk,side=trade.direction;
- for(const c of bars.filter(x=>x.timestamp>=start&&x.timestamp<deadline).sort((a,b)=>a.timestamp-b.timestamp)){
-  if(c.timestamp-prev!==intervalMs)return {status:"DATA_GAP_UNRESOLVED",resultR:null,partialRealizedR:realized};
+ const result=(status,r,c,price,rule)=>({status,resultR:Number(r.toFixed(6)),exitTimestamp:c.timestamp,exitPrice:price,...(rule?{rule}:{})});
+ const check=(c,afterClosure=false)=>{
   const stop=side==="BUY"?c.low<=trade.stopLoss:c.high>=trade.stopLoss;
+  const stopGap=side==="BUY"?c.open<=trade.stopLoss:c.open>=trade.stopLoss;
   const t1=side==="BUY"?c.high>=trade.tp1:c.low<=trade.tp1;
+  const t1Gap=side==="BUY"?c.open>=trade.tp1:c.open<=trade.tp1;
   const t2=side==="BUY"?c.high>=trade.tp2:c.low<=trade.tp2;
+  const t2Gap=side==="BUY"?c.open>=trade.tp2:c.open<=trade.tp2;
   const be=side==="BUY"?c.low<=trade.entry:c.high>=trade.entry;
-  if(!partial&&stop)return {status:"STOP_LOSS",resultR:-1,exitTimestamp:c.timestamp,exitPrice:trade.stopLoss,rule:"STOP_FIRST"};
-  if(!partial&&t1){partial=true;realized=0.5*Math.abs(trade.tp1-trade.entry)/risk;}
-  if(partial&&be)return {status:"BREAKEVEN_AFTER_TP1",resultR:Number(realized.toFixed(6)),exitTimestamp:c.timestamp,exitPrice:trade.entry,rule:"CONSERVATIVE_BE_FIRST"};
-  if(partial&&t2)return {status:"TP2",resultR:Number((realized+0.5*Math.abs(trade.tp2-trade.entry)/risk).toFixed(6)),exitTimestamp:c.timestamp,exitPrice:trade.tp2};
+  // At reopening, adverse stop gaps fill at the first available open, never at
+  // the stale stop price. Favorable target gaps receive no price improvement.
+  if(!partial&&(stopGap||stop))return {done:true,out:result("STOP_LOSS",side==="BUY"?(afterClosure&&stopGap?(c.open-trade.entry)/risk:-1):(afterClosure&&stopGap?(trade.entry-c.open)/risk:-1),c,afterClosure&&stopGap?c.open:trade.stopLoss,afterClosure&&stopGap?"REOPEN_GAP_STOP_FILL":"STOP_FIRST")};
+  if(!partial&&(t1Gap||t1)){partial=true;realized=0.5*Math.abs(trade.tp1-trade.entry)/risk;}
+  if(partial&&be)return {done:true,out:{status:"BREAKEVEN_AFTER_TP1",resultR:Number(realized.toFixed(6)),exitTimestamp:c.timestamp,exitPrice:trade.entry,rule:"CONSERVATIVE_BE_FIRST"}};
+  if(partial&&(t2Gap||t2))return {done:true,out:result("TP2",realized+0.5*Math.abs(trade.tp2-trade.entry)/risk,c,trade.tp2,afterClosure&&t2Gap?"REOPEN_GAP_TARGET":"")};
+  return {done:false};
+ };
+ const ordered=bars.filter(x=>x.timestamp>=start&&x.timestamp<deadline).sort((a,b)=>a.timestamp-b.timestamp);
+ for(const c of ordered){
+  const delta=c.timestamp-prev;
+  let resumed=false;
+  if(delta!==intervalMs){
+   const closure=classifyGcScheduledGap(prev,c.timestamp,intervalMs);
+   if(!closure)return {status:"DATA_GAP_UNRESOLVED",resultR:null,partialRealizedR:realized,gapFrom:prev,gapTo:c.timestamp};
+   resumed=true;
+  }
+  const hit=check(c,resumed);if(hit.done)return hit.out;
   prev=c.timestamp;
  }
- const last=bars.filter(x=>x.timestamp>=start&&x.timestamp<deadline).at(-1);
+ const last=ordered.at(-1);
  if(last&&last.timestamp+intervalMs>=deadline){const rem=side==="BUY"?(last.close-trade.entry)/risk:(trade.entry-last.close)/risk;return {status:"TIME_EXPIRY",resultR:Number((realized+(partial?0.5:1)*rem).toFixed(6)),exitTimestamp:last.timestamp,exitPrice:last.close};}
  return {status:hasLaterDataAfterSegment?"DATA_GAP_UNRESOLVED":"OPEN_AT_PERIOD_END",resultR:null,partialRealizedR:realized};
+}
+function newYorkSession(timestamp){
+ const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date(timestamp));
+ const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+ const hour=Number(p.hour);
+ // User-defined CRT windows: Asia 20:00-00:00 ET; London 02:00-05:00 ET.
+ const session=hour>=20?"ASIA":hour>=2&&hour<5?"LONDON":"OTHER";
+ return {session,weekday:p.weekday,hourET:hour};
+}
+function buildAttribution(setups){
+ const groups=new Map();
+ for(const item of setups){
+  const t=newYorkSession(item.entryTimestamp);
+  for(const [dimension,key] of [["session",t.session],["direction",item.direction],["weekday",t.weekday],["session_direction",t.session+"_"+item.direction]]){
+   const id=dimension+":"+key;
+   if(!groups.has(id))groups.set(id,{dimension,key,items:[]});
+   groups.get(id).items.push(item);
+  }
+ }
+ return [...groups.values()].map(g=>({dimension:g.dimension,key:g.key,...summarize(g.items)})).sort((a,b)=>a.dimension.localeCompare(b.dimension)||a.key.localeCompare(b.key));
 }
 function summarize(items){const resolved=items.filter(x=>Number.isFinite(x.outcome?.resultR)),wins=resolved.filter(x=>x.outcome.resultR>0),losses=resolved.filter(x=>x.outcome.resultR<0),grossWin=wins.reduce((s,x)=>s+x.outcome.resultR,0),grossLoss=Math.abs(losses.reduce((s,x)=>s+x.outcome.resultR,0)),outcomeStatuses={};for(const x of items)outcomeStatuses[x.outcome.status]=(outcomeStatuses[x.outcome.status]||0)+1;const riskQualified=items.filter(x=>x.preflight==="PASS").length;return {setups:items.length,riskQualified,riskRejected:items.length-riskQualified,resolved:resolved.length,unresolved:items.length-resolved.length,outcomeStatuses,wins:wins.length,losses:losses.length,winRatePct:resolved.length?Number((wins.length/resolved.length*100).toFixed(2)):null,expectancyR:resolved.length?Number((resolved.reduce((s,x)=>s+x.outcome.resultR,0)/resolved.length).toFixed(4)):null,profitFactor:resolved.length?(grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0):null,grossOnly:true,costsDeducted:false,metricsUseResolvedTradesOnly:true};}
 function replayRoute(htf,ltf,htfMs,ltfMs,name){
@@ -105,16 +143,16 @@ function replayRoute(htf,ltf,htfMs,ltfMs,name){
   if(conf.retestTimestamp)counts.poiRetests++;
   if(conf.status!=="CONFIRMED_MECHANICAL_SETUP")continue;
   counts.confirmedSetups++;
-  for(const stop of conf.stops){const futureStart=lowerBound(seg,stop.entryTimestamp+ltfMs),futureEnd=lowerBound(seg,stop.entryTimestamp+CFG.maxTradeHours*HOUR),futureBars=seg.slice(futureStart,futureEnd);const outcome=resolveTrade(stop,futureBars,ltfMs,seg[seg.length-1].timestamp<ltf[ltf.length-1].timestamp);setups.push({route:name,c1Timestamp:c1.timestamp,c2Timestamp:c2.timestamp,...stop,outcome});}
+  for(const stop of conf.stops){const futureStart=lowerBound(ltf,stop.entryTimestamp+ltfMs),futureEnd=lowerBound(ltf,stop.entryTimestamp+CFG.maxTradeHours*HOUR),futureBars=ltf.slice(futureStart,futureEnd);const outcome=resolveTrade(stop,futureBars,ltfMs,false);setups.push({route:name,c1Timestamp:c1.timestamp,c2Timestamp:c2.timestamp,...stop,outcome});}
  }
- return {route:name,counts,stopModelSummaries:{structuralSwing:summarize(setups.filter(x=>x.stopModel==="STRUCTURAL_SWING")),c2SweepExtreme:summarize(setups.filter(x=>x.stopModel==="C2_SWEEP_EXTREME"))},setups};
+ return {route:name,counts,stopModelSummaries:{structuralSwing:summarize(setups.filter(x=>x.stopModel==="STRUCTURAL_SWING")),c2SweepExtreme:summarize(setups.filter(x=>x.stopModel==="C2_SWEEP_EXTREME"))},sessionAttribution:{structuralSwing:buildAttribution(setups.filter(x=>x.stopModel==="STRUCTURAL_SWING")),c2SweepExtreme:buildAttribution(setups.filter(x=>x.stopModel==="C2_SWEEP_EXTREME"))},setups};
 }
 function main(){
  const m15=parseCsv(fs.readFileSync(FILES.M15,"utf8")),m1=parseLower(FILES.M1,"M1"),m5=parseLower(FILES.M5,"M5"),h1=aggregateH1(m15);
  const routes=[replayRoute(h1.candles,m5.candles,HOUR,5*MIN,"H1->M5"),replayRoute(m15,m1.candles,15*MIN,MIN,"M15->M1")];
- const report={status:"MECHANICAL_CONFIRMATION_REPLAY_RESEARCH_ONLY",market:"COMEX GC continuous front-month, provider-described roll-adjusted",period:"2025 calendar year",sourceRows:{M15:m15.length,H1:h1.candles.length,M5:m5.candles.length,M1:m1.candles.length},settings:CFG,routes,limitations:["Mechanical HTF context is limited to Candle-1 range plus immediately following Candle-2 sweep/reclaim; no discretionary weekly/daily bias is fabricated.","MSS uses a confirmed 2-left/2-right fractal swing; displacement thresholds and POI selection are explicit research assumptions, not universally canonical CRT definitions.","A three-candle FVG is preferred; otherwise the last opposing candle within five bars is used as OB. Retest candle must overlap and close back in trade direction.","One setup per HTF Candle-1/Candle-2 pair; first qualifying MSS/displacement/POI retest only. Six-hour setup window.","Two stop models are evaluated independently: lowest/highest post-sweep-to-displacement swing and C2 sweep extreme. Both require at least 2R to opposite C1 boundary.","Outcome replay is gap-aware, uses stop-first ambiguity handling and 50% at equilibrium then 50% at opposite C1 boundary; no interpolation. Trades ending at an intervening session/data gap are unresolved and excluded from performance metrics.","Win rate, expectancy and profit factor are calculated only from resolved trades; large unresolved samples create selection bias and these are not validated strategy-performance estimates.","Gross-only: spread, commissions, slippage and roll effects are not deducted. Provider series is described as roll-adjusted and is not independently certified as raw-contract execution prices.","No broker orders, no live trading, no merge or deployment. DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED."]};
+ const report={status:"MECHANICAL_CONFIRMATION_REPLAY_RESEARCH_ONLY",market:"COMEX GC continuous front-month, provider-described roll-adjusted",period:"2025 calendar year",sourceRows:{M15:m15.length,H1:h1.candles.length,M5:m5.candles.length,M1:m1.candles.length},settings:CFG,routes,limitations:["Mechanical HTF context is limited to Candle-1 range plus immediately following Candle-2 sweep/reclaim; no discretionary weekly/daily bias is fabricated.","MSS uses a confirmed 2-left/2-right fractal swing; displacement thresholds and POI selection are explicit research assumptions, not universally canonical CRT definitions.","A three-candle FVG is preferred; otherwise the last opposing candle within five bars is used as OB. Retest candle must overlap and close back in trade direction.","One setup per HTF Candle-1/Candle-2 pair; first qualifying MSS/displacement/POI retest only. Six-hour setup window.","Two stop models are evaluated independently: lowest/highest post-sweep-to-displacement swing and C2 sweep extreme. Both require at least 2R to opposite C1 boundary.","Outcome replay crosses only gaps recognized by the explicit 2025 GC session calendar (daily maintenance, weekend, listed scheduled holidays). It resumes on the first available bar, tests reopening OHLC, fills adverse stop gaps at the reopening open, gives no favorable target price improvement, and keeps unknown gaps unresolved. Stop-first intrabar ambiguity and 50% at equilibrium then 50% at opposite C1 boundary remain; no interpolation.","Win rate, expectancy and profit factor are calculated only from resolved trades; large unresolved samples create selection bias and these are not validated strategy-performance estimates.","Gross-only: spread, commissions, slippage and roll effects are not deducted. Holiday dates use a conservative date-level calendar, not a complete official holiday-hours schedule; verify each reopening time against the exchange calendar before treating outcomes as execution-realistic. Provider series is described as roll-adjusted and is not independently certified as raw-contract execution prices.","No broker orders, no live trading, no merge or deployment. DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED."]};
  fs.writeFileSync(REPORT,JSON.stringify(report,null,2)+"\n");
  console.log(JSON.stringify({report:REPORT,sourceRows:report.sourceRows,routes:routes.map(r=>({route:r.route,counts:r.counts,stopModelSummaries:r.stopModelSummaries}))},null,2));
 }
 if(require.main===module){try{main();}catch(e){console.error("CRT FULL CONFIRMATION REPLAY FAILED:",e.stack||e);process.exitCode=1;}}
-module.exports={CFG,classifySweep,pivotAt,latestPivot,isDisplacement,fvgAt,obBefore,findConfirmation,resolveTrade,summarize,replayRoute,lowerBound};
+module.exports={CFG,classifySweep,pivotAt,latestPivot,isDisplacement,fvgAt,obBefore,findConfirmation,resolveTrade,summarize,newYorkSession,buildAttribution,replayRoute,lowerBound};

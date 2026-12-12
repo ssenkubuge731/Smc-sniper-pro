@@ -204,6 +204,37 @@ const compared = best.matchedM5Buckets;
 const incompleteM1Buckets = best.incompleteM1Buckets;
 const missingM5Buckets = best.missingM5Buckets;
 const mismatches = best.mismatches;
+// Cross-check only the 264 unexplained short-gap events. Do not count normal
+// daily maintenance, weekend closures, or holiday/long closures as missing M1 bars.
+// This measures M5 bucket coverage; it cannot reconstruct missing M1 OHLC.
+const m5Coverage = bucketBars(m5.rowsForComparison, best.m5TimestampConvention === 'bar-close');
+const unexplainedGaps = m1.classifiedGapDetails.filter(g => g.classification === 'unexplained_short_gap');
+const missingM1Minutes = [];
+for (const gap of unexplainedGaps) {
+  const fromKey = parseTime(gap.from).key;
+  for (let offset = 1; offset < gap.minutes; offset++) {
+    const key = fromKey + offset;
+    const bucket = Math.floor((key - (best.m5TimestampConvention === 'bar-close' ? 1 : 0)) / 5) * 5;
+    const coveringM5 = m5Coverage.get(bucket) || [];
+    missingM1Minutes.push({
+      missingMinute: new Date(key * 60000).toISOString(),
+      gapFrom: gap.from, gapTo: gap.to,
+      m5Bucket: new Date(bucket * 60000).toISOString(),
+      m5BarsInBucket: coveringM5.length,
+      classification: coveringM5.length === 1 ? 'M1_MISSING_M5_BUCKET_PRESENT' : coveringM5.length === 0 ? 'M1_MISSING_M5_BUCKET_ABSENT' : 'M1_MISSING_M5_BUCKET_AMBIGUOUS'
+    });
+  }
+}
+const m1MissingM5Coverage = {
+  unexplainedShortGapEvents: unexplainedGaps.length,
+  missingM1Minutes: missingM1Minutes.length,
+  withOneM5Bar: missingM1Minutes.filter(x => x.classification === 'M1_MISSING_M5_BUCKET_PRESENT').length,
+  withoutM5Bar: missingM1Minutes.filter(x => x.classification === 'M1_MISSING_M5_BUCKET_ABSENT').length,
+  ambiguousM5Buckets: missingM1Minutes.filter(x => x.classification === 'M1_MISSING_M5_BUCKET_AMBIGUOUS').length,
+  examples: missingM1Minutes.slice(0, 100),
+  interpretation: 'Only unexplained short gaps are counted. M5 coverage does not establish missing M1 OHLC or prove a no-trade minute; no bars are synthesized.'
+};
+
 const structuralFailures = [m1,m5].some(x => x.malformedRows || x.ohlcInvalidRows || x.negativeVolumeRows || x.nonMonotonicTransitions || x.duplicateTimestamps);
 const report = {
   status: structuralFailures ? 'AUDIT_FAILED_STRUCTURAL_DATA_ISSUES' : (mismatches.length || incompleteM1Buckets || missingM5Buckets ? 'AUDIT_COMPLETED_WITH_ALIGNMENT_WARNINGS' : 'AUDIT_PASSED'),
@@ -220,6 +251,7 @@ const report = {
     alternativeAlignments: alignments.map(({mismatches: _m, ...rest}) => ({...rest, aggregateMismatchBuckets:_m.length})),
     method: 'Tests bar-open and bar-close timestamp conventions independently for M1 and M5, then selects the alignment with the most complete matches. Aggregates first open, max high, min low, last close, and summed volume when present.'
   },
+  m1MissingM5Coverage,
   limitations: [
     'Daily maintenance and Friday-to-Sunday closures are classified from US Eastern timestamps. Holiday and shortened-session gaps remain unclassified because this audit does not embed a verified product-specific historical session calendar.',
     'Short gaps are not assumed to be no-trade intervals or provider errors; they remain unexplained until source trade/no-trade semantics or official session evidence is available.',

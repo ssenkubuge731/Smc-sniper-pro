@@ -34,11 +34,16 @@ function parseCsv(text) {
     const cells = split(lines[line]);
     const rawTime = (cells[ix[timeKey]] || '').trim();
     const nums = {};
+    let blankNumeric = false;
     for (const k of ['open', 'high', 'low', 'close', 'volume']) {
-      if (ix[k] !== undefined) nums[k] = Number((cells[ix[k]] || '').trim());
+      if (ix[k] !== undefined) {
+        const raw = (cells[ix[k]] || '').trim();
+        if (!raw) blankNumeric = true;
+        nums[k] = Number(raw);
+      }
     }
     const t = parseTime(rawTime);
-    if (!t || !['open','high','low','close'].every(k => Number.isFinite(nums[k]))) { malformed++; continue; }
+    if (!t || blankNumeric || !['open','high','low','close'].every(k => Number.isFinite(nums[k]))) { malformed++; continue; }
     if (nums.volume !== undefined && !Number.isFinite(nums.volume)) { malformed++; continue; }
     rows.push({ rawTime, ...t, ...nums, line });
   }
@@ -117,29 +122,47 @@ function audit(label, path, expectedMinutes) {
 
 const m1 = audit('M1', files.M1, 1);
 const m5 = audit('M5', files.M5, 5);
-const buckets = new Map();
-for (const r of m1.rowsForComparison) {
-  const bucket = Math.floor(r.key / 5) * 5;
-  if (!buckets.has(bucket)) buckets.set(bucket, []);
-  buckets.get(bucket).push(r);
+function bucketBars(rows, closeStamped) {
+  const map = new Map();
+  for (const r of rows) {
+    const key = Math.floor((r.key - (closeStamped ? 1 : 0)) / 5) * 5;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(r);
+  }
+  return map;
 }
-const m5ByBucket = new Map(m5.rowsForComparison.map(r => [Math.floor(r.key / 5) * 5, r]));
-let compared = 0, incompleteM1Buckets = 0, missingM5Buckets = 0, mismatches = [];
-for (const [bucket, bars] of buckets) {
-  if (bars.length !== 5 || new Set(bars.map(x => x.key)).size !== 5) { incompleteM1Buckets++; continue; }
-  const target = m5ByBucket.get(bucket);
-  if (!target) { missingM5Buckets++; continue; }
-  bars.sort((a,b)=>a.key-b.key);
-  const agg = {
-    open: bars[0].open, high: Math.max(...bars.map(x=>x.high)),
-    low: Math.min(...bars.map(x=>x.low)), close: bars.at(-1).close,
-    volume: bars.every(x=>x.volume !== undefined) ? bars.reduce((s,x)=>s+x.volume,0) : undefined
-  };
-  compared++;
-  const fields = ['open','high','low','close'].filter(k => Math.abs(agg[k] - target[k]) > EPS);
-  if (agg.volume !== undefined && target.volume !== undefined && Math.abs(agg.volume-target.volume) > EPS) fields.push('volume');
-  if (fields.length) mismatches.push({ bucket: new Date(bucket*60000).toISOString(), fields });
+const alignments = [];
+for (const m1CloseStamped of [false, true]) {
+  for (const m5CloseStamped of [false, true]) {
+    const groups = bucketBars(m1.rowsForComparison, m1CloseStamped);
+    const targets = bucketBars(m5.rowsForComparison, m5CloseStamped);
+    let complete = 0, matched = 0, incomplete = 0, missing = 0, mismatches = [];
+    for (const [bucket, bars] of groups) {
+      if (bars.length !== 5 || new Set(bars.map(x => x.key)).size !== 5) { incomplete++; continue; }
+      complete++;
+      const targetBars = targets.get(bucket) || [];
+      if (targetBars.length !== 1) { missing++; continue; }
+      const target = targetBars[0];
+      bars.sort((a,b)=>a.key-b.key);
+      const agg = {
+        open: bars[0].open, high: Math.max(...bars.map(x=>x.high)),
+        low: Math.min(...bars.map(x=>x.low)), close: bars.at(-1).close,
+        volume: bars.every(x=>x.volume !== undefined) ? bars.reduce((sum,x)=>sum+x.volume,0) : undefined
+      };
+      matched++;
+      const fields = ['open','high','low','close'].filter(k => Math.abs(agg[k] - target[k]) > EPS);
+      if (agg.volume !== undefined && target.volume !== undefined && Math.abs(agg.volume-target.volume) > EPS) fields.push('volume');
+      if (fields.length) mismatches.push({ bucket: new Date(bucket*60000).toISOString(), fields });
+    }
+    alignments.push({ m1TimestampConvention: m1CloseStamped ? 'bar-close' : 'bar-open', m5TimestampConvention: m5CloseStamped ? 'bar-close' : 'bar-open', completeM1Buckets: complete, matchedM5Buckets: matched, incompleteM1Buckets: incomplete, missingM5Buckets: missing, mismatches });
+  }
 }
+alignments.sort((a,b) => b.matchedM5Buckets-a.matchedM5Buckets || a.mismatches.length-b.mismatches.length);
+const best = alignments[0];
+const compared = best.matchedM5Buckets;
+const incompleteM1Buckets = best.incompleteM1Buckets;
+const missingM5Buckets = best.missingM5Buckets;
+const mismatches = best.mismatches;
 const structuralFailures = [m1,m5].some(x => x.malformedRows || x.ohlcInvalidRows || x.negativeVolumeRows || x.nonMonotonicTransitions || x.duplicateTimestamps);
 const report = {
   status: structuralFailures ? 'AUDIT_FAILED_STRUCTURAL_DATA_ISSUES' : (mismatches.length || incompleteM1Buckets || missingM5Buckets ? 'AUDIT_COMPLETED_WITH_ALIGNMENT_WARNINGS' : 'AUDIT_PASSED'),
@@ -149,10 +172,12 @@ const report = {
   noInterpolation: true, rawCsvPersisted: false, rawCsvUploaded: false,
   timeframeAudits: [((({rowsForComparison,...rest})=>rest)(m1)), ((({rowsForComparison,...rest})=>rest)(m5))],
   m1ToM5: {
+    selectedTimestampConvention: { M1: best.m1TimestampConvention, M5: best.m5TimestampConvention },
     completeM1BucketsCompared: compared, incompleteM1Buckets,
     completeM1BucketsWithoutM5: missingM5Buckets, aggregateMismatchBuckets: mismatches.length,
     mismatchExamples: mismatches.slice(0, 20),
-    method: 'Five consecutive M1 bars aggregated by 5-minute wall-clock bucket; compare first open, max high, min low, last close, and summed volume when present.'
+    alternativeAlignments: alignments.map(({mismatches: _m, ...rest}) => ({...rest, aggregateMismatchBuckets:_m.length})),
+    method: 'Tests bar-open and bar-close timestamp conventions independently for M1 and M5, then selects the alignment with the most complete matches. Aggregates first open, max high, min low, last close, and summed volume when present.'
   },
   limitations: [
     'Gap counts are descriptive only: maintenance breaks, weekends, holidays and provider omissions are not distinguished without an exchange calendar.',

@@ -79,7 +79,7 @@ function parseTime(s) {
 }
 
 function wallParts(stamp) {
-  const m = /^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})/.exec(stamp || '');
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(stamp || '');
   if (!m) return null;
   const [year, month, day, hour, minute] = m.slice(1).map(Number);
   return { year, month, day, hour, minute, weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay(), date: `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}` };

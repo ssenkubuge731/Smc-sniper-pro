@@ -153,6 +153,8 @@ function audit(label, path, expectedMinutes) {
     dstFallBackAmbiguousDuplicateLabels: dstAmbiguous.length,
     dstAmbiguousExamples: dstAmbiguous.slice(0, 5),
     positiveGaps: gaps.length,
+    gapClassificationCounts,
+    classifiedGapDetails: gaps,
     gapMinutes: { p50: percentile(.5), p90: percentile(.9), p99: percentile(.99), max: sortedGaps.at(-1) || 0 },
     gapExamples: gaps.slice(0, 10),
     rowsForComparison: rows

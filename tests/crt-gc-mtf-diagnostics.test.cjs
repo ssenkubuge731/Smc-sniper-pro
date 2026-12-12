@@ -11,11 +11,11 @@ assert.equal(aggregateD1(bars.slice(0,91)).candles.length,0);
 const h1=aggregateH1(bars);
 assert.equal(h1.candles.length,23);
 const ref={timestamp:0,high:130,low:90,open:100,close:105};
-const sweep={timestamp:86400000,high:131,low:100,open:120,close:125};
+const sweep={timestamp:86400000,high:120,low:89,open:100,close:100};
 const ltf=[
  {timestamp:172800000,open:95,high:100,low:89,close:96},
  {timestamp:172800000+3600000,open:96,high:102,low:95,close:101},
- {timestamp:172800000+7200000,open:101,high:103,low:100,close:102}
+ {timestamp:172800000+7200000,open:101,high:104,low:100,close:103}
 ];
 const result=scanRoute([ref,sweep],ltf,{htfMs:86400000,ltfMs:3600000,htfName:"D1",ltfName:"H1"});
 assert.equal(result.counts.htfSweepCandidates,1);

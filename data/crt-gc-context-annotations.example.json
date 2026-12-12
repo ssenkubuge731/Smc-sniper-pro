@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Human-reviewed context annotations for COMEX GC 2025 CRT TBS Model #1. Empty by default; never treat structural candidates as trades.",
+  "market": "COMEX GC futures",
+  "timezone": "America/New_York",
+  "timestamps": "Unix epoch milliseconds matching the replay report referenceTimestamp and sweepTimestamp fields.",
+  "annotations": [],
+  "requiredFields": {
+    "referenceTimestamp": "Epoch ms of selected H4 reference candle.",
+    "sweepTimestamp": "Epoch ms of immediately following H4 sweep/reclaim candle.",
+    "direction": "BUY or SELL.",
+    "htfTimeframe": "H4.",
+    "ltfTimeframe": "M15.",
+    "referenceCandleSelected": "true only when visually confirmed.",
+    "higherTimeframeDirectionAligned": "true only when HTF structure aligns with direction.",
+    "pullbackConfirmed": "true only when the pullback is visually confirmed.",
+    "pointOfInterestConfirmed": "true only when a whitelisted POI is confirmed.",
+    "pointOfInterestType": "OB, FVG, OHP, or OLP.",
+    "contextMssConfirmed": "true only when context MSS is visually confirmed.",
+    "evidence": "Five non-empty chart-evidence notes: referenceSelection, directionAndStructure, pullback, pointOfInterest, contextMss.",
+    "review": "status VERIFIED or REJECTED, reviewer, reviewedAt ISO timestamp."
+  },
+  "safety": "Missing, incomplete, rejected or mismatched annotations remain WAIT. DEMO MONITORING ONLY / NO ORDER EXECUTION / LIVE TRADING LOCKED."
+}

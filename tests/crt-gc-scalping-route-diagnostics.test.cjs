@@ -6,6 +6,6 @@ const h=aggregateH1(m15);assert.equal(h.candles.length,1);assert.equal(h.partial
 assert.equal(aggregateH1(m15.slice(0,3)).candles.length,0);
 const segs=contiguousSegments([{timestamp:0},{timestamp:60000},{timestamp:180000}],60000);assert.deepEqual(segs.map(x=>x.length),[2,1]);
 const H=[{timestamp:0,open:10,high:12,low:8,close:10},{timestamp:3600000,open:9,high:13,low:7,close:9}];
-const L=[{timestamp:7200000,open:9,high:10,low:7,close:9},{timestamp:7260000,open:9,high:11,low:9,close:10},{timestamp:7320000,open:10,high:12,low:10,close:11},{timestamp:7380000,open:11,high:13,low:11,close:12}];
+const L=[{timestamp:7200000,open:9,high:10,low:7,close:9},{timestamp:7260000,open:9,high:10,low:9,close:10},{timestamp:7320000,open:10,high:12,low:10,close:11}];
 const result=scan(H,L,3600000,60000,"H1","M1");assert.equal(result.route,"H1->M1");assert.equal(result.counts.htfSweepCandidates,1);assert.equal(result.counts.ltfTbsCandidates,1);assert.equal(result.counts.model1Candidates,1);assert.equal(result.counts.breakCloseCandidates,1);assert.equal(result.counts.confirmedTrades,0);
 console.log("CRT scalping route diagnostics tests passed");

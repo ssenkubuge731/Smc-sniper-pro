@@ -1,0 +1,166 @@
+import fs from 'node:fs';
+
+const files = {
+  M1: '/tmp/crt-gc/GC_2025_M1.csv',
+  M5: '/tmp/crt-gc/GC_2025_M5.csv'
+};
+const EPS = 1e-8;
+
+function parseCsv(text) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((x, i, a) => x.length || i < a.length - 1);
+  if (lines.length < 2) throw new Error('CSV has no data rows');
+  function split(line) {
+    const out = []; let cur = ''; let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (quoted && line[i + 1] === '"') { cur += '"'; i++; }
+        else quoted = !quoted;
+      } else if (ch === ',' && !quoted) { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    if (quoted) throw new Error('Malformed CSV: unterminated quote');
+    out.push(cur); return out;
+  }
+  const headers = split(lines[0]).map(x => x.trim().toLowerCase());
+  const ix = Object.fromEntries(headers.map((h, i) => [h, i]));
+  const timeKey = ['datetime_et', 'datetime', 'timestamp', 'date'].find(k => ix[k] !== undefined);
+  for (const k of ['open', 'high', 'low', 'close']) if (ix[k] === undefined) throw new Error('Missing required CSV column: ' + k);
+  if (!timeKey) throw new Error('Missing datetime/timestamp column');
+  const rows = [];
+  let malformed = 0;
+  for (let line = 1; line < lines.length; line++) {
+    if (!lines[line].trim()) continue;
+    const cells = split(lines[line]);
+    const rawTime = (cells[ix[timeKey]] || '').trim();
+    const nums = {};
+    for (const k of ['open', 'high', 'low', 'close', 'volume']) {
+      if (ix[k] !== undefined) nums[k] = Number((cells[ix[k]] || '').trim());
+    }
+    const t = parseTime(rawTime);
+    if (!t || !['open','high','low','close'].every(k => Number.isFinite(nums[k]))) { malformed++; continue; }
+    if (nums.volume !== undefined && !Number.isFinite(nums.volume)) { malformed++; continue; }
+    rows.push({ rawTime, ...t, ...nums, line });
+  }
+  return { headers, rows, malformed, timeKey };
+}
+
+// The source labels timestamps as US Eastern. If the CSV contains an explicit
+// UTC offset, honor it. Otherwise use local wall-clock components for ordering
+// and M1/M5 bucket comparison; fall-back repeated-hour ambiguity is reported.
+function parseTime(s) {
+  const explicit = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  let ms, key;
+  if (explicit) {
+    ms = Date.parse(s);
+    if (!Number.isFinite(ms)) return null;
+    const d = new Date(ms);
+    key = Math.floor(ms / 60000);
+    return { ms, key, local: d.toISOString(), explicitOffset: true };
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/.exec(s);
+  if (!m) {
+    ms = Date.parse(s);
+    if (!Number.isFinite(ms)) return null;
+    const d = new Date(ms);
+    return { ms, key: Math.floor(ms / 60000), local: s, explicitOffset: false };
+  }
+  const [, yy, mo, dd, hh, mm, ss='0', frac='0'] = m;
+  const parts = [Number(yy), Number(mo), Number(dd), Number(hh), Number(mm), Number(ss)];
+  ms = Date.UTC(parts[0], parts[1]-1, parts[2], parts[3], parts[4], parts[5], Number(('0.'+frac)*1000));
+  const d = new Date(ms);
+  if (d.getUTCFullYear() !== parts[0] || d.getUTCMonth() !== parts[1]-1 || d.getUTCDate() !== parts[2] || d.getUTCHours() !== parts[3] || d.getUTCMinutes() !== parts[4]) return null;
+  return { ms, key: Math.floor(ms / 60000), local: s, explicitOffset: false, y: parts[0], mo: parts[1], day: parts[2], hour: parts[3], minute: parts[4] };
+}
+
+function audit(label, path, expectedMinutes) {
+  const parsed = parseCsv(fs.readFileSync(path, 'utf8'));
+  const rows = parsed.rows;
+  const badOhlc = [], negativeVolume = [];
+  const exactCounts = new Map();
+  let nonMonotonic = 0, gaps = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.high + EPS < Math.max(r.open, r.close, r.low) || r.low - EPS > Math.min(r.open, r.close, r.high) || r.high + EPS < r.low) badOhlc.push(r.line);
+    if (r.volume !== undefined && r.volume < 0) negativeVolume.push(r.line);
+    exactCounts.set(r.rawTime, (exactCounts.get(r.rawTime) || 0) + 1);
+    if (i) {
+      const delta = r.key - rows[i-1].key;
+      if (delta <= 0) nonMonotonic++;
+      else if (delta > expectedMinutes) gaps.push({ minutes: delta, from: rows[i-1].rawTime, to: r.rawTime });
+    }
+  }
+  const dstAmbiguous = [];
+  let definiteDuplicates = 0;
+  for (const [stamp, count] of exactCounts) if (count > 1) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):/.exec(stamp);
+    const isFallBackHour = m && m[1] === '2025' && m[2] === '11' && m[3] === '02' && m[4] === '01';
+    if (isFallBackHour && !rows.find(r => r.rawTime === stamp)?.explicitOffset) dstAmbiguous.push({ timestamp: stamp, occurrences: count });
+    else definiteDuplicates += count - 1;
+  }
+  const sortedGaps = gaps.map(g => g.minutes).sort((a,b)=>a-b);
+  const percentile = p => sortedGaps.length ? sortedGaps[Math.min(sortedGaps.length-1, Math.floor((sortedGaps.length-1)*p))] : 0;
+  return {
+    timeframe: label, rows: rows.length, malformedRows: parsed.malformed,
+    headers: parsed.headers, timeColumn: parsed.timeKey,
+    firstTimestamp: rows[0]?.rawTime || null, lastTimestamp: rows.at(-1)?.rawTime || null,
+    ohlcInvalidRows: badOhlc.length, negativeVolumeRows: negativeVolume.length,
+    nonMonotonicTransitions: nonMonotonic, duplicateTimestamps: definiteDuplicates,
+    dstFallBackAmbiguousDuplicateLabels: dstAmbiguous.length,
+    dstAmbiguousExamples: dstAmbiguous.slice(0, 5),
+    positiveGaps: gaps.length,
+    gapMinutes: { p50: percentile(.5), p90: percentile(.9), p99: percentile(.99), max: sortedGaps.at(-1) || 0 },
+    gapExamples: gaps.slice(0, 10),
+    rowsForComparison: rows
+  };
+}
+
+const m1 = audit('M1', files.M1, 1);
+const m5 = audit('M5', files.M5, 5);
+const buckets = new Map();
+for (const r of m1.rowsForComparison) {
+  const bucket = Math.floor(r.key / 5) * 5;
+  if (!buckets.has(bucket)) buckets.set(bucket, []);
+  buckets.get(bucket).push(r);
+}
+const m5ByBucket = new Map(m5.rowsForComparison.map(r => [Math.floor(r.key / 5) * 5, r]));
+let compared = 0, incompleteM1Buckets = 0, missingM5Buckets = 0, mismatches = [];
+for (const [bucket, bars] of buckets) {
+  if (bars.length !== 5 || new Set(bars.map(x => x.key)).size !== 5) { incompleteM1Buckets++; continue; }
+  const target = m5ByBucket.get(bucket);
+  if (!target) { missingM5Buckets++; continue; }
+  bars.sort((a,b)=>a.key-b.key);
+  const agg = {
+    open: bars[0].open, high: Math.max(...bars.map(x=>x.high)),
+    low: Math.min(...bars.map(x=>x.low)), close: bars.at(-1).close,
+    volume: bars.every(x=>x.volume !== undefined) ? bars.reduce((s,x)=>s+x.volume,0) : undefined
+  };
+  compared++;
+  const fields = ['open','high','low','close'].filter(k => Math.abs(agg[k] - target[k]) > EPS);
+  if (agg.volume !== undefined && target.volume !== undefined && Math.abs(agg.volume-target.volume) > EPS) fields.push('volume');
+  if (fields.length) mismatches.push({ bucket: new Date(bucket*60000).toISOString(), fields });
+}
+const structuralFailures = [m1,m5].some(x => x.malformedRows || x.ohlcInvalidRows || x.negativeVolumeRows || x.nonMonotonicTransitions || x.duplicateTimestamps);
+const report = {
+  status: structuralFailures ? 'AUDIT_FAILED_STRUCTURAL_DATA_ISSUES' : (mismatches.length || incompleteM1Buckets || missingM5Buckets ? 'AUDIT_COMPLETED_WITH_ALIGNMENT_WARNINGS' : 'AUDIT_PASSED'),
+  market: 'COMEX GC continuous front-month intraday series (provider-described roll-adjusted)',
+  period: '2025-01-01 through 2025-12-31', sourceTimezone: 'US Eastern',
+  timestampPolicy: 'Explicit offsets honored; offset-free datetime_et compared as local wall-clock. Repeated 01:xx labels on 2025-11-02 are flagged as DST-ambiguous, not assumed corrupt.',
+  noInterpolation: true, rawCsvPersisted: false, rawCsvUploaded: false,
+  timeframeAudits: [((({rowsForComparison,...rest})=>rest)(m1)), ((({rowsForComparison,...rest})=>rest)(m5))],
+  m1ToM5: {
+    completeM1BucketsCompared: compared, incompleteM1Buckets,
+    completeM1BucketsWithoutM5: missingM5Buckets, aggregateMismatchBuckets: mismatches.length,
+    mismatchExamples: mismatches.slice(0, 20),
+    method: 'Five consecutive M1 bars aggregated by 5-minute wall-clock bucket; compare first open, max high, min low, last close, and summed volume when present.'
+  },
+  limitations: [
+    'Gap counts are descriptive only: maintenance breaks, weekends, holidays and provider omissions are not distinguished without an exchange calendar.',
+    'Offset-free local timestamps cannot uniquely distinguish both occurrences of the US Eastern fall-back hour; inspect provider timezone semantics before execution-level use.',
+    'M1/M5 consistency is a data integrity check, not proof of tradable raw-contract prices.',
+    'This audit does not calculate CRT signals, win rate, PnL, or execution quality.'
+  ]
+};
+fs.writeFileSync('crt-gc-m1-m5-data-audit.json', JSON.stringify(report, null, 2));
+console.log(JSON.stringify(report, null, 2));
+if (structuralFailures) process.exitCode = 2;

@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 
 const files = {
-  M1: '/tmp/crt-gc/GC_2025_M1.csv',
-  M5: '/tmp/crt-gc/GC_2025_M5.csv'
+  M1: process.env.CRT_GC_M1_CSV || '/tmp/crt-gc/GC_2025_M1.csv',
+  M5: process.env.CRT_GC_M5_CSV || '/tmp/crt-gc/GC_2025_M5.csv'
 };
 const EPS = 1e-8;
 
@@ -239,7 +239,7 @@ const structuralFailures = [m1,m5].some(x => x.malformedRows || x.ohlcInvalidRow
 const report = {
   status: structuralFailures ? 'AUDIT_FAILED_STRUCTURAL_DATA_ISSUES' : (mismatches.length || incompleteM1Buckets || missingM5Buckets ? 'AUDIT_COMPLETED_WITH_ALIGNMENT_WARNINGS' : 'AUDIT_PASSED'),
   market: 'COMEX GC continuous front-month intraday series (provider-described roll-adjusted)',
-  period: '2025-01-01 through 2025-12-31', sourceTimezone: 'US Eastern',
+  period: process.env.CRT_GC_PERIOD_LABEL || '2025-01-01 through 2025-12-31', sourceTimezone: 'US Eastern',
   timestampPolicy: 'Explicit offsets honored; offset-free datetime_et compared as local wall-clock. Repeated 01:xx labels on 2025-11-02 are flagged as DST-ambiguous, not assumed corrupt.',
   noInterpolation: true, rawCsvPersisted: false, rawCsvUploaded: false,
   timeframeAudits: [((({rowsForComparison,...rest})=>rest)(m1)), ((({rowsForComparison,...rest})=>rest)(m5))],

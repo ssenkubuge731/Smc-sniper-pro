@@ -7,7 +7,7 @@ assert.equal(aggregateH1(m15.slice(0,3)).candles.length,0);
 const segs=contiguousSegments([{timestamp:0},{timestamp:60000},{timestamp:180000}],60000);assert.deepEqual(segs.map(x=>x.length),[2,1]);
 // C1 range 8..12. C2 sweeps below 8 and closes strictly back inside.
 // The lower-timeframe series starts exactly at the C2 close.
-const H=[{timestamp:0,open:10,high:12,low:8,close:10},{timestamp:3600000,open:9,high:11,low:7,close:9}];
+const H=[{timestamp:0,open:10,high:12,low:8,close:10,timeframe:"H1"},{timestamp:3600000,open:9,high:11,low:7,close:9,timeframe:"H1"}];
 const L=[{timestamp:7200000,open:9,high:10,low:8.5,close:9.5},{timestamp:7260000,open:9.5,high:10,low:9,close:9.8}];
 const result=scan(H,L,3600000,60000,"H1","M1");
 assert.equal(result.route,"H1->M1");

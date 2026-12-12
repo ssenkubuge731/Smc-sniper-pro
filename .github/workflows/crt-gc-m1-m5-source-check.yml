@@ -110,11 +110,15 @@ jobs:
           fs.writeFileSync('crt-gc-m1-m5-source-check.json', JSON.stringify(report, null, 2));
           console.log(JSON.stringify(report, null, 2));
           NODE
-      - name: Audit timestamps, OHLC, duplicates, gaps, DST and M1-to-M5 consistency\n        run: node scripts/research/crt-gc-m1-m5-data-audit.mjs\n      - name: Upload metadata reports only (never raw market data)
+      - name: Audit timestamps, OHLC, duplicates, gaps, DST and M1-to-M5 consistency
+        run: node scripts/research/crt-gc-m1-m5-data-audit.mjs
+      - name: Upload metadata reports only (never raw market data)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: crt-gc-m1-m5-source-check
-          path: |\n            crt-gc-m1-m5-source-check.json\n            crt-gc-m1-m5-data-audit.json
+          path: |
+            crt-gc-m1-m5-source-check.json
+            crt-gc-m1-m5-data-audit.json
           if-no-files-found: warn
           retention-days: 14

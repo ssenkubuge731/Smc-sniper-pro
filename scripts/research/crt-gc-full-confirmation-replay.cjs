@@ -85,14 +85,14 @@ function resolveTrade(trade,bars,intervalMs){
   prev=c.timestamp;
  }
  const last=bars.filter(x=>x.timestamp>=start&&x.timestamp<deadline).sort((a,b)=>a.timestamp-b.timestamp).at(-1);
- if(last&&deadline<=bars.at(-1).timestamp+intervalMs){const rem=side==="BUY"?(last.close-trade.entry)/risk:(trade.entry-last.close)/risk;return {status:"TIME_EXPIRY",resultR:Number((realized+(partial?0.5:1)*rem).toFixed(6)),exitTimestamp:last.timestamp,exitPrice:last.close};}
+ if(last&&last.timestamp+intervalMs>=deadline){const rem=side==="BUY"?(last.close-trade.entry)/risk:(trade.entry-last.close)/risk;return {status:"TIME_EXPIRY",resultR:Number((realized+(partial?0.5:1)*rem).toFixed(6)),exitTimestamp:last.timestamp,exitPrice:last.close};}
  return {status:"OPEN_OR_END_OF_DATA",resultR:null,partialRealizedR:realized};
 }
 function summarize(items){const resolved=items.filter(x=>Number.isFinite(x.outcome?.resultR)),wins=resolved.filter(x=>x.outcome.resultR>0),losses=resolved.filter(x=>x.outcome.resultR<0),grossWin=wins.reduce((s,x)=>s+x.outcome.resultR,0),grossLoss=Math.abs(losses.reduce((s,x)=>s+x.outcome.resultR,0));return {setups:items.length,resolved:resolved.length,unresolved:items.length-resolved.length,wins:wins.length,losses:losses.length,winRatePct:resolved.length?Number((wins.length/resolved.length*100).toFixed(2)):null,expectancyR:resolved.length?Number((resolved.reduce((s,x)=>s+x.outcome.resultR,0)/resolved.length).toFixed(4)):null,profitFactor:resolved.length?(grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0):null,grossOnly:true,costsDeducted:false};}
 function replayRoute(htf,ltf,htfMs,ltfMs,name){
  const segments=contiguousSegments(ltf,ltfMs),setups=[],counts={sweepReclaims:0,mssDisplacement:0,poiRetests:0,confirmedSetups:0,sequenceGaps:0};
  for(let i=0;i<htf.length-1;i++){const c1=htf[i],c2=htf[i+1];if(c2.timestamp-c1.timestamp!==htfMs)continue;const side=classifySweep(c1,c2);if(!side)continue;counts.sweepReclaims++;
-  const close=c2.timestamp+htfMs;const seg=segments.find(s=>s.some(c=>c.timestamp>=close));if(!seg)continue;
+  const close=c2.timestamp+htfMs;const seg=segments.find(s=>s.some(c=>c.timestamp>=close));if(!seg||!seg.some(c=>c.timestamp===close))continue;
   const later=seg.filter(c=>c.timestamp>=close&&c.timestamp<close+CFG.setupWindowMs);
   if(!later.length)continue;
   const conf=findConfirmation(c1,c2,later,ltfMs);

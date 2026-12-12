@@ -110,6 +110,26 @@ function resolveTrade(trade,bars,intervalMs,hasLaterDataAfterSegment=false){
  if(last&&last.timestamp+intervalMs>=deadline){const rem=side==="BUY"?(last.close-trade.entry)/risk:(trade.entry-last.close)/risk;return {status:"TIME_EXPIRY",resultR:Number((realized+(partial?0.5:1)*rem).toFixed(6)),exitTimestamp:last.timestamp,exitPrice:last.close};}
  return {status:hasLaterDataAfterSegment?"DATA_GAP_UNRESOLVED":"OPEN_AT_PERIOD_END",resultR:null,partialRealizedR:realized};
 }
+function newYorkSession(timestamp){
+ const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date(timestamp));
+ const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+ const hour=Number(p.hour);
+ // User-defined CRT windows: Asia 20:00-00:00 ET; London 02:00-05:00 ET.
+ const session=hour>=20?"ASIA":hour>=2&&hour<5?"LONDON":"OTHER";
+ return {session,weekday:p.weekday,hourET:hour};
+}
+function buildAttribution(setups){
+ const groups=new Map();
+ for(const item of setups){
+  const t=newYorkSession(item.entryTimestamp);
+  for(const [dimension,key] of [["session",t.session],["direction",item.direction],["weekday",t.weekday],["session_direction",t.session+"_"+item.direction]]){
+   const id=dimension+":"+key;
+   if(!groups.has(id))groups.set(id,{dimension,key,items:[]});
+   groups.get(id).items.push(item);
+  }
+ }
+ return [...groups.values()].map(g=>({dimension:g.dimension,key:g.key,...summarize(g.items)})).sort((a,b)=>a.dimension.localeCompare(b.dimension)||a.key.localeCompare(b.key));
+}
 function summarize(items){const resolved=items.filter(x=>Number.isFinite(x.outcome?.resultR)),wins=resolved.filter(x=>x.outcome.resultR>0),losses=resolved.filter(x=>x.outcome.resultR<0),grossWin=wins.reduce((s,x)=>s+x.outcome.resultR,0),grossLoss=Math.abs(losses.reduce((s,x)=>s+x.outcome.resultR,0)),outcomeStatuses={};for(const x of items)outcomeStatuses[x.outcome.status]=(outcomeStatuses[x.outcome.status]||0)+1;const riskQualified=items.filter(x=>x.preflight==="PASS").length;return {setups:items.length,riskQualified,riskRejected:items.length-riskQualified,resolved:resolved.length,unresolved:items.length-resolved.length,outcomeStatuses,wins:wins.length,losses:losses.length,winRatePct:resolved.length?Number((wins.length/resolved.length*100).toFixed(2)):null,expectancyR:resolved.length?Number((resolved.reduce((s,x)=>s+x.outcome.resultR,0)/resolved.length).toFixed(4)):null,profitFactor:resolved.length?(grossLoss?Number((grossWin/grossLoss).toFixed(4)):grossWin?null:0):null,grossOnly:true,costsDeducted:false,metricsUseResolvedTradesOnly:true};}
 function replayRoute(htf,ltf,htfMs,ltfMs,name){
  const segments=contiguousSegments(ltf,ltfMs),setups=[],counts={sweepReclaims:0,mssDisplacement:0,poiRetests:0,confirmedSetups:0,sequenceGaps:0};
@@ -125,7 +145,7 @@ function replayRoute(htf,ltf,htfMs,ltfMs,name){
   counts.confirmedSetups++;
   for(const stop of conf.stops){const futureStart=lowerBound(ltf,stop.entryTimestamp+ltfMs),futureEnd=lowerBound(ltf,stop.entryTimestamp+CFG.maxTradeHours*HOUR),futureBars=ltf.slice(futureStart,futureEnd);const outcome=resolveTrade(stop,futureBars,ltfMs,false);setups.push({route:name,c1Timestamp:c1.timestamp,c2Timestamp:c2.timestamp,...stop,outcome});}
  }
- return {route:name,counts,stopModelSummaries:{structuralSwing:summarize(setups.filter(x=>x.stopModel==="STRUCTURAL_SWING")),c2SweepExtreme:summarize(setups.filter(x=>x.stopModel==="C2_SWEEP_EXTREME"))},setups};
+ return {route:name,counts,stopModelSummaries:{structuralSwing:summarize(setups.filter(x=>x.stopModel==="STRUCTURAL_SWING")),c2SweepExtreme:summarize(setups.filter(x=>x.stopModel==="C2_SWEEP_EXTREME"))},sessionAttribution:{structuralSwing:buildAttribution(setups.filter(x=>x.stopModel==="STRUCTURAL_SWING")),c2SweepExtreme:buildAttribution(setups.filter(x=>x.stopModel==="C2_SWEEP_EXTREME"))},setups};
 }
 function main(){
  const m15=parseCsv(fs.readFileSync(FILES.M15,"utf8")),m1=parseLower(FILES.M1,"M1"),m5=parseLower(FILES.M5,"M5"),h1=aggregateH1(m15);
@@ -135,4 +155,4 @@ function main(){
  console.log(JSON.stringify({report:REPORT,sourceRows:report.sourceRows,routes:routes.map(r=>({route:r.route,counts:r.counts,stopModelSummaries:r.stopModelSummaries}))},null,2));
 }
 if(require.main===module){try{main();}catch(e){console.error("CRT FULL CONFIRMATION REPLAY FAILED:",e.stack||e);process.exitCode=1;}}
-module.exports={CFG,classifySweep,pivotAt,latestPivot,isDisplacement,fvgAt,obBefore,findConfirmation,resolveTrade,summarize,replayRoute,lowerBound};
+module.exports={CFG,classifySweep,pivotAt,latestPivot,isDisplacement,fvgAt,obBefore,findConfirmation,resolveTrade,summarize,newYorkSession,buildAttribution,replayRoute,lowerBound};

@@ -254,15 +254,19 @@ for (const row of m1.rowsForComparison) {
 }
 const candidateRows = [];
 let candidateRemovedZeroVolumeFlatRows = 0;
-let candidatePatternGroups = 0;
-let nonCandidateDuplicateGroups = 0;
+const candidatePatternGroups = [...duplicateGroups.values()].filter(group => group.length === 2 &&
+  group.filter(x => x.volume === 0 && x.open === x.high && x.high === x.low && x.low === x.close).length === 1 &&
+  group.filter(x => x.volume > 0).length === 1).length;
+const nonCandidateDuplicateGroups = [...duplicateGroups.values()].filter(group => group.length > 1 &&
+  !(group.length === 2 &&
+    group.filter(x => x.volume === 0 && x.open === x.high && x.high === x.low && x.low === x.close).length === 1 &&
+    group.filter(x => x.volume > 0).length === 1)).length;
 for (const row of m1.rowsForComparison) {
   const group = duplicateGroups.get(row.rawTime);
   if (group.length <= 1) { candidateRows.push(row); continue; }
   const zeroFlat = group.filter(x => x.volume === 0 && x.open === x.high && x.high === x.low && x.low === x.close);
   const traded = group.filter(x => x.volume > 0);
   if (group.length === 2 && zeroFlat.length === 1 && traded.length === 1) {
-    candidatePatternGroups++;
     if (row === zeroFlat[0]) { candidateRemovedZeroVolumeFlatRows++; continue; }
   } else if (row === group[0]) {
     nonCandidateDuplicateGroups++;
@@ -272,7 +276,7 @@ for (const row of m1.rowsForComparison) {
 function evaluateM1Alignment(rows, m1CloseStamped, m5CloseStamped) {
   const groups = bucketBars(rows, m1CloseStamped);
   const targets = bucketBars(m5.rowsForComparison, m5CloseStamped);
-  let complete = 0, matched = 0, incomplete = 0, missing = 0, mismatches = 0;
+  let complete = 0, matched = 0, incomplete = 0, missing = 0, mismatches = 0, mismatchExamples = [];
   for (const [bucket, bars] of groups) {
     if (bars.length !== 5 || new Set(bars.map(x => x.key)).size !== 5) { incomplete++; continue; }
     complete++;
@@ -286,10 +290,14 @@ function evaluateM1Alignment(rows, m1CloseStamped, m5CloseStamped) {
       volume: bars.every(x=>x.volume !== undefined) ? bars.reduce((sum,x)=>sum+x.volume,0) : undefined
     };
     matched++;
-    if (['open','high','low','close'].some(k=>Math.abs(agg[k]-target[k])>EPS) ||
-        (agg.volume!==undefined && target.volume!==undefined && Math.abs(agg.volume-target.volume)>EPS)) mismatches++;
+    const fields = ['open','high','low','close'].filter(k=>Math.abs(agg[k]-target[k])>EPS);
+    if (agg.volume!==undefined && target.volume!==undefined && Math.abs(agg.volume-target.volume)>EPS) fields.push('volume');
+    if (fields.length) {
+      mismatches++;
+      if (mismatchExamples.length < 20) mismatchExamples.push({bucket:new Date(bucket*60000).toISOString(),fields,aggregate:agg,target:{open:target.open,high:target.high,low:target.low,close:target.close,volume:target.volume},m1Rows:bars.map(x=>({time:x.rawTime,open:x.open,high:x.high,low:x.low,close:x.close,volume:x.volume}))});
+    }
   }
-  return { completeM1Buckets:complete, matchedM5Buckets:matched, incompleteM1Buckets:incomplete, missingM5Buckets:missing, aggregateMismatchBuckets:mismatches };
+  return { completeM1Buckets:complete, matchedM5Buckets:matched, incompleteM1Buckets:incomplete, missingM5Buckets:missing, aggregateMismatchBuckets:mismatches, mismatchExamples };
 }
 const duplicateResolutionDiagnostics = {
   duplicateTimestampGroups: [...duplicateGroups.values()].filter(g=>g.length>1).length,

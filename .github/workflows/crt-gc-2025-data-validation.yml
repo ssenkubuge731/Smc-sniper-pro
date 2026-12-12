@@ -4,11 +4,14 @@ on:
   push:
     branches:
       - review/crt-gc-2025-data-connect-20261211
+      - review/crt-gc-model1-replay-20261212
     paths:
       - "data/GC_2025_M15.csv"
       - "data/GC_2025_H4_derived.csv"
       - "tests/crt-gc-2025-data-validation.cjs"
       - "scripts/derive-crt-gc-h4.cjs"
+      - "scripts/crt-gc-tbs-model1-replay.cjs"
+      - "tests/crt-gc-tbs-model1-replay.test.cjs"
       - ".github/workflows/crt-gc-2025-data-validation.yml"
   workflow_dispatch:
 
@@ -110,6 +113,13 @@ jobs:
             printf '%s\\n' '{"status":"WAIT_H4_REQUIRED","m15Downloaded":true,"h4Present":false,"fullCrossCheckExecuted":false,"requiredFile":"data/GC_2025_H4_derived.csv","note":"M15 source retrieval and structure check passed. Full H4-to-16x-M15 OHLCV validation has not run."}' > crt-gc-data-validation-status.json
             echo "::notice::M15 check passed; full H4 cross-check is waiting for data/GC_2025_H4_derived.csv."
           fi
+      - name: Run GC CRT replay unit tests
+        run: node tests/crt-gc-tbs-model1-replay.test.cjs
+      - name: Run GC-specific CRT Model 1 replay
+        env:
+          CRT_GC_MINIMUM_RR: "2"
+          CRT_GC_STOP_BUFFER_ATR_MULTIPLIER: "0"
+        run: node scripts/crt-gc-tbs-model1-replay.cjs
       - name: Upload source, downloaded data and reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -122,5 +132,6 @@ jobs:
             crt-gc-data-validation-status.json
             crt-gc-h4-derivation-report.json
             crt-gc-2025-data-validation.json
+            crt-gc-2025-model1-replay.json
           if-no-files-found: warn
           retention-days: 30

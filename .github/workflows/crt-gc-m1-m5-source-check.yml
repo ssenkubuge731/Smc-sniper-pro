@@ -1,6 +1,11 @@
 name: CRT GC M1 M5 source check (research only)
 
 on:
+  push:
+    branches:
+      - review/crt-gc-m1-m5-data-20261212
+    paths:
+      - ".github/workflows/crt-gc-m1-m5-source-check.yml"
   workflow_dispatch:
 
 permissions:

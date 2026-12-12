@@ -11,7 +11,7 @@ const TF_MS={M15:900000,H4:14400000};
 const STOP_BUFFER_ATR_MULTIPLIER=Number(process.env.CRT_GC_STOP_BUFFER_ATR_MULTIPLIER??"0");
 const MINIMUM_RR=Number(process.env.CRT_GC_MINIMUM_RR??"2");
 function finite(v,label){if(!Number.isFinite(v))throw new Error("Invalid "+label);}
-function easternWallClockToEpoch(value){
+function isAmbiguousEasternFallback(value){\n const m=/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):/.exec(value||"");if(!m)return false;const y=Number(m[1]),mo=Number(m[2]),day=Number(m[3]),hour=Number(m[4]);if(mo!==11||hour!==1)return false;const firstSunday=1+((7-new Date(Date.UTC(y,10,1)).getUTCDay())%7);return day===firstSunday;\n}\nfunction easternWallClockToEpoch(value){
  const [date,clock]=value.split(" "),[y,m,d]=date.split("-").map(Number),[h,min]=clock.split(":").map(Number);
  const target=Date.UTC(y,m-1,d,h,min),fmt=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
  let guess=target;
@@ -88,4 +88,4 @@ function main(){
  fs.writeFileSync(REPORT,JSON.stringify(report,null,2)+"\n");console.log(JSON.stringify({report:REPORT,counts:report.counts,summary:report.summary,waitReasons:report.waitReasons},null,2));
 }
 if(require.main===module){try{main();}catch(e){console.error("GC CRT REPLAY FAILED:",e.stack||e);process.exitCode=1;}}
-module.exports={easternWallClockToEpoch,parseCsv,deriveH4,loadAnnotations,scanCandidates,summarize};
+module.exports={easternWallClockToEpoch,isAmbiguousEasternFallback,parseCsv,deriveH4,loadAnnotations,scanCandidates,summarize};

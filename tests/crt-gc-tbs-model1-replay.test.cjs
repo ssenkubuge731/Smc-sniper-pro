@@ -1,0 +1,15 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {easternWallClockToEpoch,parseCsv,deriveH4,loadAnnotations,summarize}=require("../scripts/crt-gc-tbs-model1-replay.cjs");
+assert.equal(easternWallClockToEpoch("2025-01-15 18:00"),Date.parse("2025-01-15T23:00:00Z"));
+assert.equal(easternWallClockToEpoch("2025-07-15 18:00"),Date.parse("2025-07-15T22:00:00Z"));
+const rows=[];
+for(let i=0;i<16;i++){const mins=1080+i*15,day=1+Math.floor(mins/1440),clock=mins%1440,hh=String(Math.floor(clock/60)).padStart(2,"0"),mm=String(clock%60).padStart(2,"0");rows.push("2025-01-"+String(day).padStart(2,"0")+" "+hh+":"+mm+",100,102,99,101,10");}
+const parsed=parseCsv("datetime_et,open,high,low,close,volume\n"+rows.join("\n"));
+assert.equal(parsed.length,16);
+const derived=deriveH4(parsed);
+assert.equal(derived.h4.length,1);
+assert.deepEqual([derived.h4[0].open,derived.h4[0].high,derived.h4[0].low,derived.h4[0].close,derived.h4[0].volume],[100,102,99,101,160]);
+assert.equal(loadAnnotations("/tmp/crt-gc-no-annotations.json").size,0);
+assert.deepEqual(summarize([]),{resolvedTrades:0,openTrades:0,wins:0,losses:0,winRatePct:null,expectancyR:null,profitFactor:null,grossOnly:true,costsDeducted:false});
+console.log("GC CRT replay unit tests passed");

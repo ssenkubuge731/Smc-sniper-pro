@@ -85,6 +85,15 @@ function wallParts(stamp) {
   return { year, month, day, hour, minute, weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay(), date: `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}` };
 }
 
+function isEasternFallBackWallTime(stamp) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):/.exec(stamp || '');
+  if (!m) return false;
+  const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]), hour = Number(m[4]);
+  if (month !== 11 || hour !== 1) return false;
+  const firstSunday = 1 + ((7 - new Date(Date.UTC(year, 10, 1)).getUTCDay()) % 7);
+  return day === firstSunday;
+}
+
 function classifyGap(gap, expectedMinutes) {
   const from = wallParts(gap.from), to = wallParts(gap.to);
   if (from && to) {
@@ -123,7 +132,7 @@ function audit(label, path, expectedMinutes) {
       const delta = r.key - rows[i-1].key;
       if (delta <= 0) {
         const a = rows[i-1], b = r;
-        const fallBackPair = !a.explicitOffset && !b.explicitOffset && a.y === 2025 && b.y === 2025 && a.mo === 11 && b.mo === 11 && a.day === 2 && b.day === 2 && a.hour === 1 && b.hour === 1;
+        const fallBackPair = !a.explicitOffset && !b.explicitOffset && isEasternFallBackWallTime(a.rawTime) && isEasternFallBackWallTime(b.rawTime);
         if (fallBackPair) dstFallBackTransitions++; else nonMonotonic++;
       }
       else if (delta > expectedMinutes) gaps.push({ minutes: delta, from: rows[i-1].rawTime, to: r.rawTime });
@@ -133,7 +142,7 @@ function audit(label, path, expectedMinutes) {
   let definiteDuplicates = 0;
   for (const [stamp, count] of exactCounts) if (count > 1) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):/.exec(stamp);
-    const isFallBackHour = m && m[1] === '2025' && m[2] === '11' && m[3] === '02' && m[4] === '01';
+    const isFallBackHour = isEasternFallBackWallTime(stamp);
     if (isFallBackHour && !rows.find(r => r.rawTime === stamp)?.explicitOffset) dstAmbiguous.push({ timestamp: stamp, occurrences: count });
     else definiteDuplicates += count - 1;
   }

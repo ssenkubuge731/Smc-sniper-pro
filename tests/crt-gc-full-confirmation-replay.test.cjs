@@ -10,4 +10,6 @@ const trade={preflight:"PASS",direction:"BUY",entry:100,stopLoss:98,tp1:104,tp2:
 const stop=resolveTrade(trade,[c(60000,100,101,97,99)],60000);assert.equal(stop.status,"STOP_LOSS");assert.equal(stop.resultR,-1);
 const tp=resolveTrade(trade,[c(60000,102,105,101,104),c(120000,104,109,103,108)],60000);assert.equal(tp.status,"TP2");assert.equal(tp.resultR,3);
 const gap=resolveTrade(trade,[c(120000,100,101,99,100)],60000);assert.equal(gap.status,"DATA_GAP_UNRESOLVED");
+const gapAfterEntry=resolveTrade(trade,[c(60000,100,101,99,100),c(180000,100,101,99,100)],60000,true);assert.equal(gapAfterEntry.status,"DATA_GAP_UNRESOLVED");
+const periodEnd=resolveTrade(trade,[c(60000,100,101,99,100)],60000,false);assert.equal(periodEnd.status,"OPEN_AT_PERIOD_END");
 console.log("CRT full confirmation replay tests passed");

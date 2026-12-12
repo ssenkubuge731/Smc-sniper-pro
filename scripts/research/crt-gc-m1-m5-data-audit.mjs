@@ -219,7 +219,8 @@ const report = {
     method: 'Tests bar-open and bar-close timestamp conventions independently for M1 and M5, then selects the alignment with the most complete matches. Aggregates first open, max high, min low, last close, and summed volume when present.'
   },
   limitations: [
-    'Daily maintenance and Friday-to-Sunday closures are classified from US Eastern timestamps. Holiday and shortened-session gaps remain unclassified because this audit does not embed a verified product-specific historical session calendar.',\n    'Short gaps are not assumed to be no-trade intervals or provider errors; they remain unexplained until source trade/no-trade semantics or official session evidence is available.',
+    'Daily maintenance and Friday-to-Sunday closures are classified from US Eastern timestamps. Holiday and shortened-session gaps remain unclassified because this audit does not embed a verified product-specific historical session calendar.',
+    'Short gaps are not assumed to be no-trade intervals or provider errors; they remain unexplained until source trade/no-trade semantics or official session evidence is available.',
     'Offset-free local timestamps cannot uniquely distinguish both occurrences of the US Eastern fall-back hour; inspect provider timezone semantics before execution-level use.',
     'M1/M5 consistency is a data integrity check, not proof of tradable raw-contract prices.',
     'This audit does not calculate CRT signals, win rate, PnL, or execution quality.'

@@ -1,4 +1,4 @@
-name: CRT GC M1 M5 source check (research only)
+name: CRT GC M1 M5 source and integrity audit (research only)
 
 on:
   push:

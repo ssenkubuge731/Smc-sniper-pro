@@ -146,7 +146,7 @@ function audit(label, path, expectedMinutes) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):/.exec(stamp);
     const isFallBackHour = isEasternFallBackWallTime(stamp);
     if (isFallBackHour && !rows.find(r => r.rawTime === stamp)?.explicitOffset) dstAmbiguous.push({ timestamp: stamp, occurrences: count });
-    else { definiteDuplicates += count - 1; if (duplicateExamples.length < 100) duplicateExamples.push({ timestamp:stamp, occurrences:count, lines:rows.filter(r=>r.rawTime===stamp).map(r=>r.line) }); }
+    else { definiteDuplicates += count - 1; if (duplicateExamples.length < 100) duplicateExamples.push({ timestamp:stamp, occurrences:count, rows:rows.filter(r=>r.rawTime===stamp).map(r=>({line:r.line,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume})) }); }
   }
   for (const gap of gaps) gap.classification = classifyGap(gap, expectedMinutes);
   const gapClassificationCounts = Object.fromEntries(

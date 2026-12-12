@@ -6,6 +6,7 @@ on:
       - review/crt-gc-m1-m5-data-20261212
     paths:
       - ".github/workflows/crt-gc-m1-m5-source-check.yml"
+      - "scripts/research/crt-gc-m1-m5-data-audit.mjs"
   workflow_dispatch:
 
 permissions:

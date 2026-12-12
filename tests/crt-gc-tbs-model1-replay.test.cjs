@@ -39,4 +39,11 @@ assert.equal(gapScan.counts.htfSweepCandidates,0);
 assert.equal(gapScan.counts.trades,0);
 assert.equal(gapScan.waitReasons.H4_SEQUENCE_GAP,1);
 
+
+const riskScan=scanCandidates([{...ref,high:110},sweep],ltf,new Map());
+assert.equal(riskScan.counts.preflightRejectedCandidates,1);
+assert.equal(riskScan.counts.riskQualifiedCandidates,0);
+assert.equal(riskScan.candidates[0].preflightReason,"CRT_TBS_TARGETS_NOT_AHEAD");
+assert.equal(riskScan.counts.trades,0);
+
 console.log("GC CRT replay unit tests passed");

@@ -5,6 +5,7 @@ on:
       - review/ict-online-tester-render-20261205
       - review/ict-january-replay-optimization-20261206
       - review/ict-incremental-replay-engine-20261206
+      - fix/ict-stale-age-snapshot-20261212
   workflow_dispatch:
 jobs:
   replay:
@@ -18,6 +19,7 @@ jobs:
       - name: Run ICT PDF replay and data-quality regression tests
         run: |
           node --check ict-pdf-real-data-replay.js
+          node --test tests/ict-incremental-observation-engine.test.js
           node --test tests/ict-pdf-real-data-replay.test.js
           node --test tests/ict-pdf-historical-replay.test.js
           node --test tests/ict-pdf-model.test.js

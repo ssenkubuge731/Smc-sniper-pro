@@ -50,8 +50,11 @@ class IncrementalICTObservationEngine {
     for (const sequence of this.activeSequences) {
       this._advanceSequence(sequence, candle, index);
       this._syncEligibleSequence(sequence);
+      // A stale FVG is no longer eligible, but the setup must remain under
+      // lightweight monitoring until the sweep extreme is breached. Full
+      // recomputation still gives that structural invalidation precedence.
       if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
-          ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
+          sequence.setupLifecycle?.status === "INVALIDATED")) {
         nextActive.push(sequence);
       }
     }
@@ -250,20 +253,30 @@ class IncrementalICTObservationEngine {
     }
   }
 
+  _publicSequence(sequence) {
+    if (!sequence) return null;
+    const { structuralPivot, setupInvalidation, ...publicSequence } = sequence;
+    if (publicSequence.setupLifecycle?.status === "STALE" &&
+        Number.isInteger(publicSequence.fvg?.index) && this.candles.length) {
+      // Stale setups leave the active queue, but their reported age must keep
+      // matching causal full-history recomputation at every later checkpoint.
+      publicSequence.setupLifecycle = {
+        ...publicSequence.setupLifecycle,
+        ageBars: this.candles.length - 1 - publicSequence.fvg.index
+      };
+    }
+    return publicSequence;
+  }
+
   snapshot(options = {}) {
     if (options.compact === true) {
       // The PDF model needs only the newest eligible complete sequence.
       // Maintain this index on lifecycle transitions so every checkpoint is O(1),
       // rather than rescanning the entire historical setup list.
       const last = this.sequences[this.sequences.length - 1] || null;
-      const expose = (sequence) => {
-        if (!sequence) return null;
-        const { structuralPivot, setupInvalidation, ...publicSequence } = sequence;
-        return { ...publicSequence };
-      };
       return {
-        sequences: this.eligibleSequences.length ? [expose(this.eligibleSequences[this.eligibleSequences.length - 1])] : [],
-        latestSequence: expose(last),
+        sequences: this.eligibleSequences.length ? [this._publicSequence(this.eligibleSequences[this.eligibleSequences.length - 1])] : [],
+        latestSequence: this._publicSequence(last),
         work:{...this.work},
         error:this.lastError
       };
@@ -294,10 +307,7 @@ class IncrementalICTObservationEngine {
     )).map(p => ({ type:p.type, price:p.price, members:1, timestamps:[p.timestamp],
       confirmedAtIndex:p.confirmedAtIndex,
       label:p.type === "HIGH" ? "PRIOR_SWING_HIGH" : "PRIOR_SWING_LOW" }));
-    const sequences = this.sequences.map(s => {
-      const { structuralPivot, setupInvalidation, ...publicSequence } = s;
-      return { ...publicSequence };
-    });
+    const sequences = this.sequences.map(s => this._publicSequence(s));
     return {
       confirmedPivots:this.pivots.map(p => ({...p})),
       liquidityPools:clustered,

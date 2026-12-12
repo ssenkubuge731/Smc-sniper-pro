@@ -141,6 +141,7 @@ function audit(label, path, expectedMinutes) {
   }
   const dstAmbiguous = [];
   let definiteDuplicates = 0;
+  const duplicateExamples = [];
   for (const [stamp, count] of exactCounts) if (count > 1) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):/.exec(stamp);
     const isFallBackHour = isEasternFallBackWallTime(stamp);

@@ -17,7 +17,7 @@ assert.deepEqual(summarize([]),{resolvedTrades:0,openTrades:0,wins:0,losses:0,wi
 // human-verified HTF context gates.
 const {scanCandidates}=require("../scripts/crt-gc-tbs-model1-replay.cjs");
 const base=Date.parse("2025-01-02T00:00:00Z");
-const ref={timestamp:base,open:100,high:110,low:90,close:105,completed:true,timeframe:"H4"};
+const ref={timestamp:base,open:100,high:130,low:90,close:105,completed:true,timeframe:"H4"};
 const sweep={timestamp:base+4*3600000,open:100,high:109,low:89,close:100,completed:true,timeframe:"H4"};
 const ltf=[
  {timestamp:base+8*3600000,open:92,high:100,low:89,close:95,completed:true,timeframe:"M15"},

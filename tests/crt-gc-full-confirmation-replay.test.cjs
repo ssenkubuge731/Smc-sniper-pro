@@ -1,6 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 const {classifySweep,pivotAt,contiguousSegments,resolveTrade}=(()=>{const x=require("../scripts/research/crt-gc-full-confirmation-replay.cjs");return {...x,contiguousSegments:require("../scripts/research/crt-gc-scalping-route-diagnostics.cjs").contiguousSegments};})();
+const {classifyGcScheduledGap}=require("../scripts/research/crt-gc-session-calendar.cjs");
 const c=(timestamp,open,high,low,close)=>({timestamp,open,high,low,close});
 assert.equal(classifySweep(c(0,10,12,8,10),c(1,9,11,7,9)),"BUY");
 assert.equal(classifySweep(c(0,10,12,8,10),c(1,11,13,9,11)),"SELL");
@@ -14,4 +15,25 @@ const tp=resolveTrade(trade,[c(60000,102,105,101,104),c(120000,104,109,103,108)]
 const gap=resolveTrade(trade,[c(120000,100,101,99,100)],60000);assert.equal(gap.status,"DATA_GAP_UNRESOLVED");
 const gapAfterEntry=resolveTrade(trade,[c(60000,100,101,99,100),c(180000,100,101,99,100)],60000,true);assert.equal(gapAfterEntry.status,"DATA_GAP_UNRESOLVED");
 const periodEnd=resolveTrade(trade,[c(60000,100,101,99,100)],60000,false);assert.equal(periodEnd.status,"OPEN_AT_PERIOD_END");
+// Epochs below represent Eastern wall-clock timestamps on standard-time dates.
+const dailyFrom=Date.parse("2025-01-02T21:59:00Z"); // Thu 16:59 ET
+const dailyTo=Date.parse("2025-01-02T23:00:00Z"); // Thu 18:00 ET
+assert.equal(classifyGcScheduledGap(dailyFrom,dailyTo,60000),"DAILY_MAINTENANCE");
+const weekendFrom=Date.parse("2025-01-03T21:59:00Z"); // Fri 16:59 ET
+const weekendTo=Date.parse("2025-01-05T23:00:00Z"); // Sun 18:00 ET
+assert.equal(classifyGcScheduledGap(weekendFrom,weekendTo,60000),"WEEKEND_CLOSURE");
+const unknownFrom=Date.parse("2025-01-06T15:00:00Z");
+const unknownTo=Date.parse("2025-01-06T16:00:00Z");
+assert.equal(classifyGcScheduledGap(unknownFrom,unknownTo,60000),null);
+// A known maintenance closure resumes the replay; an unknown gap still blocks it.
+const afterMaintenance=resolveTrade(trade,[c(dailyTo,100,105,99,104),c(dailyTo+60000,104,109,103,108)],60000);
+assert.equal(afterMaintenance.status,"TP2");
+const afterUnknown=resolveTrade(trade,[c(unknownTo,100,105,99,104)],60000);
+assert.equal(afterUnknown.status,"DATA_GAP_UNRESOLVED");
+// If reopening opens through the stop, fill at the worse reopening open.
+const gapStopTrade={...trade,stopLoss:98};
+const reopenStop=resolveTrade(gapStopTrade,[c(dailyTo,95,97,94,96)],60000);
+assert.equal(reopenStop.status,"STOP_LOSS");
+assert.equal(reopenStop.exitPrice,95);
+assert.equal(reopenStop.resultR,-2.5);
 console.log("CRT full confirmation replay tests passed");

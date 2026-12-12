@@ -60,6 +60,7 @@ test("stale FVG lifecycle age advances in snapshots after leaving the active que
   );
   assert.ok(before, "expected the deterministic stale FVG sequence at prefix 197");
   assert.equal(before.setupLifecycle.ageBars, 28);
+  assert.equal(before.setupLifecycle.reason, "MAXIMUM_SETUP_AGE_EXCEEDED");
   engine.append(candles[198]);
   const after = engine.snapshot().sequences.find(sequence =>
     sequence.fvg?.index === 169 && sequence.setupLifecycle?.status === "STALE"

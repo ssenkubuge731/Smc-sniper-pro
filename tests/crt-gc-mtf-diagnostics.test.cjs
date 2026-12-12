@@ -1,25 +1,27 @@
 "use strict";
 const assert=require("node:assert/strict");
-const {aggregateH1,scanH4H1}=require("../scripts/crt-gc-mtf-diagnostics.cjs");
-const base=Date.parse("2025-01-02T00:00:00Z");
-const m15=Array.from({length:4},(_,i)=>({timestamp:base+i*900000,datetime_et:"2025-01-01 19:"+String(i*15).padStart(2,"0"),open:100+i,high:103+i,low:99+i,close:102+i,volume:5,completed:true,timeframe:"M15"}));
-const agg=aggregateH1(m15);
-assert.equal(agg.candles.length,1);
-assert.deepEqual([agg.candles[0].open,agg.candles[0].high,agg.candles[0].low,agg.candles[0].close,agg.candles[0].volume],[100,106,99,105,20]);
-assert.equal(aggregateH1(m15.slice(0,3)).candles.length,0);
-const ref={timestamp:base,open:100,high:130,low:90,close:105,completed:true,timeframe:"H4"};
-const sweep={timestamp:base+4*3600000,open:100,high:109,low:89,close:100,completed:true,timeframe:"H4"};
-const h1=[
- {timestamp:base+8*3600000,open:92,high:100,low:89,close:95,completed:true,timeframe:"H1"},
- {timestamp:base+9*3600000,open:95,high:100,low:94,close:99,completed:true,timeframe:"H1"},
- {timestamp:base+10*3600000,open:99,high:102,low:98,close:101,completed:true,timeframe:"H1"}
+const {aggregateH1,aggregateD1,scanRoute}=require("../scripts/crt-gc-mtf-diagnostics.cjs");
+const stamp=(d,h,m)=>d+" "+String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
+const day="2025-01-06",bars=[];
+for(let i=0;i<92;i++){const mins=18*60+i*15,dt=new Date(Date.UTC(2025,0,6,Math.floor(mins/60),mins%60));bars.push({datetime_et:dt.toISOString().slice(0,10)+" "+dt.toISOString().slice(11,16),timestamp:dt.getTime(),open:100+i,high:102+i,low:99+i,close:101+i,volume:2,completed:true,timeframe:"M15"});}
+const daily=aggregateD1(bars);
+assert.equal(daily.candles.length,1);
+assert.deepEqual([daily.candles[0].open,daily.candles[0].high,daily.candles[0].low,daily.candles[0].close,daily.candles[0].volume],[100,193,99,192,184]);
+assert.equal(aggregateD1(bars.slice(0,91)).candles.length,0);
+const h1=aggregateH1(bars);
+assert.equal(h1.candles.length,23);
+const ref={timestamp:0,high:130,low:90,open:100,close:105};
+const sweep={timestamp:86400000,high:131,low:100,open:120,close:125};
+const ltf=[
+ {timestamp:172800000,open:95,high:100,low:89,close:96},
+ {timestamp:172800000+3600000,open:96,high:102,low:95,close:101},
+ {timestamp:172800000+7200000,open:101,high:103,low:100,close:102}
 ];
-const result=scanH4H1([ref,sweep],h1);
+const result=scanRoute([ref,sweep],ltf,{htfMs:86400000,ltfMs:3600000,htfName:"D1",ltfName:"H1"});
 assert.equal(result.counts.htfSweepCandidates,1);
 assert.equal(result.counts.breakoutCloseCandidates,1);
 assert.equal(result.counts.contextVerified,0);
 assert.equal(result.counts.confirmedTrades,0);
-assert.equal(result.candidates[0].status,"WAIT_CONTEXT_VERIFICATION");
-const gap=scanH4H1([ref,{...sweep,timestamp:base+56*3600000}],h1);
-assert.equal(gap.waitReasons.H4_SEQUENCE_GAP,1);
-console.log("CRT multi-timeframe diagnostics tests passed");
+const gap=scanRoute([ref,{...sweep,timestamp:3*86400000}],ltf,{htfMs:86400000,ltfMs:3600000,htfName:"D1",ltfName:"H1"});
+assert.equal(gap.waitReasons.D1_SEQUENCE_GAP,1);
+console.log("CRT H4/H1/D1 route diagnostics tests passed");

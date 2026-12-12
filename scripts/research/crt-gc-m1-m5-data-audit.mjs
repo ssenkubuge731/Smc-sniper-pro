@@ -78,7 +78,7 @@ function audit(label, path, expectedMinutes) {
   const rows = parsed.rows;
   const badOhlc = [], negativeVolume = [];
   const exactCounts = new Map();
-  let nonMonotonic = 0, gaps = [];
+  let nonMonotonic = 0, dstFallBackTransitions = 0, gaps = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r.high + EPS < Math.max(r.open, r.close, r.low) || r.low - EPS > Math.min(r.open, r.close, r.high) || r.high + EPS < r.low) badOhlc.push(r.line);
@@ -86,7 +86,7 @@ function audit(label, path, expectedMinutes) {
     exactCounts.set(r.rawTime, (exactCounts.get(r.rawTime) || 0) + 1);
     if (i) {
       const delta = r.key - rows[i-1].key;
-      if (delta <= 0) nonMonotonic++;
+      if (delta <= 0) {\n        const a = rows[i-1], b = r;\n        const fallBackPair = !a.explicitOffset && !b.explicitOffset && a.y === 2025 && b.y === 2025 && a.mo === 11 && b.mo === 11 && a.day === 2 && b.day === 2 && a.hour === 1 && b.hour === 1;\n        if (fallBackPair) dstFallBackTransitions++; else nonMonotonic++;\n      }
       else if (delta > expectedMinutes) gaps.push({ minutes: delta, from: rows[i-1].rawTime, to: r.rawTime });
     }
   }
@@ -105,7 +105,7 @@ function audit(label, path, expectedMinutes) {
     headers: parsed.headers, timeColumn: parsed.timeKey,
     firstTimestamp: rows[0]?.rawTime || null, lastTimestamp: rows.at(-1)?.rawTime || null,
     ohlcInvalidRows: badOhlc.length, negativeVolumeRows: negativeVolume.length,
-    nonMonotonicTransitions: nonMonotonic, duplicateTimestamps: definiteDuplicates,
+    nonMonotonicTransitions: nonMonotonic, dstFallBackAmbiguousTransitions: dstFallBackTransitions, duplicateTimestamps: definiteDuplicates,
     dstFallBackAmbiguousDuplicateLabels: dstAmbiguous.length,
     dstAmbiguousExamples: dstAmbiguous.slice(0, 5),
     positiveGaps: gaps.length,

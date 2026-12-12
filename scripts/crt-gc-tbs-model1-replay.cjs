@@ -11,7 +11,15 @@ const TF_MS={M15:900000,H4:14400000};
 const STOP_BUFFER_ATR_MULTIPLIER=Number(process.env.CRT_GC_STOP_BUFFER_ATR_MULTIPLIER??"0");
 const MINIMUM_RR=Number(process.env.CRT_GC_MINIMUM_RR??"2");
 function finite(v,label){if(!Number.isFinite(v))throw new Error("Invalid "+label);}
-function isAmbiguousEasternFallback(value){\n const m=/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):/.exec(value||"");if(!m)return false;const y=Number(m[1]),mo=Number(m[2]),day=Number(m[3]),hour=Number(m[4]);if(mo!==11||hour!==1)return false;const firstSunday=1+((7-new Date(Date.UTC(y,10,1)).getUTCDay())%7);return day===firstSunday;\n}\nfunction easternWallClockToEpoch(value){
+function isAmbiguousEasternFallback(value){
+ const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):/.exec(value||"");
+ if(!m)return false;
+ const y=Number(m[1]),mo=Number(m[2]),day=Number(m[3]),hour=Number(m[4]);
+ if(mo!==11||hour!==1)return false;
+ const firstSunday=1+((7-new Date(Date.UTC(y,10,1)).getUTCDay())%7);
+ return day===firstSunday;
+}
+function easternWallClockToEpoch(value){
  const [date,clock]=value.split(" "),[y,m,d]=date.split("-").map(Number),[h,min]=clock.split(":").map(Number);
  const target=Date.UTC(y,m-1,d,h,min),fmt=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
  let guess=target;
@@ -25,7 +33,7 @@ function parseCsv(source){
  const headers=lines.shift().split(",").map(x=>x.trim()),ix=Object.fromEntries(headers.map((h,i)=>[h,i]));
  for(const k of ["datetime_et","open","high","low","close","volume"])if(ix[k]===undefined)throw new Error("Missing GC M15 column: "+k);
  const rows=lines.map((line,n)=>{const c=line.split(",");if(c.length!==headers.length)throw new Error("Malformed CSV row "+(n+2));
- const datetime_et=c[ix.datetime_et].trim();if(!/^2025-\d{2}-\d{2} \d{2}:\d{2}$/.test(datetime_et))throw new Error("Expected 2025 ET timestamp: "+datetime_et);
+ const datetime_et=c[ix.datetime_et].trim();if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(datetime_et))throw new Error("Expected YYYY-MM-DD ET timestamp: "+datetime_et);
  const r={datetime_et};for(const k of ["open","high","low","close","volume"]){r[k]=Number(c[ix[k]]);finite(r[k],k+" at "+datetime_et);}
  if(r.high<Math.max(r.open,r.close,r.low)||r.low>Math.min(r.open,r.close,r.high)||r.volume<0)throw new Error("Invalid GC OHLCV at "+datetime_et);
  r.timestamp=easternWallClockToEpoch(datetime_et);r.completed=true;r.timeframe="M15";return r;});

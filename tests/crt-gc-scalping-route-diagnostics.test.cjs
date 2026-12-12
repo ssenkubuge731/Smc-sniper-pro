@@ -7,5 +7,5 @@ assert.equal(aggregateH1(m15.slice(0,3)).candles.length,0);
 const segs=contiguousSegments([{timestamp:0},{timestamp:60000},{timestamp:180000}],60000);assert.deepEqual(segs.map(x=>x.length),[2,1]);
 const H=[{timestamp:0,open:10,high:12,low:8,close:10},{timestamp:3600000,open:9,high:11,low:7,close:9}];
 const L=[{timestamp:7200000,open:9,high:10,low:7,close:9},{timestamp:7260000,open:9,high:10,low:9,close:10},{timestamp:7320000,open:10,high:12,low:10,close:11}];
-const result=scan(H,L,3600000,60000,"H1","M1");assert.equal(result.route,"H1->M1");assert.equal(result.counts.htfSweepCandidates,1);assert.equal(result.counts.ltfTbsCandidates,1);assert.equal(result.counts.model1Candidates,1);assert.equal(result.counts.breakCloseCandidates,1);assert.equal(result.counts.confirmedTrades,0);
+const result=scan(H,L,3600000,60000,"H1","M1");assert.equal(result.route,"H1->M1");assert.equal(result.counts.htfSweepCandidates,1);assert.equal(result.counts.ltfTbsCandidates,1);assert.equal(result.counts.model1Candidates,1);assert.equal(result.counts.breakCloseCandidates,1);assert.equal(result.counts.contextVerified,null);assert.equal(result.counts.confirmedTrades,null);assert.equal(result.counts.contextVerification,"NOT_IMPLEMENTED");assert.equal(result.candidates[0].status,"STRUCTURAL_CANDIDATE_CONTEXT_NOT_EVALUATED");
 console.log("CRT scalping route diagnostics tests passed");

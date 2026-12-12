@@ -122,7 +122,7 @@ function audit(label, path, expectedMinutes) {
   const rows = parsed.rows;
   const badOhlc = [], negativeVolume = [];
   const exactCounts = new Map();
-  let nonMonotonic = 0, dstFallBackTransitions = 0, gaps = [];
+  let nonMonotonic = 0, dstFallBackTransitions = 0, gaps = [], nonMonotonicExamples = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r.high + EPS < Math.max(r.open, r.close, r.low) || r.low - EPS > Math.min(r.open, r.close, r.high) || r.high + EPS < r.low) badOhlc.push(r.line);
@@ -133,7 +133,8 @@ function audit(label, path, expectedMinutes) {
       if (delta <= 0) {
         const a = rows[i-1], b = r;
         const fallBackPair = !a.explicitOffset && !b.explicitOffset && isEasternFallBackWallTime(a.rawTime) && isEasternFallBackWallTime(b.rawTime);
-        if (fallBackPair) dstFallBackTransitions++; else nonMonotonic++;
+        if (fallBackPair) dstFallBackTransitions++;
+        else { nonMonotonic++; if (nonMonotonicExamples.length < 100) nonMonotonicExamples.push({ from:a.rawTime, to:b.rawTime, fromLine:a.line, toLine:b.line, deltaMinutes:delta }); }
       }
       else if (delta > expectedMinutes) gaps.push({ minutes: delta, from: rows[i-1].rawTime, to: r.rawTime });
     }
@@ -144,7 +145,7 @@ function audit(label, path, expectedMinutes) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):/.exec(stamp);
     const isFallBackHour = isEasternFallBackWallTime(stamp);
     if (isFallBackHour && !rows.find(r => r.rawTime === stamp)?.explicitOffset) dstAmbiguous.push({ timestamp: stamp, occurrences: count });
-    else definiteDuplicates += count - 1;
+    else { definiteDuplicates += count - 1; if (duplicateExamples.length < 100) duplicateExamples.push({ timestamp:stamp, occurrences:count, lines:rows.filter(r=>r.rawTime===stamp).map(r=>r.line) }); }
   }
   for (const gap of gaps) gap.classification = classifyGap(gap, expectedMinutes);
   const gapClassificationCounts = Object.fromEntries(
@@ -158,7 +159,7 @@ function audit(label, path, expectedMinutes) {
     headers: parsed.headers, timeColumn: parsed.timeKey,
     firstTimestamp: rows[0]?.rawTime || null, lastTimestamp: rows.at(-1)?.rawTime || null,
     ohlcInvalidRows: badOhlc.length, negativeVolumeRows: negativeVolume.length,
-    nonMonotonicTransitions: nonMonotonic, dstFallBackAmbiguousTransitions: dstFallBackTransitions, duplicateTimestamps: definiteDuplicates,
+    nonMonotonicTransitions: nonMonotonic, nonMonotonicExamples, dstFallBackAmbiguousTransitions: dstFallBackTransitions, duplicateTimestamps: definiteDuplicates, duplicateExamples,
     dstFallBackAmbiguousDuplicateLabels: dstAmbiguous.length,
     dstAmbiguousExamples: dstAmbiguous.slice(0, 5),
     positiveGaps: gaps.length,

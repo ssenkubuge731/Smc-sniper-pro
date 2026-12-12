@@ -26,13 +26,15 @@ const unknownFrom=Date.parse("2025-01-06T15:00:00Z");
 const unknownTo=Date.parse("2025-01-06T16:00:00Z");
 assert.equal(classifyGcScheduledGap(unknownFrom,unknownTo,60000),null);
 // A known maintenance closure resumes the replay; an unknown gap still blocks it.
-const afterMaintenance=resolveTrade(trade,[c(dailyTo,100,105,99,104),c(dailyTo+60000,104,109,103,108)],60000);
+const closureTrade={...trade,entryTimestamp:dailyFrom};
+const afterMaintenance=resolveTrade(closureTrade,[c(dailyTo,100,105,99,104),c(dailyTo+60000,104,109,103,108)],60000);
 assert.equal(afterMaintenance.status,"TP2");
-const afterUnknown=resolveTrade(trade,[c(unknownTo,100,105,99,104)],60000);
+const unknownTrade={...trade,entryTimestamp:unknownFrom};
+const afterUnknown=resolveTrade(unknownTrade,[c(unknownTo,100,105,99,104)],60000);
 assert.equal(afterUnknown.status,"DATA_GAP_UNRESOLVED");
 // If reopening opens through the stop, fill at the worse reopening open.
 const gapStopTrade={...trade,stopLoss:98};
-const reopenStop=resolveTrade(gapStopTrade,[c(dailyTo,95,97,94,96)],60000);
+const reopenStop=resolveTrade({...gapStopTrade,entryTimestamp:dailyFrom},[c(dailyTo,95,97,94,96)],60000);
 assert.equal(reopenStop.status,"STOP_LOSS");
 assert.equal(reopenStop.exitPrice,95);
 assert.equal(reopenStop.resultR,-2.5);

@@ -67,7 +67,7 @@ jobs:
               ticket = await ask('&c=' + encodeURIComponent(ticket.pow.c) + '&n=' + n);
             }
             if (!ticket.url) throw new Error(`${label}: no download URL returned`);
-            const url = new URL('/' + String(ticket.url).replace(/^\//, ''), base).href;
+            const url = new URL(String(ticket.url), base).href;
             const response = await fetch(url, { headers: { ...common, accept: 'text/csv,application/octet-stream,*/*' } });
             if (!response.ok) throw new Error(`${label} CSV HTTP ${response.status}`);
             const bytes = Buffer.from(await response.arrayBuffer());

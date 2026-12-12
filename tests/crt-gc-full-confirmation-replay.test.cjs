@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-const {classifySweep,pivotAt,contiguousSegments,resolveTrade}=(()=>{const x=require("../scripts/research/crt-gc-full-confirmation-replay.cjs");return {...x,contiguousSegments:require("../scripts/research/crt-gc-scalping-route-diagnostics.cjs").contiguousSegments};})();
+const {classifySweep,pivotAt,contiguousSegments,resolveTrade,newYorkSession,buildAttribution}=(()=>{const x=require("../scripts/research/crt-gc-full-confirmation-replay.cjs");return {...x,contiguousSegments:require("../scripts/research/crt-gc-scalping-route-diagnostics.cjs").contiguousSegments};})();
 const {classifyGcScheduledGap}=require("../scripts/research/crt-gc-session-calendar.cjs");
 const c=(timestamp,open,high,low,close)=>({timestamp,open,high,low,close});
 assert.equal(classifySweep(c(0,10,12,8,10),c(1,9,11,7,9)),"BUY");
@@ -38,4 +38,13 @@ const reopenStop=resolveTrade({...gapStopTrade,entryTimestamp:dailyFrom},[c(dail
 assert.equal(reopenStop.status,"STOP_LOSS");
 assert.equal(reopenStop.exitPrice,95);
 assert.equal(reopenStop.resultR,-2.5);
+// Session attribution uses New York wall-clock time, including DST handling.
+assert.equal(newYorkSession(Date.parse("2025-01-06T01:00:00Z")).session,"ASIA"); // Sun 20:00 ET
+assert.equal(newYorkSession(Date.parse("2025-01-06T08:00:00Z")).session,"LONDON"); // Mon 03:00 ET
+const attributed=buildAttribution([
+ {entryTimestamp:Date.parse("2025-01-06T08:00:00Z"),direction:"BUY",stopModel:"STRUCTURAL_SWING",preflight:"PASS",outcome:{status:"TP2",resultR:2}},
+ {entryTimestamp:Date.parse("2025-01-06T09:00:00Z"),direction:"SELL",stopModel:"STRUCTURAL_SWING",preflight:"PASS",outcome:{status:"STOP_LOSS",resultR:-1}}
+]);
+assert.equal(attributed.find(x=>x.dimension==="session"&&x.key==="LONDON").resolved,2);
+assert.equal(attributed.find(x=>x.dimension==="direction"&&x.key==="BUY").wins,1);
 console.log("CRT full confirmation replay tests passed");

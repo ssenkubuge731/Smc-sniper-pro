@@ -9,14 +9,14 @@ const segs=contiguousSegments([{timestamp:0},{timestamp:60000},{timestamp:180000
 // The lower-timeframe series starts exactly at the C2 close.
 const H=[{timestamp:0,open:10,high:12,low:8,close:10,timeframe:"H1"},{timestamp:3600000,open:9,high:11,low:7,close:9,timeframe:"H1"}];
 const L=[{timestamp:7200000,open:9,high:10,low:8.5,close:9.5},{timestamp:7260000,open:9.5,high:10,low:9,close:9.8}];
-const result=scan(H,L,3600000,60000,"H1","M1");
+const result=scan(H,L,3600000,60000,"H1->M1");
 assert.equal(result.route,"H1->M1");
 assert.equal(result.counts.c1C2Pairs,1);
 assert.equal(result.counts.contextVerified,1);
 assert.equal(result.counts.ltfBarsAvailable,1);
 assert.equal(result.counts.confirmedMechanicalSetups,0);
 assert.equal(result.candidates[0].status,"INSUFFICIENT_POST_SWEEP_BARS");
-const noExactStart=scan(H,L.slice(1),3600000,60000,"H1","M1");
+const noExactStart=scan(H,L.slice(1),3600000,60000,"H1->M1");
 assert.equal(noExactStart.counts.contextVerified,1);
 assert.equal(noExactStart.counts.ltfBarsAvailable,0);
 assert.equal(noExactStart.candidates[0].status,"NO_EXACT_LTF_START_BAR");

@@ -78,6 +78,36 @@ function parseTime(s) {
   return { ms, key: Math.floor(ms / 60000), local: s, explicitOffset: false, y: parts[0], mo: parts[1], day: parts[2], hour: parts[3], minute: parts[4] };
 }
 
+function wallParts(stamp) {
+  const m = /^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})/.exec(stamp || '');
+  if (!m) return null;
+  const [year, month, day, hour, minute] = m.slice(1).map(Number);
+  return { year, month, day, hour, minute, weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay(), date: `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}` };
+}
+
+function classifyGap(gap, expectedMinutes) {
+  const from = wallParts(gap.from), to = wallParts(gap.to);
+  if (from && to) {
+    if (from.date === to.date && from.hour === 16 && to.hour === 18 && to.minute === 0) {
+      return 'daily_maintenance_break';
+    }
+    if (from.weekday === 5 && to.weekday === 0) return 'weekend_closure';
+  }
+  if (gap.minutes <= Math.max(expectedMinutes * 5, expectedMinutes + 1)) return 'unexplained_short_gap';
+  return 'unclassified_long_gap';
+}
+
+// Guard the calendar classifier against accidental over-classification.
+const gapClassifierChecks = [
+  [{ minutes: 61, from: '2025-01-02 16:59', to: '2025-01-02 18:00' }, 1, 'daily_maintenance_break'],
+  [{ minutes: 2941, from: '2025-01-03 16:59', to: '2025-01-05 18:00' }, 1, 'weekend_closure'],
+  [{ minutes: 2, from: '2025-01-02 23:42', to: '2025-01-02 23:44' }, 1, 'unexplained_short_gap'],
+  [{ minutes: 120, from: '2025-01-06 10:00', to: '2025-01-06 12:00' }, 1, 'unclassified_long_gap']
+];
+for (const [gap, interval, expected] of gapClassifierChecks) {
+  if (classifyGap(gap, interval) !== expected) throw new Error('Gap classifier self-check failed for ' + expected);
+}
+
 function audit(label, path, expectedMinutes) {
   const parsed = parseCsv(fs.readFileSync(path, 'utf8'));
   const rows = parsed.rows;
@@ -107,6 +137,11 @@ function audit(label, path, expectedMinutes) {
     if (isFallBackHour && !rows.find(r => r.rawTime === stamp)?.explicitOffset) dstAmbiguous.push({ timestamp: stamp, occurrences: count });
     else definiteDuplicates += count - 1;
   }
+  for (const gap of gaps) gap.classification = classifyGap(gap, expectedMinutes);
+  const gapClassificationCounts = Object.fromEntries(
+    ['daily_maintenance_break', 'weekend_closure', 'unexplained_short_gap', 'unclassified_long_gap']
+      .map(category => [category, gaps.filter(g => g.classification === category).length])
+  );
   const sortedGaps = gaps.map(g => g.minutes).sort((a,b)=>a-b);
   const percentile = p => sortedGaps.length ? sortedGaps[Math.min(sortedGaps.length-1, Math.floor((sortedGaps.length-1)*p))] : 0;
   return {
@@ -184,7 +219,7 @@ const report = {
     method: 'Tests bar-open and bar-close timestamp conventions independently for M1 and M5, then selects the alignment with the most complete matches. Aggregates first open, max high, min low, last close, and summed volume when present.'
   },
   limitations: [
-    'Gap counts are descriptive only: maintenance breaks, weekends, holidays and provider omissions are not distinguished without an exchange calendar.',
+    'Daily maintenance and Friday-to-Sunday closures are classified from US Eastern timestamps. Holiday and shortened-session gaps remain unclassified because this audit does not embed a verified product-specific historical session calendar.',\n    'Short gaps are not assumed to be no-trade intervals or provider errors; they remain unexplained until source trade/no-trade semantics or official session evidence is available.',
     'Offset-free local timestamps cannot uniquely distinguish both occurrences of the US Eastern fall-back hour; inspect provider timezone semantics before execution-level use.',
     'M1/M5 consistency is a data integrity check, not proof of tradable raw-contract prices.',
     'This audit does not calculate CRT signals, win rate, PnL, or execution quality.'

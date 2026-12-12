@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-const {aggregateH1,contiguousSegments,scan}=require("../scripts/research/crt-gc-scalping-route-diagnostics.mjs");
+const {aggregateH1,contiguousSegments,scan}=require("../scripts/research/crt-gc-scalping-route-diagnostics.cjs");
 const m15=Array.from({length:4},(_,i)=>({timestamp:Date.UTC(2025,0,2,10)+i*900000,datetime_et:"2025-01-02 10:"+String(i*15).padStart(2,"0"),open:10+i,high:12+i,low:9+i,close:11+i,volume:1}));
 const h=aggregateH1(m15);assert.equal(h.candles.length,1);assert.equal(h.partialHours,0);assert.equal(h.candles[0].open,10);assert.equal(h.candles[0].close,14);
 assert.equal(aggregateH1(m15.slice(0,3)).candles.length,0);

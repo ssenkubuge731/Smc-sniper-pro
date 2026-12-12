@@ -204,6 +204,34 @@ const compared = best.matchedM5Buckets;
 const incompleteM1Buckets = best.incompleteM1Buckets;
 const missingM5Buckets = best.missingM5Buckets;
 const mismatches = best.mismatches;
+// Diagnose each missing M1 timestamp against the independently downloaded M5 series.
+// A covering M5 candle is corroboration that the 5-minute bucket has data, but it
+// cannot reconstruct the missing M1 OHLC or prove that the minute had no trades.
+const m5Coverage = bucketBars(m5.rowsForComparison, best.m5TimestampConvention === 'bar-close');
+const missingM1Minutes = [];
+for (let i = 1; i < m1.rowsForComparison.length; i++) {
+  const previous = m1.rowsForComparison[i - 1], next = m1.rowsForComparison[i];
+  for (let key = previous.key + 1; key < next.key; key++) {
+    const bucket = Math.floor((key - (best.m1TimestampConvention === 'bar-close' ? 1 : 0)) / 5) * 5;
+    const coveringM5 = m5Coverage.get(bucket) || [];
+    missingM1Minutes.push({
+      missingMinute: new Date(key * 60000).toISOString(),
+      previousM1: previous.rawTime, nextM1: next.rawTime,
+      m5Bucket: new Date(bucket * 60000).toISOString(),
+      m5BarsInBucket: coveringM5.length,
+      classification: coveringM5.length === 1 ? 'M1_MISSING_M5_BUCKET_PRESENT' : coveringM5.length === 0 ? 'M1_MISSING_M5_BUCKET_ABSENT' : 'M1_MISSING_M5_BUCKET_AMBIGUOUS'
+    });
+  }
+}
+const m1MissingM5Coverage = {
+  missingM1Minutes: missingM1Minutes.length,
+  withOneM5Bar: missingM1Minutes.filter(x => x.classification === 'M1_MISSING_M5_BUCKET_PRESENT').length,
+  withoutM5Bar: missingM1Minutes.filter(x => x.classification === 'M1_MISSING_M5_BUCKET_ABSENT').length,
+  ambiguousM5Buckets: missingM1Minutes.filter(x => x.classification === 'M1_MISSING_M5_BUCKET_AMBIGUOUS').length,
+  examples: missingM1Minutes.slice(0, 100),
+  interpretation: 'M5 coverage does not establish the missing M1 candle OHLC or prove a no-trade minute; no bars are synthesized.'
+};
+
 const structuralFailures = [m1,m5].some(x => x.malformedRows || x.ohlcInvalidRows || x.negativeVolumeRows || x.nonMonotonicTransitions || x.duplicateTimestamps);
 const report = {
   status: structuralFailures ? 'AUDIT_FAILED_STRUCTURAL_DATA_ISSUES' : (mismatches.length || incompleteM1Buckets || missingM5Buckets ? 'AUDIT_COMPLETED_WITH_ALIGNMENT_WARNINGS' : 'AUDIT_PASSED'),
@@ -220,6 +248,7 @@ const report = {
     alternativeAlignments: alignments.map(({mismatches: _m, ...rest}) => ({...rest, aggregateMismatchBuckets:_m.length})),
     method: 'Tests bar-open and bar-close timestamp conventions independently for M1 and M5, then selects the alignment with the most complete matches. Aggregates first open, max high, min low, last close, and summed volume when present.'
   },
+  m1MissingM5Coverage,
   limitations: [
     'Daily maintenance and Friday-to-Sunday closures are classified from US Eastern timestamps. Holiday and shortened-session gaps remain unclassified because this audit does not embed a verified product-specific historical session calendar.',
     'Short gaps are not assumed to be no-trade intervals or provider errors; they remain unexplained until source trade/no-trade semantics or official session evidence is available.',

@@ -9,6 +9,7 @@ on:
       - "scripts/research/crt-gc-m1-m5-data-audit.mjs"
       - "scripts/research/crt-gc-scalping-route-diagnostics.cjs"
       - "scripts/research/crt-gc-full-confirmation-replay.cjs"
+      - "scripts/research/crt-gc-session-calendar.cjs"
       - "tests/crt-gc-full-confirmation-replay.test.cjs"
       - "tests/crt-gc-scalping-route-diagnostics.test.cjs"
       - "scripts/crt-gc-tbs-model1-replay.cjs"

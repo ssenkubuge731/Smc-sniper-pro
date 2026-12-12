@@ -27,7 +27,7 @@ const unknownTo=Date.parse("2025-01-06T16:00:00Z");
 assert.equal(classifyGcScheduledGap(unknownFrom,unknownTo,60000),null);
 // A known maintenance closure resumes the replay; an unknown gap still blocks it.
 const closureTrade={...trade,entryTimestamp:dailyFrom};
-const afterMaintenance=resolveTrade(closureTrade,[c(dailyTo,100,105,99,104),c(dailyTo+60000,104,109,103,108)],60000);
+const afterMaintenance=resolveTrade(closureTrade,[c(dailyTo,102,105,101,104),c(dailyTo+60000,104,109,103,108)],60000);
 assert.equal(afterMaintenance.status,"TP2");
 const unknownTrade={...trade,entryTimestamp:unknownFrom};
 const afterUnknown=resolveTrade(unknownTrade,[c(unknownTo,100,105,99,104)],60000);

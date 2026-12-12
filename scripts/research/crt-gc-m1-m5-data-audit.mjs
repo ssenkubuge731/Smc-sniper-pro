@@ -246,6 +246,61 @@ const m1MissingM5Coverage = {
   interpretation: 'Only unexplained short gaps are counted. M5 coverage does not establish missing M1 OHLC or prove a no-trade minute; no bars are synthesized.'
 };
 
+
+const duplicateGroups = new Map();
+for (const row of m1.rowsForComparison) {
+  if (!duplicateGroups.has(row.rawTime)) duplicateGroups.set(row.rawTime, []);
+  duplicateGroups.get(row.rawTime).push(row);
+}
+const candidateRows = [];
+let candidateRemovedZeroVolumeFlatRows = 0;
+let candidatePatternGroups = 0;
+let nonCandidateDuplicateGroups = 0;
+for (const row of m1.rowsForComparison) {
+  const group = duplicateGroups.get(row.rawTime);
+  if (group.length <= 1) { candidateRows.push(row); continue; }
+  const zeroFlat = group.filter(x => x.volume === 0 && x.open === x.high && x.high === x.low && x.low === x.close);
+  const traded = group.filter(x => x.volume > 0);
+  if (group.length === 2 && zeroFlat.length === 1 && traded.length === 1) {
+    candidatePatternGroups++;
+    if (row === zeroFlat[0]) { candidateRemovedZeroVolumeFlatRows++; continue; }
+  } else if (row === group[0]) {
+    nonCandidateDuplicateGroups++;
+  }
+  candidateRows.push(row);
+}
+function evaluateM1Alignment(rows, m1CloseStamped, m5CloseStamped) {
+  const groups = bucketBars(rows, m1CloseStamped);
+  const targets = bucketBars(m5.rowsForComparison, m5CloseStamped);
+  let complete = 0, matched = 0, incomplete = 0, missing = 0, mismatches = 0;
+  for (const [bucket, bars] of groups) {
+    if (bars.length !== 5 || new Set(bars.map(x => x.key)).size !== 5) { incomplete++; continue; }
+    complete++;
+    const targetBars = targets.get(bucket) || [];
+    if (targetBars.length !== 1) { missing++; continue; }
+    const target = targetBars[0];
+    bars.sort((a,b)=>a.key-b.key);
+    const agg = {
+      open: bars[0].open, high: Math.max(...bars.map(x=>x.high)),
+      low: Math.min(...bars.map(x=>x.low)), close: bars.at(-1).close,
+      volume: bars.every(x=>x.volume !== undefined) ? bars.reduce((sum,x)=>sum+x.volume,0) : undefined
+    };
+    matched++;
+    if (['open','high','low','close'].some(k=>Math.abs(agg[k]-target[k])>EPS) ||
+        (agg.volume!==undefined && target.volume!==undefined && Math.abs(agg.volume-target.volume)>EPS)) mismatches++;
+  }
+  return { completeM1Buckets:complete, matchedM5Buckets:matched, incompleteM1Buckets:incomplete, missingM5Buckets:missing, aggregateMismatchBuckets:mismatches };
+}
+const duplicateResolutionDiagnostics = {
+  duplicateTimestampGroups: [...duplicateGroups.values()].filter(g=>g.length>1).length,
+  groupsWithExactlyOneZeroVolumeFlatAndOnePositiveVolumeRow: candidatePatternGroups,
+  otherDuplicateGroups: nonCandidateDuplicateGroups,
+  candidateRowsRemoved: candidateRemovedZeroVolumeFlatRows,
+  candidatePolicy: 'Diagnostic only: for duplicate timestamp groups containing exactly two rows, remove the zero-volume flat OHLC row and retain the positive-volume row. No source CSV is changed and this is not yet an accepted cleaning rule.',
+  candidateAlignment: evaluateM1Alignment(candidateRows, best.m1TimestampConvention === 'bar-close', best.m5TimestampConvention === 'bar-close'),
+  originalAlignment: evaluateM1Alignment(m1.rowsForComparison, best.m1TimestampConvention === 'bar-close', best.m5TimestampConvention === 'bar-close')
+};
+
 const structuralFailures = [m1,m5].some(x => x.malformedRows || x.ohlcInvalidRows || x.negativeVolumeRows || x.nonMonotonicTransitions || x.duplicateTimestamps);
 const report = {
   status: structuralFailures ? 'AUDIT_FAILED_STRUCTURAL_DATA_ISSUES' : (mismatches.length || incompleteM1Buckets || missingM5Buckets ? 'AUDIT_COMPLETED_WITH_ALIGNMENT_WARNINGS' : 'AUDIT_PASSED'),
@@ -254,6 +309,7 @@ const report = {
   timestampPolicy: 'Explicit offsets honored; offset-free datetime_et compared as local wall-clock. Repeated 01:xx labels on 2025-11-02 are flagged as DST-ambiguous, not assumed corrupt.',
   noInterpolation: true, rawCsvPersisted: false, rawCsvUploaded: false,
   timeframeAudits: [((({rowsForComparison,...rest})=>rest)(m1)), ((({rowsForComparison,...rest})=>rest)(m5))],
+  duplicateResolutionDiagnostics,
   m1ToM5: {
     selectedTimestampConvention: { M1: best.m1TimestampConvention, M5: best.m5TimestampConvention },
     completeM1BucketsCompared: compared, incompleteM1Buckets,

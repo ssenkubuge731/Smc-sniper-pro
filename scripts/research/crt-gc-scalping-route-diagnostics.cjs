@@ -94,4 +94,4 @@ function main(){
  if(m1.malformed||m5.malformed)process.exitCode=2;
 }
 if(require.main===module){try{main();}catch(e){console.error("SCALPING ROUTE DIAGNOSTICS FAILED:",e.stack||e);process.exitCode=1;}}
-module.exports={aggregateH1,contiguousSegments,scan};
+module.exports={parseLower,aggregateH1,contiguousSegments,scan};

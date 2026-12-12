@@ -261,7 +261,8 @@ class IncrementalICTObservationEngine {
         Number.isInteger(publicSequence.fvg?.index)) {
       publicSequence.setupLifecycle = {
         ...publicSequence.setupLifecycle,
-        ageBars: Math.max(0, this.candles.length - 1 - publicSequence.fvg.index)
+        ageBars: Math.max(0, this.candles.length - 1 - publicSequence.fvg.index),
+        reason: publicSequence.setupLifecycle.reason || "MAXIMUM_SETUP_AGE_EXCEEDED"
       };
     }
     return publicSequence;

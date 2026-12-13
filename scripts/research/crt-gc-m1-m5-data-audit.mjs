@@ -268,8 +268,6 @@ for (const row of m1.rowsForComparison) {
   const traded = group.filter(x => x.volume > 0);
   if (group.length === 2 && zeroFlat.length === 1 && traded.length === 1) {
     if (row === zeroFlat[0]) { candidateRemovedZeroVolumeFlatRows++; continue; }
-  } else if (row === group[0]) {
-    nonCandidateDuplicateGroups++;
   }
   candidateRows.push(row);
 }

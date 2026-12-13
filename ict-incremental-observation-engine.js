@@ -50,8 +50,11 @@ class IncrementalICTObservationEngine {
     for (const sequence of this.activeSequences) {
       this._advanceSequence(sequence, candle, index);
       this._syncEligibleSequence(sequence);
+      // Keep stale, FVG-invalidated sequences in the lifecycle queue so
+      // ageBars continues to match full causal recomputation on later bars.
+      // Only a permanent sweep-extreme invalidation can be retired here.
       if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
-          ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
+          sequence.setupInvalidation?.status === "INVALIDATED")) {
         nextActive.push(sequence);
       }
     }

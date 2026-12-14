@@ -124,11 +124,11 @@ jobs:
 
           # Resolve the newest open research PR heads on every run instead of pinning stale branches.
           crt_ref="$(jq -r '([.[] | select(.head.ref | startswith("review/crt-"))] | sort_by(.number) | last | .head.ref) // "review/crt-mss-stop-audit-20261201"' monitor-logs/open-prs.json)"
-          ict_ref="$(jq -r '([.[] | select(.head.ref | startswith("review/ict-"))] | sort_by(.number) | last | .head.ref) // "review/ict-open-session-flat-attribution-20261202"' monitor-logs/open-prs.json)"
+          ict_ref="$(jq -r '([.[] | select((.head.ref | startswith("review/ict-")) or (.head.ref | startswith("fix/ict-")))] | sort_by(.number) | last | .head.ref) // "review/ict-open-session-flat-attribution-20261202"' monitor-logs/open-prs.json)"
           echo "crt_ref=$crt_ref" >> "$GITHUB_OUTPUT"
           echo "ict_ref=$ict_ref" >> "$GITHUB_OUTPUT"
           echo "Selected latest CRT review branch: $crt_ref" >> "$GITHUB_STEP_SUMMARY"
-          echo "Selected latest ICT review branch: $ict_ref" >> "$GITHUB_STEP_SUMMARY"
+          echo "Selected latest ICT research branch (review/ict-* or fix/ict-*): $ict_ref" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout latest open CRT research PR head
         uses: actions/checkout@v4

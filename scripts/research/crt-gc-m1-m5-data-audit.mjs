@@ -38,7 +38,14 @@ function parseCsv(text) {
     for (const k of ['open', 'high', 'low', 'close', 'volume']) {
       if (ix[k] !== undefined) {
         const raw = (cells[ix[k]] || '').trim();
-        if (!raw) blankNumeric = true;
+        if (!raw) {
+          if (k === 'volume') {
+            nums.volume = undefined;
+            continue;
+          }
+          blankNumeric = true;
+          continue;
+        }
         nums[k] = Number(raw);
       }
     }
@@ -64,12 +71,7 @@ function parseTime(s) {
     return { ms, key, local: d.toISOString(), explicitOffset: true };
   }
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/.exec(s);
-  if (!m) {
-    ms = Date.parse(s);
-    if (!Number.isFinite(ms)) return null;
-    const d = new Date(ms);
-    return { ms, key: Math.floor(ms / 60000), local: s, explicitOffset: false };
-  }
+  if (!m) return null;
   const [, yy, mo, dd, hh, mm, ss='0', frac='0'] = m;
   const parts = [Number(yy), Number(mo), Number(dd), Number(hh), Number(mm), Number(ss)];
   ms = Date.UTC(parts[0], parts[1]-1, parts[2], parts[3], parts[4], parts[5], Number(('0.'+frac)*1000));

@@ -50,8 +50,11 @@ class IncrementalICTObservationEngine {
     for (const sequence of this.activeSequences) {
       this._advanceSequence(sequence, candle, index);
       this._syncEligibleSequence(sequence);
+      // Keep stale FVG setups active until their originating sweep extreme is
+      // invalidated. The reference lifecycle checks sweep invalidation before
+      // returning STALE, even when the FVG itself was invalidated earlier.
       if (!(sequence.fvgLifecycle?.status === "INVALIDATED" &&
-          ["INVALIDATED", "STALE"].includes(sequence.setupLifecycle?.status))) {
+          sequence.setupLifecycle?.status === "INVALIDATED")) {
         nextActive.push(sequence);
       }
     }

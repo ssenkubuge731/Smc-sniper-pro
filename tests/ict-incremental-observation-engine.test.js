@@ -48,6 +48,11 @@ test("incremental observations match full causal recomputation at every candle p
     assert.deepEqual(actual.liquidityLevels, expected.liquidityLevels, "liquidity-level mismatch at " + end);
     assert.deepEqual(actual.sequences, expected.sequences, "sequence mismatch at " + end);
     assert.deepEqual(actual.latestSequence, expected.latestSequence, "latest-sequence mismatch at " + end);
+    if (end === 237) {
+      const invalidatedAfterStale = actual.sequences.find(sequence => sequence.sweep?.index === 192);
+      assert.equal(invalidatedAfterStale?.setupLifecycle?.status, "INVALIDATED");
+      assert.equal(invalidatedAfterStale?.setupLifecycle?.reason, "CLOSE_BEYOND_SWEEP_EXTREME");
+    }
   }
 });
 

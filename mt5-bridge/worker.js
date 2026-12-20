@@ -176,6 +176,8 @@ export default {
     if(!config||control?.running!==true)return json({error:"Bot is not configured and running"},409);
     if(!heartbeat||!heartbeat.terminalConnected||heartbeat.accountMode!=="DEMO"||
       !Number.isFinite(age)||age<0||age>90)return json({error:"Fresh DEMO terminal heartbeat required"},403);
+    if(heartbeat.tradeAllowed!==true)
+      return json({error:"MT5 terminal trading permission is disabled; command was not queued."},403);
     const signal=body?.signal;
     const strategy=signal?.strategy,mode=signal?.mode,tf=signal?.timeframe,symbol=signal?.symbol,side=signal?.side;
     const aliases={"1m":"1m","m1":"1m","5m":"5m","m5":"5m","15m":"15m","m15":"15m","30m":"30m","m30":"30m","1h":"1h","h1":"1h"};
@@ -220,6 +222,8 @@ export default {
       if(!config)return json({error:"Save a valid trading configuration before starting."},409);
       if(!heartbeat||!heartbeat.terminalConnected||!Number.isFinite(age)||age<0||age>90)
         return json({error:"MT5 terminal is not freshly connected. Start is blocked."},409);
+      if(heartbeat.tradeAllowed!==true)
+        return json({error:"MT5 terminal trading permission is disabled. Enable Algo Trading on the demo terminal before Start."},409);
       if(heartbeat.accountMode!=="DEMO")
         return json({error:"Demo account not positively confirmed. Start is blocked; live trading remains locked."},403);
     }

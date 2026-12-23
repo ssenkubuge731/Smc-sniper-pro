@@ -300,6 +300,47 @@ jobs:
             done
           done
 
+          # Discover standalone infrastructure branches too: a branch does not need an open PR
+          # for recent Worker/MT5 source, migration or queue changes to receive targeted checks.
+          if [ -f monitor-logs/branch-commits.jsonl ]; then
+            while IFS= read -r branch_record; do
+              branch_name="$(printf '%s' "$branch_record" | jq -r '.branch')"
+              head_sha="$(printf '%s' "$branch_record" | jq -r '.head_sha')"
+              ref="refs/remotes/origin/$branch_name"
+              mt5_changed=0
+              while IFS= read -r commit_sha; do
+                if git show --format= --name-only "$commit_sha" | grep -Eq '^(mt5-bridge/|tests/mt5-|wrangler\.toml$)'; then
+                  mt5_changed=1
+                fi
+              done < <(printf '%s' "$branch_record" | jq -r '.recent_commits[].sha')
+              [ "$mt5_changed" = "1" ] || continue
+              branch_slug="$(printf '%s' "$branch_name" | tr '/.' '--')"
+              branch_dir="mt5-branch-checkouts/$branch_slug"
+              mkdir -p "$branch_dir"
+              if ! git archive "$ref" | tar -x -C "$branch_dir"; then
+                echo "Could not archive MT5-related branch $branch_name at $head_sha" > "monitor-logs/MT5-branch-$branch_slug-checkout.log"
+                echo "1" > "monitor-logs/MT5-branch-$branch_slug-checkout.exit"
+                continue
+              fi
+              echo "MT5-related branch: $branch_name | exact head: $head_sha" > "monitor-logs/MT5-branch-$branch_slug-inventory.log"
+              if [ -f "$branch_dir/mt5-bridge/worker.js" ]; then
+                launch "MT5-branch-$branch_slug-worker-syntax" bash -c 'cd "$1" && node --input-type=module --check < mt5-bridge/worker.js' _ "$branch_dir"
+              fi
+              if [ -f "$branch_dir/mt5-bridge/wrangler.toml" ]; then
+                launch "MT5-branch-$branch_slug-wrangler-config" python3 -c 'import sys,tomllib; p=sys.argv[1]; c=tomllib.load(open(p,"rb")); bindings=c.get("durable_objects",{}).get("bindings",[]); assert any(x.get("name")=="MT5_COMMANDS" and x.get("class_name")=="MT5CommandQueue" for x in bindings), "MT5_COMMANDS binding/class mismatch"; exports=c.get("exports",{}); assert exports.get("MT5CommandQueue",{}).get("type")=="durable-object", "Durable Object export missing"; migrations=c.get("migrations",[]); assert any("MT5CommandQueue" in m.get("new_sqlite_classes",[]) for m in migrations), "SQLite migration missing"; print("Wrangler TOML and MT5 Durable Object binding/migration validated")' "$branch_dir/mt5-bridge/wrangler.toml"
+              fi
+              if [ -f "$branch_dir/tests/mt5-command-queue.test.js" ]; then
+                launch "MT5-branch-$branch_slug-queue-tests" bash -c 'cd "$1" && node tests/mt5-command-queue.test.js' _ "$branch_dir"
+              else
+                echo "Required MT5 command-queue regression test missing on $branch_name at $head_sha" > "monitor-logs/MT5-branch-$branch_slug-queue-tests.log"
+                echo "1" > "monitor-logs/MT5-branch-$branch_slug-queue-tests.exit"
+              fi
+              if [ -f "$branch_dir/tests/mt5-combined-static.test.js" ]; then
+                launch "MT5-branch-$branch_slug-combined-static" bash -c 'cd "$1" && node tests/mt5-combined-static.test.js' _ "$branch_dir"
+              fi
+            done < monitor-logs/branch-commits.jsonl
+          fi
+
           # Read-only live endpoint smoke checks (no authentication, configuration changes, or orders).
           launch Website-HTTP curl --fail --silent --show-error --max-time 20 https://ssenkubuge731.github.io/Smc-sniper-pro/
           launch MT5-public-status curl --fail --silent --show-error --max-time 20 https://smc-sniper-mt5-bridge.henryssenkubuge38.workers.dev/mt5/public-status

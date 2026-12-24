@@ -88,9 +88,8 @@ jobs:
               ref="refs/remotes/origin/$branch_name"
               if git rev-parse --verify "$ref" >/dev/null 2>&1; then
                 head_sha="$(git rev-parse "$ref")"
-                printf '{"branch":%s,"head_sha":"%s","recent_commits":[' "$(jq -Rn --arg v "$branch_name" '$v')" "$head_sha" >> "monitor-logs/branch-commits.jsonl"
-                git log -3 --format='%H%x09%s' "$ref" | jq -Rn '[inputs | split("\t") | {sha:.[0],subject:(.[1:]|join("\t"))}]' | tr -d '\n' >> "monitor-logs/branch-commits.jsonl"
-                printf ']}\n' >> "monitor-logs/branch-commits.jsonl"
+                recent_commits="$(git log -3 --format='%H%x09%s' "$ref" | jq -Rn '[inputs | split("\t") | {sha:.[0],subject:(.[1:]|join("\t"))}]')"
+                jq -cn --arg branch "$branch_name" --arg head_sha "$head_sha" --argjson recent_commits "$recent_commits" '{branch:$branch,head_sha:$head_sha,recent_commits:$recent_commits}' >> "monitor-logs/branch-commits.jsonl"
               else
                 echo "Branch ref unavailable after fetch: $branch_name" >> monitor-logs/repository-inventory.log
               fi

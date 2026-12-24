@@ -162,7 +162,7 @@ test("strategy checks remain independent from repository inventory API availabil
 
 test("standalone branches with recent MT5 changes receive exact-head Worker, Wrangler and queue checks", () => {
   assert.match(workflow, /branch-commits\\.jsonl/);
-  assert.match(workflow, /git show --format= --name-only/);
+  assert.match(workflow, /--argjson recent_commits/);\n  assert.match(workflow, /jq -cn/);\n  assert.match(workflow, /git show --format= --name-only/);
   assert.match(workflow, /MT5-branch-\\$branch_slug-worker-syntax/);
   assert.match(workflow, /tomllib/);
   assert.match(workflow, /MT5-branch-\\$branch_slug-queue-tests/);

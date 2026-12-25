@@ -165,6 +165,7 @@ test("standalone branches with recent MT5 changes receive exact-head Worker, Wra
   assert.match(workflow, /--argjson recent_commits/);
   assert.match(workflow, /jq -cn/);
   assert.match(workflow, /git show --format= --name-only/);
+  assert.match(workflow, /git merge-base --is-ancestor "\$commit_sha" origin\/main/);
   assert.match(workflow, /MT5-branch-\\$branch_slug-worker-syntax/);
   assert.match(workflow, /tomllib/);
   assert.match(workflow, /MT5-branch-\\$branch_slug-queue-tests/);

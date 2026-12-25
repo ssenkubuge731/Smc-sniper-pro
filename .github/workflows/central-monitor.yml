@@ -308,6 +308,11 @@ jobs:
               ref="refs/remotes/origin/$branch_name"
               mt5_changed=0
               while IFS= read -r commit_sha; do
+                # Ignore commits already reachable from main; shared base commits must not
+                # make every descendant branch look MT5-related.
+                if git merge-base --is-ancestor "$commit_sha" origin/main 2>/dev/null; then
+                  continue
+                fi
                 if git show --format= --name-only "$commit_sha" | grep -Eq '^(mt5-bridge/|tests/mt5-|wrangler\.toml$)'; then
                   mt5_changed=1
                 fi

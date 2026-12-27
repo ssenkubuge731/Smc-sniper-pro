@@ -82,7 +82,17 @@ jobs:
           fi
 
           # Fetch all branch refs once, then record each branch's exact head and last three commits locally.
+          main_ancestry_available=0
           if git fetch --no-tags --depth=3 origin '+refs/heads/*:refs/remotes/origin/*' >> monitor-logs/repository-inventory.log 2>&1; then
+            # The shallow branch fetch is enough for the recent-commit ledger, but not for
+            # proving that an older commit is already reachable from main. Unshallow main
+            # before using merge-base so shared base commits are not misclassified.
+            if git fetch --no-tags --unshallow origin main:refs/remotes/origin/main >> monitor-logs/repository-inventory.log 2>&1; then
+              main_ancestry_available=1
+            else
+              echo "Complete main history unavailable; standalone MT5 branch classification is NOT AVAILABLE." >> monitor-logs/repository-inventory.log
+              inventory_code=2
+            fi
             jq -r '.[].name' monitor-logs/branches.json | while IFS= read -r branch_name; do
               [ -n "$branch_name" ] || continue
               ref="refs/remotes/origin/$branch_name"
@@ -301,7 +311,7 @@ jobs:
 
           # Discover standalone infrastructure branches too: a branch does not need an open PR
           # for recent Worker/MT5 source, migration or queue changes to receive targeted checks.
-          if [ -f monitor-logs/branch-commits.jsonl ]; then
+          if [ "$main_ancestry_available" = "1" ] && [ -f monitor-logs/branch-commits.jsonl ]; then
             while IFS= read -r branch_record; do
               branch_name="$(printf '%s' "$branch_record" | jq -r '.branch')"
               head_sha="$(printf '%s' "$branch_record" | jq -r '.head_sha')"
@@ -343,6 +353,9 @@ jobs:
                 launch "MT5-branch-$branch_slug-combined-static" bash -c 'cd "$1" && node tests/mt5-combined-static.test.js' _ "$branch_dir"
               fi
             done < monitor-logs/branch-commits.jsonl
+          else
+            echo "Standalone MT5 branch classification NOT AVAILABLE because complete main ancestry could not be verified." > monitor-logs/MT5-branch-classification.log
+            echo "2" > monitor-logs/MT5-branch-classification.exit
           fi
 
           # Read-only live endpoint smoke checks (no authentication, configuration changes, or orders).

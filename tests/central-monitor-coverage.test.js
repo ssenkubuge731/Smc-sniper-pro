@@ -167,7 +167,8 @@ test("standalone branches with recent MT5 changes receive exact-head Worker, Wra
   assert.match(workflow, /git show --format= --name-only/);
   assert.ok(workflow.includes("git fetch --no-tags --unshallow origin main:refs/remotes/origin/main"));
   assert.match(workflow, /main_ancestry_available=1/);
-  assert.match(workflow, /if \[ "\$main_ancestry_available" = "1" \]/);
+  assert.ok(workflow.includes('echo "1" > monitor-logs/main-ancestry-available'));
+  assert.ok(workflow.includes('cat monitor-logs/main-ancestry-available'));
   assert.match(workflow, /git merge-base --is-ancestor "\$commit_sha" origin\/main/);
   assert.ok(workflow.includes('launch "MT5-branch-$branch_slug-worker-syntax"'));
   assert.match(workflow, /tomllib/);

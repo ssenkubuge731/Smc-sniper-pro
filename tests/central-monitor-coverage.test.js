@@ -165,10 +165,13 @@ test("standalone branches with recent MT5 changes receive exact-head Worker, Wra
   assert.match(workflow, /--argjson recent_commits/);
   assert.match(workflow, /jq -cn/);
   assert.match(workflow, /git show --format= --name-only/);
+  assert.ok(workflow.includes("git fetch --no-tags --unshallow origin main:refs/remotes/origin/main"));
+  assert.match(workflow, /main_ancestry_available=1/);
+  assert.match(workflow, /if \[ "\$main_ancestry_available" = "1" \]/);
   assert.match(workflow, /git merge-base --is-ancestor "\$commit_sha" origin\/main/);
-  assert.match(workflow, /MT5-branch-\\$branch_slug-worker-syntax/);
+  assert.ok(workflow.includes('launch "MT5-branch-$branch_slug-worker-syntax"'));
   assert.match(workflow, /tomllib/);
-  assert.match(workflow, /MT5-branch-\\$branch_slug-queue-tests/);
+  assert.ok(workflow.includes('launch "MT5-branch-$branch_slug-queue-tests"'));
   assert.match(workflow, /Required MT5 command-queue regression test missing/);
 });
 

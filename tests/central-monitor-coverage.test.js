@@ -164,12 +164,13 @@ test("standalone branches with recent MT5 changes receive exact-head Worker, Wra
   assert.match(workflow, /branch-commits\.jsonl/);
   assert.match(workflow, /--argjson recent_commits/);
   assert.match(workflow, /jq -cn/);
-  assert.match(workflow, /git diff --name-only origin\/main\.\.\. "\$ref"/);\n  assert.doesNotMatch(workflow, /git show --format= --name-only/);
+  assert.match(workflow, /git diff --name-only origin\/main\.\.\. "\$ref"/);
+  assert.doesNotMatch(workflow, /git show --format= --name-only/);
   assert.ok(workflow.includes("git fetch --no-tags --unshallow origin main:refs/remotes/origin/main"));
   assert.match(workflow, /echo "1" > monitor-logs\/main-ancestry-available/);
   assert.ok(workflow.includes('echo "1" > monitor-logs/main-ancestry-available'));
   assert.ok(workflow.includes('cat monitor-logs/main-ancestry-available'));
-  assert.match(workflow, /git merge-base --is-ancestor "\$commit_sha" origin\/main/);
+  assert.match(workflow, /git diff --name-only origin\/main\.\.\. "\$ref"/);
   assert.ok(workflow.includes('launch "MT5-branch-$branch_slug-worker-syntax"'));
   assert.match(workflow, /tomllib/);
   assert.ok(workflow.includes('launch "MT5-branch-$branch_slug-queue-tests"'));

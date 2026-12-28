@@ -316,17 +316,20 @@ jobs:
               branch_name="$(printf '%s' "$branch_record" | jq -r '.branch')"
               head_sha="$(printf '%s' "$branch_record" | jq -r '.head_sha')"
               ref="refs/remotes/origin/$branch_name"
+              # Classify the net branch-only diff, not individual merge commits.
+              # A merge commit can expose files brought in from main and falsely label
+              # unrelated branches as MT5-related. The three-dot diff starts at the
+              # common ancestor and reports the branch's resulting changes.
               mt5_changed=0
-              while IFS= read -r commit_sha; do
-                # Ignore commits already reachable from main; shared base commits must not
-                # make every descendant branch look MT5-related.
-                if git merge-base --is-ancestor "$commit_sha" origin/main 2>/dev/null; then
-                  continue
-                fi
-                if git show --format= --name-only "$commit_sha" | grep -Eq '^(mt5-bridge/|tests/mt5-|wrangler\.toml$)'; then
-                  mt5_changed=1
-                fi
-              done < <(printf '%s' "$branch_record" | jq -r '.recent_commits[].sha')
+              if ! git merge-base origin/main "$ref" >/dev/null 2>&1; then
+                echo "Could not establish merge base for $branch_name at $head_sha; MT5 classification NOT AVAILABLE." > "monitor-logs/MT5-branch-$branch_slug-classification.log"
+                echo "2" > "monitor-logs/MT5-branch-$branch_slug-classification.exit"
+                continue
+              fi
+              changed_paths="$(git diff --name-only origin/main... "$ref")"
+              if printf '%s\\n' "$changed_paths" | grep -Eq '^(mt5-bridge/|tests/mt5-|wrangler\\.toml$)'; then
+                mt5_changed=1
+              fi
               [ "$mt5_changed" = "1" ] || continue
               branch_slug="$(printf '%s' "$branch_name" | tr '/.' '--')"
               branch_dir="mt5-branch-checkouts/$branch_slug"

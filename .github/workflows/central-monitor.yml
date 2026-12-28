@@ -327,7 +327,7 @@ jobs:
                 continue
               fi
               changed_paths="$(git diff --name-only origin/main... "$ref")"
-              if printf '%s\\n' "$changed_paths" | grep -Eq '^(mt5-bridge/|tests/mt5-|wrangler\\.toml$)'; then
+              if printf '%s\n' "$changed_paths" | grep -Eq '^(mt5-bridge/|tests/mt5-|wrangler\.toml$)'; then
                 mt5_changed=1
               fi
               [ "$mt5_changed" = "1" ] || continue

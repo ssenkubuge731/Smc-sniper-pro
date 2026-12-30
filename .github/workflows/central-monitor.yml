@@ -316,6 +316,7 @@ jobs:
               branch_name="$(printf '%s' "$branch_record" | jq -r '.branch')"
               head_sha="$(printf '%s' "$branch_record" | jq -r '.head_sha')"
               ref="refs/remotes/origin/$branch_name"
+              branch_slug="$(printf '%s' "$branch_name" | tr '/.' '--')"
               # Classify the net branch-only diff, not individual merge commits.
               # A merge commit can expose files brought in from main and falsely label
               # unrelated branches as MT5-related. The three-dot diff starts at the
@@ -326,12 +327,11 @@ jobs:
                 echo "2" > "monitor-logs/MT5-branch-$branch_slug-classification.exit"
                 continue
               fi
-              changed_paths="$(git diff --name-only origin/main... "$ref")"
+              changed_paths="$(git diff --name-only "origin/main...$ref")"
               if printf '%s\n' "$changed_paths" | grep -Eq '^(mt5-bridge/|tests/mt5-|wrangler\.toml$)'; then
                 mt5_changed=1
               fi
               [ "$mt5_changed" = "1" ] || continue
-              branch_slug="$(printf '%s' "$branch_name" | tr '/.' '--')"
               branch_dir="mt5-branch-checkouts/$branch_slug"
               mkdir -p "$branch_dir"
               if ! git archive "$ref" | tar -x -C "$branch_dir"; then

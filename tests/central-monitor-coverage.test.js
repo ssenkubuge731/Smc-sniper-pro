@@ -185,3 +185,9 @@ test("inventory failures are non-silent and classified separately from strategy 
   assert.match(workflow, /Repository inventory: NOT AVAILABLE/);
   assert.match(workflow, /NOT AVAILABLE/);
 });
+
+
+test("central inventory unshallows all branch refs before branch ancestry classification", () => {
+  assert.match(workflow, /git fetch --no-tags --unshallow origin '\+refs\/heads\/\*:refs\/remotes\/origin\/\*'/);
+  assert.doesNotMatch(workflow, /git fetch --no-tags --unshallow origin main:refs\/remotes\/origin\/main/);
+});

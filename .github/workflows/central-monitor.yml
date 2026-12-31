@@ -87,7 +87,9 @@ jobs:
             # The shallow branch fetch is enough for the recent-commit ledger, but not for
             # proving that an older commit is already reachable from main. Unshallow main
             # before using merge-base so shared base commits are not misclassified.
-            if git fetch --no-tags --unshallow origin main:refs/remotes/origin/main >> monitor-logs/repository-inventory.log 2>&1; then
+            # Unshallow every branch ref, not only main. Branch tips also need full ancestry
+          # before three-dot diffs / merge-base can classify long-lived review branches.
+          if git fetch --no-tags --unshallow origin '+refs/heads/*:refs/remotes/origin/*' >> monitor-logs/repository-inventory.log 2>&1; then
               echo "1" > monitor-logs/main-ancestry-available
             else
               echo "Complete main history unavailable; standalone MT5 branch classification is NOT AVAILABLE." >> monitor-logs/repository-inventory.log

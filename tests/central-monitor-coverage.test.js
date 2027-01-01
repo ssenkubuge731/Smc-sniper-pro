@@ -168,7 +168,7 @@ test("standalone branches with recent MT5 changes receive exact-head Worker, Wra
   assert.doesNotMatch(workflow, /git diff --name-only origin\/main\.\.\. "\$ref"/);
   assert.match(workflow, /branch_slug="\$\(printf '%s' "\$branch_name"/);
   assert.doesNotMatch(workflow, /git show --format= --name-only/);
-  assert.ok(workflow.includes("git fetch --no-tags --unshallow origin main:refs/remotes/origin/main"));
+  assert.ok(workflow.includes("git fetch --no-tags --unshallow origin '+refs/heads/*:refs/remotes/origin/*'"));
   assert.match(workflow, /echo "1" > monitor-logs\/main-ancestry-available/);
   assert.ok(workflow.includes('echo "1" > monitor-logs/main-ancestry-available'));
   assert.ok(workflow.includes('cat monitor-logs/main-ancestry-available'));
